@@ -1,5 +1,5 @@
 export const SIZES=Object.freeze(['XS','S','M','L','XL','XXL','XXXL']);
-export const PRODUCTS=Object.freeze({bx52:Object.freeze({name:'BX-52 LusterDragoon 6-60LC',cents:7590,max:1}),
+export const PRODUCTS=Object.freeze({bx34:Object.freeze({name:"BX-34 Cobalt Dragoon 2-60C",cents:8990,max:1}),ux11:Object.freeze({name:"UX-11 Impact Drake 9-60LR",cents:9490,max:1}),bx23:Object.freeze({name:"BX-23 Phoenix Wing 9-60GF",cents:8990,max:1}),bx49:Object.freeze({name:"BX-49 Dran Strike 4-50FF",cents:7990,max:1}),cx07:Object.freeze({name:"CX-07 Pegasus Blast ATr",cents:8990,max:1}),ux10:Object.freeze({name:"UX-10 Customize Set U",cents:17490,max:1}),bx52:Object.freeze({name:'BX-52 LusterDragoon 6-60LC',cents:7590,max:1}),
  deck:Object.freeze({name:'GG Battle Deck Box',cents:3900,max:9}),jersey:Object.freeze({name:'GG Official Jersey',cents:6500,max:20})});
 export const money=cents=>'RM'+(cents/100).toFixed(2);
 export function normaliseCart(value){

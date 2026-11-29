@@ -1,5 +1,5 @@
-import{SIZES,PRODUCTS,normaliseCart,subtotal,money}from'./cart-model.mjs?v=20261121-bx52';
-import{mountCheckout,shopCall}from'./shop-checkout.mjs?v=20261121-bx52';
+import{SIZES,PRODUCTS,normaliseCart,subtotal,money}from'./cart-model.mjs?v=20261129-six-beys';
+import{mountCheckout,shopCall}from'./shop-checkout.mjs?v=20261129-six-beys';
 const key='gg-shop-cart-v1';let cart=[];try{cart=normaliseCart(JSON.parse(localStorage.getItem(key)||'[]'));}catch{}
 const t=(en,zh)=>document.documentElement.lang.startsWith('zh')?zh:en;
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e;};
@@ -7,7 +7,7 @@ const save=()=>{try{localStorage.setItem(key,JSON.stringify(cart));}catch{}windo
 const section=el('section',null,'shop-cart');section.id='cart';section.dataset.noTranslate='';const title=el('h2'),status=el('p',null,'cart-status'),lines=el('div'),total=el('p',null,'cart-total'),next=el('button',null,'button red'),detail=el('div',null,'checkout-details'),note=el('p',null,'product-small');status.setAttribute('role','status');next.type='button';detail.hidden=true;
 const methodLabel=el('label'),method=el('select');for(const v of['pickup','shipping']){const o=el('option');o.value=v;method.append(o);}methodLabel.append(el('span'),method);const info=el('p',null,'checkout-note'),pay=el('button',null,'button red');pay.type='button';pay.disabled=true;detail.append(methodLabel,info,pay);section.append(title,status,lines,total,next,detail,note);document.querySelector('.shop-info').before(section);
 const forms=[];
-for(const[id,product]of[['deck-box','deck'],['jersey','jersey'],['bx52','bx52']]){
+for(const[id,product]of[['deck-box','deck'],['jersey','jersey'],['bx52','bx52'],['bx34','bx34'],['ux11','ux11'],['bx23','bx23'],['bx49','bx49'],['cx07','cx07'],['ux10','ux10']]){
  const host=document.querySelector('#'+id+' .product-copy');host.querySelector('.product-enquiry')?.remove();const form=el('form',null,'product-purchase'),options=el('div',null,'purchase-options');let size;
  if(product==='jersey'){const l=el('label'),caption=el('span');size=el('select');size.required=true;size.setAttribute('aria-label','Jersey size / 队服尺码');const o=el('option');o.value='';size.append(o);for(const s of SIZES){const v=el('option',s);v.value=s;size.append(v);}l.append(caption,size);options.append(l);forms.push({caption,en:'Size',zh:'尺码',placeholder:o});}
  const l=el('label'),caption=el('span'),qty=el('input');qty.type='number';qty.min='1';qty.max=String(PRODUCTS[product].max);qty.value='1';qty.required=true;qty.setAttribute('aria-label','Quantity / 数量');l.append(caption,qty);options.append(l);forms.push({caption,en:'Quantity',zh:'数量'});const action=el('div',null,'order-row'),add=el('button',null,'button red');add.type='submit';action.append(add);const stock=host.querySelector('.stock');if(stock)action.append(stock);host.querySelector('.order-row')?.remove();form.append(options,action);host.append(form);forms.push({caption:add,en:'ADD TO CART',zh:'加入购物车'});
