@@ -4,7 +4,7 @@ import passConfig from'./config.js';
 import{mountMemberAdmin}from'./admin-member.mjs?v=20261123-v2';
 import{createOpsAlerts}from'./ops-alerts.mjs?v=psn-booking-v1';
 import{mountShopAdmin}from'./admin-shop.mjs?v=20261129-six-beys';
-import {mountBookings} from './admin-booking.mjs?v=20261128-start-bonus-v1';
+import {mountBookings} from './admin-booking.mjs?v=20261130-anniversary-v1';
 import {renderAnalytics} from './admin-analytics.mjs?v=20261116-account2';
 import {connect,rpc,safeError} from './api.js?v=20261116-notes';
 import {selectTotpFactor} from './mfa-state.js';
@@ -17,7 +17,7 @@ let client,service,data=null,page=location.hash.slice(1)||'overview',query='',fi
 const names=()=>({overview:t('工作台','Overview'),players:t('会员与选手','Members & players'),wallet:t('GG 会员／余额','GG membership / balance'),claims:t('认领审核','Profile claims'),feedback:t('问题反馈','Support inbox'),events:t('赛事与排名','Events & rankings'),booking:t('游戏预约','Game bookings'),passes:t('游玩配套与包厢','Play passes & rooms'),orders:t('商店与订单','Store & orders'),analytics:t('访客统计','Visitor analytics'),settings:t('操作记录','Activity log')});
 const badge=(s,color='gray')=>`<span class="badge ${color}">${e(s)}</span>`;
 const status=s=>({pending:t('待审核','Pending'),approved:t('已批准','Approved'),rejected:t('已拒绝','Rejected')}[s]||s);
-const date=s=>{if(!s)return'—';const d=new Date(s);return Number.isNaN(d.valueOf())?'—':new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-GB',{timeZone:'Asia/Kuala_Lumpur',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);};
+const date=s=>{if(!s)return'—';const d=new Date(s);return Number.isNaN(d.valueOf())?'—':new Intl.DateTimeFormat(lang==='zh'?'zh-CN':'en-GB',{timeZone:'Asia/Kuala_Lumpur',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true}).format(d);};
 const idShort=s=>s?`${String(s).slice(0,8)}…`:'—';
 const pending=()=>data.queue.claims.filter(c=>c.status==='pending');
 const findPlayer=id=>data.players.find(p=>p.player_id===id);
@@ -68,3 +68,4 @@ const opsAlerts=createOpsAlerts({rpc,t,onFailure:handleFailure,onOpen:(event,url
 try{client=await connect({manualCallback:true});service=createAdminService(client,rpc);client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++epoch;gate(t('后台已关闭','Admin closed'),t('已退出或会话结束，请重新登录。','Signed out or session ended. Please sign in again.'));}});await load();}catch(err){gate(t('无法连接后台','Unable to connect'),errorText(err));}
 
 async function mountCurrentPassAdmin(){const n=passAdminEpoch,panel=document.getElementById('pass-admin-panel');if(!panel||!client)return;try{const result=await client.auth.getUser();if(result.error||!result.data?.user)throw Error('AUTH_REQUIRED');if(n!==passAdminEpoch||page!=='passes'||!panel.isConnected)return;const bridge=createPassHttpBridge({client,config:passConfig,expectedUserId:result.data.user.id});passAdminView=mountPassAdmin(panel,{call:bridge.dispatch,t,onFailure:handleFailure});}catch(error){if(n===passAdminEpoch&&panel.isConnected)panel.textContent=errorText(error);}}
+

@@ -1,4 +1,4 @@
-import{HOLD_POLICY,checkoutClock,paymentStatus,paymentHint,safeBookingOrder}from'./booking-payment-model.mjs?v=fpx-hold5m-v1';
+import{HOLD_POLICY,checkoutClock,paymentStatus,paymentHint,safeBookingOrder}from'./booking-payment-model.mjs?v=20261130-anniversary-v1';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATES=new Set(['creating','due','processing','uncertain','paid','paid_unallocated','failed','cancelled']);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,3 +19,4 @@ export function mountPaymentReview(container,{rpc,t,onFailure=()=>{}}){
  container.querySelector('[data-payment-review-refresh]').onclick=()=>void load();
  const tick=()=>{if(!container.isConnected){clearInterval(timer);clearInterval(clock);document.removeEventListener('visibilitychange',tick);return;}if(!document.hidden)void load();},timer=setInterval(tick,15000),clock=setInterval(()=>{if(!container.isConnected)return;const byId=new Map(snapshot.map(o=>[o.id,o]));for(const n of list.querySelectorAll('[data-checkout-status]')){const o=byId.get(n.dataset.checkoutStatus);if(o)n.textContent=adminPaymentLabel(o,t);}},1000);document.addEventListener('visibilitychange',tick);void load();return{reload:load};
 }
+

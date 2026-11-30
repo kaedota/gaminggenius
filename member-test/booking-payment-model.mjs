@@ -7,7 +7,7 @@ const invalid=()=>{throw Error('PAYMENT_RECORD_INVALID');};
 export function paymentUrl(value){if(value===null||value===undefined)return null;let u;try{u=new URL(value);}catch{invalid();}if(u.protocol!=='https:'||u.hostname!=='www.billplz.com'||u.username||u.password||u.port||!/^\/bills\/[A-Za-z0-9_-]{1,64}$/.test(u.pathname)||u.search||u.hash||u.href!==value)invalid();return u.href;}
 export function safeBookingOrder(o){
  if(!o||!UUID.test(o.id)||!STATES.has(o.state)||!POLICIES.has(o.allocation_policy)||!Number.isSafeInteger(o.total)||o.total<=0||typeof o.paid!=='boolean'||typeof o.booking_confirmed!=='boolean'||o.booking_id!==null&&!UUID.test(o.booking_id))invalid();
- if(!['PS5','Switch','Simulator28','Simulator38'].includes(o.pool)||!/^\d{4}-\d{2}-\d{2}$/.test(o.business_date)||!Number.isInteger(o.start_minute)||o.start_minute<0||o.start_minute>=1440||![60,120,180].includes(o.minutes)||!Number.isInteger(o.people)||o.people<1||o.people>4)invalid();
+ if(!['PS5','Switch','Simulator28','Simulator38','SimulatorDuo'].includes(o.pool)||!/^\d{4}-\d{2}-\d{2}$/.test(o.business_date)||!Number.isInteger(o.start_minute)||o.start_minute<0||o.start_minute>=1500||![60,120,180].includes(o.minutes)||!Number.isInteger(o.people)||o.people<1||o.people>4)invalid();
  if(o.booking_confirmed&&(!o.paid||!UUID.test(o.booking_id)||o.state!=='paid')||o.state==='paid'&&!o.paid||o.state==='paid_unallocated'&&(!o.paid||o.booking_confirmed||o.refund_state!=='review')||!['paid','paid_unallocated'].includes(o.state)&&o.paid)invalid();
  if(o.allocation_policy!=='legacy_reserved'&&o.booking_confirmed&&(o.booking_payment_status!=='paid'||!['confirmed','checked_in','completed'].includes(o.booking_status)))invalid();
  if(o.paid&&!o.booking_confirmed&&o.allocation_policy!=='legacy_reserved'&&(o.requires_staff_review!==true||o.refund_state!=='review'))invalid();
@@ -31,7 +31,7 @@ export function mayContinuePayment(o,now=Date.now()){const clock=checkoutClock(o
 export function paymentStatus(o,language='zh',now=Date.now()){
  const index=language==='en'?1:0,clock=checkoutClock(o,now);
  if(clock?.checking)return['正在核对银行结果·暂留未释放','Checking bank result · hold not released'][index];
- if(clock?.held)return['待付款·暂留一台机位 '+clock.text,'Awaiting payment · one station held '+clock.text][index];
+ if(clock?.held)return(o.pool==='SimulatorDuo'?['待付款·暂留两台模拟器 '+clock.text,'Awaiting payment · both simulators held '+clock.text]:['待付款·暂留一台机位 '+clock.text,'Awaiting payment · one station held '+clock.text])[index];
  if(o.allocation_policy==='legacy_reserved'&&!o.booking_confirmed)return(o.paid?['旧订单已付款·查看原预约状态','Legacy payment received · check original booking']:['旧付款记录·请核对原账单','Legacy payment record · check original bill'])[index];
  if(o.paid&&!o.booking_confirmed&&o.state!=='paid_unallocated')return['已付款·预约状态变更·需人工核对','Paid · booking changed · staff review'][index];
  const labels={creating:['建立付款账单中·未占位','Preparing bill · no station held'],due:['待付款·未占位','Awaiting payment · no station held'],uncertain:['付款待核对·未占位','Payment review · no station held'],paid:['已付款·预约已确认','Paid · booking confirmed'],paid_unallocated:['已付款·未分配机位·退款待处理','Paid · no station allocated · refund review'],cancelled:['未付款订单已关闭','Unpaid order closed']};
@@ -42,7 +42,7 @@ export function paymentHint(o,language='zh',now=Date.now()){
  if(o.paid&&!o.booking_confirmed)return['GG已保留原收款记录，需人工核对退款或预约。请勿再次付款。','GG retains the original payment for booking or refund review. Do not pay again.'][index];
  if(o.booking_confirmed)return['已付款并确认机位。','Paid and station confirmed.'][index];
  if(clock?.checking)return['付款时间已到，正在核对原银行账单。服务器确认未付款账单关闭后才释放机位；请勿重复付款。','The payment window ended. The original bank bill is being checked. The station releases only after the server confirms the unpaid bill is closed. Do not pay again.'][index];
- if(clock?.held)return['进入FPX付款时暂留一台实际机位5分钟；付款成功后确认本台预约。','Entering FPX checkout temporarily holds one physical station for five minutes. Successful payment confirms that same booking.'][index];
+ if(clock?.held)return(o.pool==='SimulatorDuo'?['FPX结账暂留两台模拟器5分钟；付款成功后同时确认两台。','FPX checkout holds both simulators for five minutes; payment confirms both.']:['进入FPX付款时暂留一台实际机位5分钟；付款成功后确认本台预约。','Entering FPX checkout temporarily holds one physical station for five minutes. Successful payment confirms that same booking.'])[index];
  if(clock?.released&&o.state==='cancelled')return['服务器已确认原账单未付款并关闭，暂留机位已释放。','The server confirmed the original bill was unpaid and closed. The temporary station hold is released.'][index];
  return(o.allocation_policy==='legacy_reserved'?['旧预约付款记录，请核对原预约状态。','Legacy payment record. Check its original booking status.']:['这笔历史付款请求没有保留机位。','This historical payment request does not reserve a station.'])[index];
 }
@@ -60,3 +60,4 @@ export function bookingCheckoutCopy(catalog,language='zh',key='notice'){
   summary:['FPX或会员余额·付款前不保留机位。','FPX or member balance · no station held before payment.']
  };return copy[key]?.[index]||'';
 }
+

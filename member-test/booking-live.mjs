@@ -1,6 +1,6 @@
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let publicCache=null,publicFetched=0,publicPending;
-const stamp=s=>s?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(s)):'—';
+const stamp=s=>s?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(s)):'—';
 const stationName=(id,t)=>id.startsWith('Simulator28')?'Simulator 01 · RM28 / '+t('小时','hour'):id.startsWith('Simulator38')?'Simulator 02 · RM38 / '+t('小时','hour'):(id.startsWith('PS5')?'PlayStation 5 ':'Nintendo Switch ')+t(id.slice(-1)+'号','Station '+id.slice(-1));
 const labels=t=>({free:t('空闲','Available'),in_use:t('使用中','In use'),reserved:t('已预约／即将到场','Reserved / Due soon'),paused:t('暂停使用','Unavailable'),closed:t('未营业','Closed')});
 function validate(d){if(!Array.isArray(d?.stations)||![6,8].includes(d.stations.length)||!Number.isFinite(Date.parse(d.server_time))||d.stations.some(s=>!['free','in_use','reserved','paused','closed'].includes(s.state)||!/^(?:(?:PS5|Switch)-[123]|Simulator(?:28|38)-1)$/.test(s.id)))throw Error('INVALID_LIVE_RESPONSE');return d;}
@@ -30,3 +30,4 @@ export function mountFloorAdmin(container,{rpc,t,onFailure}){
  function dispose(){disposed=true;++version;clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',dispose);}
  container.querySelector('#floor-refresh').onclick=refresh;document.addEventListener('visibilitychange',visible);window.addEventListener('pagehide',dispose);refresh();return dispose;
 }
+
