@@ -277,6 +277,14 @@
       "slots": 54,
       "scoringProvenance": "Owner-supplied 54-entry roster and Top 8 final bracket, reviewed 2026-11-26. Regular x1:20/15/10/7/5; top-cut awards replace participation points. One entry per matched player.",
       "resultsVerifiedAt": "2026-11-26"
+    },
+    "g3-pebs-20261205": {
+      "title": "G3 Tournament · Gaming Genius × PeBS",
+      "multiplier": 2,
+      "topCutSize": 32,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade"
     }
   },
   "results": [
