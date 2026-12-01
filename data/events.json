@@ -774,14 +774,28 @@
     "endDate": "2026-12-01",
     "dateLabel": "01 DEC 2026",
     "venue": "Gaming Genius Station",
-    "description": "GG Season 01 ranking event · Regular Points ×1.",
-    "details": "Registration 7:30 PM; battle starts 8:30 PM. Entry RM20 per slot; maximum two slots per player. Free drink included. Champion: Gold Dark Perseus Blade + Bison. 2nd: CX-11 (choose 1) + Y Bit. 3rd: CX-11 (choose 1) + Ratchet. 4th: CX-11 (choose 1). 5th–8th: random parts. See the poster for prize details.",
+    "description": "PRIZE UPGRADE · 奖品升级！GG Season 01 ranking event · Regular Points ×1.",
+    "details": "Registration 7:30 PM; battle starts 8:30 PM. Entry RM20 per slot; maximum two slots per player. Free drink included. Champion: Gold Dark Perseus Blade + Bison. 2nd: CX-11 (choose 1) + Y Bit. 3rd: CX-11 (choose 1) + Ratchet. 4th: CX-11 (choose 1). 5th–8th: random parts. Prize upgrade announced: CX-20 Customize Set C added to the advertised prize pool. See both posters for details.",
     "featured": false,
     "registrationUrl": null,
     "kind": "weekly",
     "time": "8:30 PM",
     "poster": "assets/posters/weekly-night-battle-20261201.webp",
-    "thumbnail": "assets/posters/weekly-night-battle-20261201-thumb.webp"
+    "thumbnail": "assets/posters/weekly-night-battle-20261201-thumb.webp",
+    "photos": [
+      {
+        "src": "assets/posters/weekly-night-battle-20261201.webp",
+        "width": 1080,
+        "height": 1350,
+        "alt": "Weekly Night Battle · 1 December 2026 · Original event poster"
+      },
+      {
+        "src": "assets/posters/weekly-20261201-prize-upgrade.jpg",
+        "width": 1080,
+        "height": 1350,
+        "alt": "Weekly Night Battle · 1 December 2026 · Prize Upgrade · CX-20 Customize Set C"
+      }
+    ]
   },
   {
     "id": "g3-pebs-20261205",
