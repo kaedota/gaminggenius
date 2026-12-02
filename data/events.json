@@ -801,9 +801,9 @@
     "id": "g3-pebs-20261205",
     "title": "G3 Tournament · Gaming Genius × PeBS · 2× Ranking Points",
     "category": "beyblade",
-    "startDate": "2026-12-05",
-    "endDate": "2026-12-05",
-    "dateLabel": "05 DEC 2026",
+    "startDate": "2026-12-12",
+    "endDate": "2026-12-12",
+    "dateLabel": "12 DEC 2026",
     "venue": "Gaming Genius Station",
     "description": "DOUBLE GG RANKING POINTS ×2 · 双倍 GG 排名积分。Two sessions, one Top 32 final.",
     "details": "RM20 per session; up to 64 players per session, one slot per player in each session. Session 1: check-in 11:00 AM, battle 12:00 PM. Session 2: check-in 3:00 PM, battle 4:00 PM. Four Swiss rounds per session; Top 16 from each advance to Top 32 single elimination at 6:30 PM. Individual 3-on-3; Open Blade / Ratchet / Bit; no Hasbro, Rare Beys or repeated parts. Official B4 Stores Rules. Players may enter both sessions and retain two qualifying slots. View both posters for the full prize pool and format; register using the form.",
@@ -811,20 +811,20 @@
     "registrationUrl": "https://docs.google.com/forms/d/e/1FAIpQLScJWVXy1bwnGYK0KETjWbl9pdnEE9-3EWndloL1WmU4JjSSrg/viewform",
     "kind": "mall",
     "time": "12:00 PM / 4:00 PM",
-    "poster": "assets/posters/g3-pebs-20261205-prizes.jpg",
-    "thumbnail": "assets/posters/g3-pebs-20261205-prizes.jpg",
+    "poster": "assets/posters/g3-pebs-20261212-prizes.jpg",
+    "thumbnail": "assets/posters/g3-pebs-20261212-prizes.jpg",
     "photos": [
       {
-        "src": "assets/posters/g3-pebs-20261205-prizes.jpg",
-        "width": 1080,
-        "height": 1350,
-        "alt": "G3 × PeBS prize pool — 2× GG Ranking Points 双倍排名积分"
+        "src": "assets/posters/g3-pebs-20261212-prizes.jpg",
+        "width": 1122,
+        "height": 1402,
+        "alt": "G3 × PeBS prize pool — 12 December 2026 — 2× GG Ranking Points 双倍排名积分"
       },
       {
-        "src": "assets/posters/g3-pebs-20261205-format-v2.jpg",
-        "width": 1080,
-        "height": 1350,
-        "alt": "G3 × PeBS tournament format and schedule — 5 December 2026"
+        "src": "assets/posters/g3-pebs-20261212-format.jpg",
+        "width": 1122,
+        "height": 1402,
+        "alt": "G3 × PeBS tournament format and schedule — 12 December 2026"
       }
     ]
   }
