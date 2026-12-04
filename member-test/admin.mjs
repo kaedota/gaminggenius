@@ -3,7 +3,7 @@ import{createPassHttpBridge}from'./gg-play-pass/http-bridge.mjs?v=owner-test-v1'
 import passConfig from'./config.js';
 import{mountMemberAdmin}from'./admin-member.mjs?v=20261123-v2';
 import{createOpsAlerts}from'./ops-alerts.mjs?v=psn-booking-v1';
-import{mountShopAdmin}from'./admin-shop.mjs?v=20261129-six-beys';
+import{mountShopAdmin}from'./admin-shop.mjs?v=20261204-restock';
 import {mountBookings} from './admin-booking.mjs?v=20261130-anniversary-v1';
 import {renderAnalytics} from './admin-analytics.mjs?v=20261116-account2';
 import {connect,rpc,safeError} from './api.js?v=20261116-notes';
@@ -68,4 +68,3 @@ const opsAlerts=createOpsAlerts({rpc,t,onFailure:handleFailure,onOpen:(event,url
 try{client=await connect({manualCallback:true});service=createAdminService(client,rpc);client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++epoch;gate(t('后台已关闭','Admin closed'),t('已退出或会话结束，请重新登录。','Signed out or session ended. Please sign in again.'));}});await load();}catch(err){gate(t('无法连接后台','Unable to connect'),errorText(err));}
 
 async function mountCurrentPassAdmin(){const n=passAdminEpoch,panel=document.getElementById('pass-admin-panel');if(!panel||!client)return;try{const result=await client.auth.getUser();if(result.error||!result.data?.user)throw Error('AUTH_REQUIRED');if(n!==passAdminEpoch||page!=='passes'||!panel.isConnected)return;const bridge=createPassHttpBridge({client,config:passConfig,expectedUserId:result.data.user.id});passAdminView=mountPassAdmin(panel,{call:bridge.dispatch,t,onFailure:handleFailure});}catch(error){if(n===passAdminEpoch&&panel.isConnected)panel.textContent=errorText(error);}}
-
