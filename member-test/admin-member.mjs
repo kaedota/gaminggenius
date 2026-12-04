@@ -1,4 +1,4 @@
-import{appendMemberTools}from'./admin-member-tools.mjs?v=20261123-v1';
+import{appendMemberTools}from'./admin-member-tools.mjs?v=recharge-20261204-v1';
 import{memberCall,memberText}from'./gg-member.mjs?v=20261123-v1';
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 export function mountMemberAdmin(root,{client,t}){
