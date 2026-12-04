@@ -1,16 +1,20 @@
 import{connect}from'./api.js?v=20261116-notes';
 import{memberCall}from'./gg-member.mjs?v=paid-only-v1';
-const account=document.getElementById('account');
-let box,loaded=false,version=0;
-const en=()=>document.documentElement.lang.toLowerCase().startsWith('en'),t=(zh,english)=>en()?english:zh;
-function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n;}
-async function refresh(){if(!account||account.hidden||loaded)return;loaded=true;const v=++version;
- box=document.createElement('section');box.className='card';account.prepend(box);box.append(node('h2',t('会员余额／积分','Member balance / points')));
- const link=node('a',t('查看余额／充值 →','View balance / recharge →'));link.href='wallet.html';box.append(link);
- try{const client=await connect({manualCallback:true});const{data}=await client.auth.getUser();if(!data?.user)return;const result=await memberCall(client)('member_summary');if(v!==version||account.hidden)return;
- if(result.member){const m=result.member;box.prepend(node('p',(m.name||m.number)+' · '+t('余额 ','Balance ')+'RM '+Number(m.balance||0).toFixed(2)+' · '+t('积分 ','Points ')+Number(m.point||0)));}
- else box.append(node('p',t('首次验证会员手机号后，之后登录即可直接查看。无需员工批准。','Verify your member phone once to view it directly on later sign-ins. No staff approval.')));
- client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){++version;box?.remove();loaded=false;}});
- }catch{box.append(node('p',t('暂时无法读取最新余额，请进入会员页面刷新。','Could not load the latest balance. Open the member page to refresh.')));}}
-if(account){new MutationObserver(()=>{if(account.hidden){++version;box?.remove();loaded=false;}else void refresh();}).observe(account,{attributes:true,attributeFilter:['hidden']});void refresh();}
-
+const account=document.getElementById('account'),booking=document.getElementById('booking-member-banner');
+let box,loaded=false,version=0,subscription;
+const en=()=>document.documentElement.lang.toLowerCase().startsWith('en'),t=(zh,enText)=>en()?enText:zh;
+function node(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
+function render(member,status){
+ box.replaceChildren();const heading=node('div',undefined,'gg-wallet-heading');heading.append(node('h2',t('我的会员钱包','My member wallet')));
+ if(member)heading.append(node('span',member.name||member.number));box.append(heading);
+ const body=node('div',undefined,'gg-wallet-body'),stats=node('div',undefined,'gg-wallet-stats');
+ if(member){for(const [label,value]of[[t('可用余额','Available balance'),'RM '+Number(member.balance||0).toFixed(2)],[t('会员积分','Member points'),String(Number(member.point||0))]]){const stat=node('div',undefined,'gg-wallet-stat');stat.append(node('span',label),node('strong',value));stats.append(stat);}}else stats.append(node('p',status||t('首次验证手机号后，登录即可查看余额和积分。','Verify your phone once to see your balance and points after sign-in.')));
+ body.append(stats);const actions=node('div',undefined,'gg-wallet-actions');for(const[label,href,cls]of[[t('立即充值','TOP UP'),'wallet.html#topup','gg-wallet-primary'],[t('查看余额／积分','BALANCE & POINTS'),'wallet.html','gg-wallet-secondary']]){const a=node('a',label,cls);a.href=href;actions.append(a);}body.append(actions);box.append(body);
+ if(booking)box.append(node('p',t('周年优惠仅限FPX；会员余额可用于普通预约，付款时需TAC验证。','Anniversary offers: FPX only. Member balance is available for regular bookings with payment TAC.'),'gg-wallet-rule'));
+}
+async function refresh(){if((account?.hidden)||loaded)return;loaded=true;const v=++version;box=node('section',undefined,'gg-wallet-banner');box.dataset.noTranslate='';box.setAttribute('aria-label',t('会员余额及充值','Member balance and recharge'));if(booking)booking.append(box);else{const directory=document.getElementById('directory');account.closest('main').insertBefore(box,directory||account);}render(null,t('正在读取会员钱包…','Loading your member wallet…'));
+ try{const client=await connect({manualCallback:true});const{data}=await client.auth.getUser();if(v!==version)return;if(!data?.user){render(null,t('登录后即可查看余额、积分和充值。','Sign in to check your balance, points and recharge.'));return;}const result=await memberCall(client)('member_summary');if(v!==version||account?.hidden)return;render(result.member);
+ subscription=client.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){++version;render(null,t('请登录后查看会员资料。','Sign in to view your membership.'));}})?.data?.subscription;
+ }catch{if(v===version)render(null,t('暂时无法读取余额，请点击「查看余额／积分」重试。','Balance is unavailable. Open BALANCE & POINTS to retry.'));}}
+if(account){new MutationObserver(()=>{if(account.hidden){++version;box?.remove();loaded=false;subscription?.unsubscribe();}else void refresh();}).observe(account,{attributes:true,attributeFilter:['hidden']});void refresh();}else if(booking)void refresh();
+window.addEventListener('pagehide',()=>{++version;subscription?.unsubscribe();});

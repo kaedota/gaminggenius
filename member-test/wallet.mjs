@@ -1,4 +1,4 @@
-import{mountSavedMember}from'./saved-member.mjs?v=20261204-launch';
+import{mountSavedMember}from'./saved-member.mjs?v=20261204-visible-v1';
 import{mountRecharge}from'./recharge-client.mjs?v=20261204-launch';
 import{renderTopup,topupActions}from'./wallet-topup.mjs?v=paid-only-v1';
 import{connect}from'./api.js?v=20261116-notes';
