@@ -1,6 +1,7 @@
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
 const cash=c=>'RM '+(c/100).toFixed(2);
 export function mountRecharge(root,{call,t,getVerification,userId}){
+ const tiers=[[5000,500],[10000,2000],[30000,7000],[50000,15000],[100000,35000]];let selected=10000;
  let disposed=false,busy=false,enabled=false,orders=[],error='',currentRequest=null;const storageKey='gg-recharge-request-v1:'+userId;
  try{currentRequest=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch{error=t('充值恢复记录无法读取，请联系店员。','Cannot read recharge recovery record. Contact staff.');}
  const messages={TAC_EXPIRED:t('请先在上方重新验证会员手机号。','Verify the member phone above first.'),PENDING_TOPUP:t('请核对已有充值单，不要重复付款。','Check your existing recharge before paying again.'),TOPUP_NOT_OPEN:t('线上充值正在验收，请先到店充值。','Online recharge is being verified. Please top up in store.'),AUTH_REQUIRED:t('请重新登录。','Sign in again.'),TOPUP_CREATION_REVIEW:t('账单需要核对，请勿重复建立或付款。','The bill needs review. Do not create or pay again.')};
@@ -10,16 +11,19 @@ export function mountRecharge(root,{call,t,getVerification,userId}){
  async function check(id){if(busy)return;busy=true;render();try{await call('refresh_recharge',{id});await load();}catch(e){fail(e);}finally{busy=false;render();}}
  async function create(){if(busy)return;const v=getVerification();if(v?.phase!=='lookup'||!v.challengeId||v.expiresAt<=Date.now()){error=messages.TAC_EXPIRED;render();return;}
   busy=true;error='';try{
-   if(!currentRequest){currentRequest={request_id:crypto.randomUUID(),challenge_id:v.challengeId};sessionStorage.setItem(storageKey,JSON.stringify(currentRequest));}
+   if(!currentRequest){currentRequest={request_id:crypto.randomUUID(),challenge_id:v.challengeId,cents:selected};sessionStorage.setItem(storageKey,JSON.stringify(currentRequest));}
    const x=await call('create_recharge',currentRequest);if(disposed)return;currentRequest=null;sessionStorage.removeItem(storageKey);await load();
    if(x.state==='due'&&/^https:\/\/www\.billplz\.com\/bills\/[A-Za-z0-9_-]+$/.test(x.bill_url||''))location.assign(x.bill_url);
   }catch(e){fail(e);}finally{busy=false;render();}
  }
- function render(){if(disposed)return;root.replaceChildren(el('h2',t('线上充值：RM100送RM20','Online recharge: RM100 + RM20 bonus')),
- el('p',t('实付RM100，付款确认后向本次已验证的PosPal会员加入RM100本金＋RM20赠送余额，共RM120。无需永久绑定。','Pay RM100 by FPX. After confirmed payment, the verified PosPal member receives RM100 principal + RM20 bonus, RM120 total. No permanent link.')));
- if(enabled){const v=getVerification();if(v?.review?.member)root.append(el('p',t('充值会员：','Recharge member: ')+v.review.member.name+' · '+v.review.member.number));
- root.append(button(currentRequest?t('恢复原充值请求','Recover original recharge request'):t('确认会员并前往FPX · RM100','Confirm member and continue to FPX · RM100'),create));
- root.append(el('p',t('请先在上方完成手机号TAC验证，并核对会员姓名与编号。余额不会用于支付本次充值。','Complete the phone TAC above and check the member name and number. Existing balance cannot pay for this recharge.')));
+ function render(){if(disposed)return;root.replaceChildren(el('h2',t('会员充值','Member recharge')),
+ el('p',t('选择充值配套，FPX付款成功后，本金及赠额自动同步PosPal。预约使用余额仍需TAC。','Choose a package. Principal and bonus sync to PosPal after successful FPX payment. Booking with balance still requires TAC.')));
+ if(enabled){
+ const label=el('label',t('充值配套','Recharge package'));const select=el('select');select.setAttribute('aria-label',t('充值配套','Recharge package'));select.disabled=busy||!!currentRequest;
+ for(const [c,b]of tiers){const option=el('option',cash(c)+' + '+cash(b)+' = '+cash(c+b));option.value=String(c);option.selected=c===selected;select.append(option);}select.onchange=()=>{selected=Number(select.value);render();};label.append(select);root.append(label);
+ const v=getVerification();if(v?.review?.member)root.append(el('p',t('充值会员：','Recharge member: ')+v.review.member.name+' · '+v.review.member.number));
+ root.append(button(currentRequest?t('恢复原充值请求','Recover original recharge request'):t('确认会员并前往FPX · ','Confirm member and continue to FPX · ')+cash(selected),create));
+ root.append(el('p',t('首次请先验证手机号，之后可直接选择配套充值。请核对收款会员，充值只限FPX。','Verify your phone once, then choose a package directly. Check the receiving member. Recharge is FPX only.')));
  }else root.append(el('p',messages.TOPUP_NOT_OPEN));
  if(error)root.append(el('p',error));
  root.append(button(t('刷新充值记录','Refresh recharge records'),load));

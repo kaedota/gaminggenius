@@ -1,4 +1,5 @@
-import{mountRecharge}from'./recharge-client.mjs?v=20261204-v1';
+import{mountSavedMember}from'./saved-member.mjs?v=20261204-launch';
+import{mountRecharge}from'./recharge-client.mjs?v=20261204-launch';
 import{renderTopup,topupActions}from'./wallet-topup.mjs?v=paid-only-v1';
 import{connect}from'./api.js?v=20261116-notes';
 import config from'./config.js';
@@ -24,8 +25,10 @@ async function loadAccount(){const current=++version;accountError='';try{const d
  catch(error){if(active&&current===version){accountError=memberText(t,error);renderExtras();}}}
 try{const client=await connect({manualCallback:true});const{data,error}=await client.auth.getUser();if(error||!data?.user)throw Error('AUTH_REQUIRED');const identity=el('p',t('GG 登录账号：','GG signed-in account: ')+data.user.email);identity.className='gg-member-account';document.getElementById('subtitle').after(identity);
  client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(session?.user?.id&&session.user.id!==data.user.id)){active=false;++version;member=null;account={transactions:[],topups_enabled:false};panel?.dispose();recharge?.dispose();identity.remove();root.replaceChildren(el('p',t('账号已改变或会话已结束，请刷新页面。','The account changed or the session ended. Refresh this page.')));document.getElementById('topup').replaceChildren();document.getElementById('transactions').replaceChildren();}});
- call=memberCall(client);recharge=mountRecharge(document.getElementById('topup'),{call,t,getVerification:()=>panel?.status,userId:data.user.id});read=createMemberCall(client,config,{expectedUserId:data.user.id});panel=mountMemberPanel(root,{client,t,onChange:data=>{if(!active)return;member=data.member||null;renderExtras();}});renderExtras();await loadAccount();
+ call=memberCall(client);recharge=mountRecharge(document.getElementById('topup'),{call,t,getVerification:()=>panel?.status,userId:data.user.id});read=createMemberCall(client,config,{expectedUserId:data.user.id});panel=mountSavedMember(root,{call,t,mountLookup:(r,o)=>mountMemberPanel(r,{client,t,...o}),onChange:()=>{if(active)renderExtras();}});renderExtras();await loadAccount();
  const rechargeId=new URL(location.href).searchParams.get('recharge');if(/^[0-9a-f-]{36}$/i.test(rechargeId||'')){await call('refresh_recharge',{id:rechargeId}).catch(()=>{});await recharge.refresh();}
  const returned=new URL(location.href).searchParams.get('topup');if(active&&/^[0-9a-f-]{36}$/i.test(returned||'')){try{await call('refresh_topup',{id:returned});if(active)await loadAccount();}catch(error){if(active){const note=el('p',memberText(t,error));note.setAttribute('role','status');document.getElementById('transactions').prepend(note);}}}
 }catch(error){root.replaceChildren(el('p',memberText(t,error)));const sign=el('a',t('登录GG账号 →','Sign in to GG →'));sign.href='index.html?mode=login';root.append(sign);document.getElementById('topup').hidden=true;document.getElementById('transactions').hidden=true;}
 window.addEventListener('pagehide',()=>{active=false;++version;member=null;panel?.dispose();recharge?.dispose();document.getElementById('transactions').replaceChildren();});
+
+
