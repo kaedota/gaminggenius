@@ -8,6 +8,7 @@ import{createMemberCall}from'./gg-member-payment/member-api.mjs?v=paid-only-v1';
 let lang='zh';try{lang=localStorage.getItem('gg-language')==='en'?'en':'zh';}catch{}const t=(zh,en)=>lang==='zh'?zh:en;
 document.documentElement.lang=lang==='zh'?'zh-Hans':'en';document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{localStorage.setItem('gg-language',b.dataset.lang);location.reload();});
 for(const[id,text]of Object.entries({subtitle:t('手机验证会员资料 · 本GG账号的交易记录','Phone-verified membership · This GG account’s transactions'),back:t('预约游戏','Book a session'),centre:t('会员中心','Member centre')}))document.getElementById(id).textContent=text;
+const join=document.createElement('a');join.href='join.html';join.textContent=t('新顾客开通会员／无需GG账号充值 →','New membership / top up without a GG account →');document.getElementById('subtitle').after(join);
 const root=document.getElementById('membership'),el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 let recharge,panel,active=true,account={transactions:[],topups_enabled:false},accountLoaded=false,accountError='',member=null,version=0,call,read;
 function renderExtras(){
@@ -28,7 +29,5 @@ try{const client=await connect({manualCallback:true});const{data,error}=await cl
  call=memberCall(client);recharge=mountRecharge(document.getElementById('topup'),{call,t,getVerification:()=>panel?.status,userId:data.user.id});read=createMemberCall(client,config,{expectedUserId:data.user.id});panel=mountSavedMember(root,{call,t,mountLookup:(r,o)=>mountMemberPanel(r,{client,t,...o}),onChange:()=>{if(active)renderExtras();}});renderExtras();await loadAccount();
  const rechargeId=new URL(location.href).searchParams.get('recharge');if(/^[0-9a-f-]{36}$/i.test(rechargeId||'')){await call('refresh_recharge',{id:rechargeId}).catch(()=>{});await recharge.refresh();}
  const returned=new URL(location.href).searchParams.get('topup');if(active&&/^[0-9a-f-]{36}$/i.test(returned||'')){try{await call('refresh_topup',{id:returned});if(active)await loadAccount();}catch(error){if(active){const note=el('p',memberText(t,error));note.setAttribute('role','status');document.getElementById('transactions').prepend(note);}}}
-}catch(error){root.replaceChildren(el('p',memberText(t,error)));const sign=el('a',t('登录GG账号 →','Sign in to GG →'));sign.href='index.html?mode=login';root.append(sign);document.getElementById('topup').hidden=true;document.getElementById('transactions').hidden=true;}
+}catch(error){if(error?.message==='AUTH_REQUIRED'){location.replace('join.html');}root.replaceChildren(el('p',memberText(t,error)));const sign=el('a',t('登录GG账号 →','Sign in to GG →'));sign.href='index.html?mode=login';root.append(sign);document.getElementById('topup').hidden=true;document.getElementById('transactions').hidden=true;}
 window.addEventListener('pagehide',()=>{active=false;++version;member=null;panel?.dispose();recharge?.dispose();document.getElementById('transactions').replaceChildren();});
-
-
