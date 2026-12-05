@@ -5,8 +5,13 @@ export function heroEvent(events,today){return upcomingEvents(events,today).find
 export function heroRecap(events,today){return events.find(event=>event.id==='elmina'&&event.public!==false&&(!event.status||event.status==='confirmed')&&event.startDate&&(event.endDate||event.startDate)<today)||null;}
 export function renderPublicHero(events,today,showMedia){
  const host=document.querySelector('#home .hero-copy');if(!host)return;
- const event=heroEvent(events,today),recap=event?null:heroRecap(events,today);host.replaceChildren();
- if(recap){
+ const event=heroEvent(events,today),pebs=events.find(e=>e.id==='g3-pebs-20261205'&&e.startDate>=today),recap=event?null:heroRecap(events,today);host.replaceChildren();
+ if(pebs){
+ const title=document.createElement('h1');title.className='visually-hidden';title.textContent='Gaming Genius × PeBS · 12 December 2026 · 2× Ranking Points';
+ const image=document.createElement('img');image.src='assets/pebs-home-20261206.png';image.alt=title.textContent;image.width=1672;image.height=941;image.fetchPriority='high';
+ const link=document.createElement('a');link.className='hero-poster-open';link.href=pebs.registrationUrl||'#event/'+encodeURIComponent(pebs.id);link.setAttribute('aria-label','Register for Gaming Genius × PeBS');link.append(image);host.append(title,link);
+ }
+ else if(recap){
   const title=document.createElement('h1');title.className='visually-hidden';title.textContent='GTA VI Play Pass — RM350 · 30 sessions of 2 hours';
   const image=document.createElement('img');image.src='assets/gta-play-pass-home-20261128.png';image.alt=title.textContent;image.width=1672;image.height=941;image.fetchPriority='high';image.decoding='async';
   const box=document.createElement('a');box.href='member-test/play-passes.html';box.className='hero-poster-open';box.setAttribute('aria-label','View GTA VI Play Pass details');box.append(image);host.append(title,box);
@@ -24,6 +29,6 @@ export function renderPublicHero(events,today,showMedia){
   const image=document.createElement('img');image.src=event.poster;image.alt=event.title;image.fetchPriority='high';image.decoding='async';button.append(image);host.append(title,meta,button);
  }
  const actions=document.createElement('div');actions.className='hero-actions';
- for(const [label,href,style] of [[event?'VIEW EVENT DETAILS':recap?'VIEW PLAY PASS':'UPCOMING EVENTS',event?'#event/'+encodeURIComponent(event.id):recap?'member-test/play-passes.html':'calendar.html','red'],['GG RANKINGS','#ranking','outline']]){const link=document.createElement('a');link.className='button '+style;link.href=href;link.textContent=label;actions.append(link);}
+ for(const [label,href,style] of [[pebs?'REGISTER NOW':event?'VIEW EVENT DETAILS':recap?'VIEW PLAY PASS':'UPCOMING EVENTS',pebs?(pebs.registrationUrl||'#event/'+encodeURIComponent(pebs.id)):event?'#event/'+encodeURIComponent(event.id):recap?'member-test/play-passes.html':'calendar.html','red'],['GG RANKINGS','#ranking','outline']]){const link=document.createElement('a');link.className='button '+style;link.href=href;link.textContent=label;actions.append(link);}
  host.append(actions);
 }
