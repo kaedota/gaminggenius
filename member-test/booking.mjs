@@ -69,7 +69,7 @@ function mineContent(){
  let recovery='';try{if(hasFinancialRecovery(sessionStorage,user.id))recovery='<p class="dialog-note">'+t('你有一笔会员付款需要核对，请先读取原记录，不要重复付款。','A member payment needs review. Read the original record before paying again.')+' <button data-member-recover>'+t('查看原会员付款','Review original member payment')+'</button></p>';}catch{}
  return recovery+orders+native||'<p class="dialog-note">'+t('当前账号没有预约或付款记录。','No bookings or payment records for this account.')+'</p>';
 }
-function resumeMemberPayment(){try{const saved=storedMemberContext(sessionStorage,user?.id,'booking_balance');if(saved?.booking){const b=saved.booking,type={PS5:'PS5',Switch:'Switch',SIM01:'Simulator28',SIM02:'Simulator38'}[b.station];if(type)Object.assign(state,{type,station:type+'-1',date:b.date,start:b.startMinute,minutes:b.minutes,people:b.people});}}catch{}review();}
+function resumeMemberPayment(){try{const saved=storedMemberContext(sessionStorage,user?.id,'booking_balance');if(saved?.booking){const b=saved.booking,type={PS5:'PS5',Switch:'Switch',SIM01:'Simulator28',SIM02:'Simulator38',SimulatorDuo:'SimulatorDuo'}[b.station];if(type)Object.assign(state,{type,station:type+'-1',date:b.date,start:b.startMinute,minutes:b.minutes,people:b.people});}}catch{}review();}
 
 function fpxActions(h){
  if(h.payment_status==='paid')return '<p>'+t('更改或退款请联系 GG。','Contact GG for changes or refund review.')+'</p>';
