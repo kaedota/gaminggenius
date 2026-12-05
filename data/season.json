@@ -290,6 +290,14 @@
       "scoringMode": "final-event",
       "eligible": true,
       "discipline": "beyblade"
+    },
+    "weekly-1208": {
+      "title": "Weekly Night Battle · 8 December 2026",
+      "multiplier": 1,
+      "topCutSize": null,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade"
     }
   },
   "results": [
@@ -8336,4 +8344,3 @@
   "pendingResults": [],
   "pointAdjustments": []
 }
-
