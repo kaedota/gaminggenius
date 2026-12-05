@@ -1,0 +1,1 @@
+export function guestWalletURL(value){const url=new URL(value);const id=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;if(url.searchParams.get('account')==='1'||['recharge','topup'].some(k=>id.test(url.searchParams.get(k)||'')))return null;return new URL('join.html'+url.hash,url).href;}
