@@ -1,11 +1,11 @@
-import {contextKey, normalizePhone, safeReview, isUuid} from './flow-model.mjs?v=paid-only-v1';
+import {contextKey, normalizePhone, safeReview, isUuid} from './flow-model.mjs?v=20261205-anniversary-member-v1';
 
 const ACTIONS = new Set(['start_member_tac','verify_member_tac','pay_member_tac','read_member_tac_result','recover_member_tac','close_unpaid_member_tac']);
 const INTENT_STATES = new Set(['prepared', 'processing', 'settled', 'failed', 'uncertain']);
 const copy = value => structuredClone(value);
 const fail = code => {throw Error(code);};
 const cleanContext = value => JSON.parse(contextKey(value));
-const validBooking = context => context.purpose === 'lookup' || ['PS5', 'Switch', 'SIM01', 'SIM02'].includes(context.booking.station);
+const validBooking = context => context.purpose === 'lookup' || ['PS5', 'Switch', 'SIM01', 'SIM02', 'SimulatorDuo'].includes(context.booking.station);
 
 export function hasFinancialRecovery(store, userId) {
   try {

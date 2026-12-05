@@ -1,6 +1,6 @@
 import{createMemberCall,permitsPurpose}from'./member-api.mjs?v=paid-only-v1';
-import{mountMemberCheckout}from'./member-checkout.mjs?v=paid-only-v1';
-import{hasMemberRecovery,hasFinancialRecovery}from'./member-controller.mjs?v=paid-only-v1';
+import{mountMemberCheckout}from'./member-checkout.mjs?v=20261205-anniversary-member-v1';
+import{hasMemberRecovery,hasFinancialRecovery}from'./member-controller.mjs?v=20261205-anniversary-member-v1';
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 export function mountMemberWidget(root,{client,config,t,context={purpose:'lookup'},onChange=()=>{},onSettled=()=>{},onBusyChange=()=>{},onFinancialLock=()=>{},onUseFpx}){
  let panel,disposed=false,epoch=0,subscription,activeUserId,store;try{store=sessionStorage;}catch{store=null;}

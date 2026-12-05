@@ -5,7 +5,7 @@ export function normalizePhone(value){let phone=String(value??'').replace(/[ ().
 export function contextKey(context){
  if(!PURPOSES.has(context?.purpose))throw Error('INVALID_CONTEXT');
  const booking=context.purpose==='lookup'?null:Object.fromEntries(FIELDS.map(k=>[k,context.booking?.[k]]));
- if(booking&&(!['PS5','Switch','SIM01','SIM02'].includes(booking.station)||!/^\d{4}-\d{2}-\d{2}$/.test(booking.date)||!Number.isInteger(booking.startMinute)||booking.startMinute<0||booking.startMinute>=1440||!Number.isInteger(booking.minutes)||booking.minutes<=0||!Number.isInteger(booking.people)||booking.people<1||booking.people>4))throw Error('INVALID_CONTEXT');
+ if(booking&&(!['PS5','Switch','SIM01','SIM02','SimulatorDuo'].includes(booking.station)||!/^\d{4}-\d{2}-\d{2}$/.test(booking.date)||!Number.isInteger(booking.startMinute)||booking.startMinute<0||booking.startMinute>=1440||!Number.isInteger(booking.minutes)||booking.minutes<=0||!Number.isInteger(booking.people)||booking.people<1||booking.people>4))throw Error('INVALID_CONTEXT');
  return JSON.stringify({purpose:context.purpose,booking});
 }
 export function safeReview(review,context){
