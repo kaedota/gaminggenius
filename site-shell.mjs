@@ -6,6 +6,7 @@ export const navigation = Object.freeze([
   ['SHOP', 'shop.html'],
   ['BOOK GAMING', 'member-test/booking.html'],
   ['PLAY PASSES', 'member-test/play-passes.html'],
+  ['WEEKEND CAMP', 'weekend-camp.html'],
   ['OUR STORY', 'index.html#about'],
   ['JOIN THE COMMUNITY', 'index.html#connect'],
 ].map(Object.freeze));
@@ -194,3 +195,4 @@ if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
   else start();
 }
+

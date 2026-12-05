@@ -45,3 +45,7 @@
 @media(max-width:480px){.gg-language.gg-shell-toolbar>span{font-size:0;letter-spacing:0}.gg-language.gg-shell-toolbar>button{padding-inline:8px}.gg-language .gg-shell-account .account-dropdown{max-width:120px}.gg-site-shell .gg-shell-nav>a{font-size:11px}.gg-site-shell .gg-shell-nav>.gg-shell-community{font-size:7px}}
 @media(prefers-reduced-motion:reduce){.gg-site-shell *{transition:none!important}}
 @media print{.gg-site-shell,.gg-language.gg-shell-toolbar{display:none!important}}
+
+/* Allow the added camp destination without crowding desktop links. */
+@media(min-width:761px){.gg-site-shell .gg-shell-nav{flex-wrap:wrap;justify-content:flex-end;column-gap:18px;row-gap:0}.gg-site-shell .gg-shell-nav>a{padding-block:16px}.gg-site-shell .gg-shell-nav>a:after{bottom:8px}}
+
