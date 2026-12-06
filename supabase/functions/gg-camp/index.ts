@@ -1,3 +1,40 @@
+import nodemailer from 'npm:nodemailer@6.10.1';
+function createCampEmail({rpc,authorize,hash,send,signRead}){
+ const call=async(action,p={})=>{const v=await rpc('gg_camp_email',{p_action:action,p});if(v.error)throw Error(v.error);return v;};
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+ const checkId=id=>{if(!uuid.test(id||''))throw Error('INVALID_INPUT');return id;};
+ const proof=(id,token)=>{checkId(id);if(!/^[a-f0-9]{64}$/.test(token||'')||hash('camp-email-link|'+id)!==token)throw Error('EMAIL_LINK_EXPIRED');};
+ async function drain(){let sent=0;for(let i=0;i<4;i++){const {mail:m}=await call('claim');if(!m)break;let ok=false;
+  try{const link='https://gaminggenius.my/member-test/camp-parent.html#'+m.id+'.'+hash('camp-email-link|'+m.id);
+   const time=new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(m.occurred_at));
+   const title=m.kind==='verify'?'确认周末营家长邮箱 / Confirm your Weekend Camp email':m.kind==='checkin'?'孩子已签到 / Your child has checked in':'孩子已签退 / Your child has checked out';
+   const text=(m.kind==='verify'?'请确认这是你登记的家长邮箱，以接收签到和签退通知。\nConfirm your registered parent email to receive attendance notifications.':(m.kind==='checkin'?'孩子已于 ':'孩子已于 ')+time+(m.kind==='checkin'?' 签到。\nYour child checked in at ':' 签退。\nYour child checked out at ')+time+'.')+'\n\n'+link+'\n\n点击链接后，按页面按钮确认或查看自己的孩子。本周有效，请勿转发。\nOpen the link and press the confirmation/view button. Valid this week; do not forward.\n\n若不是你的报名，请忽略并联系GG。\nIf you did not register, ignore this email and contact GG.';
+   await send({to:m.email,subject:'Gaming Genius · '+title,text,messageId:'<camp-'+m.id+'@gaminggenius.my>'});ok=true;sent++;
+  }catch{}await call('finish',{id:m.id,lease:m.lease,sent:ok});
+ }return{sent};}
+ async function handle(action,input,req){
+  const only=keys=>{if(Object.keys(input).some(k=>!['action',...keys].includes(k)))throw Error('INVALID_INPUT');};
+  if(action==='camp_email_confirm'||action==='camp_email_view'){
+   only(['id','token']);proof(input.id,input.token);const r=await call(action==='camp_email_confirm'?'confirm':'view',{id:input.id});
+   for(const key of ['checkin_photo','checkout_photo'])if(r.child?.[key]){const a=r.child[key];r.child[key]={id:a.id,mime:a.mime,url:await signRead(a.path,300)};}return r;
+  }
+  if(action==='camp_email_worker'){only([]);const auth=await call('worker_auth',{token:req.mailToken||''});if(!auth.ok)throw Error('AUTH_REQUIRED');return drain();}
+  if(action==='camp_email_setup'||action==='camp_email_staff'||action==='camp_email_retry'){
+   only(action==='camp_email_setup'?['child_id','email','consent']:action==='camp_email_staff'?['event_id']:[]);
+   const actor=await authorize(req.authorization);if(!actor?.staff||!actor?.mfa)throw Error('STAFF_MFA_REQUIRED');
+   if(action==='camp_email_setup'){
+    if(input.consent!==true)throw Error('CONSENT_REQUIRED');checkId(input.child_id);
+    if(typeof input.email!=='string'||input.email.length>254||! /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/i.test(input.email.trim()))throw Error('INVALID_EMAIL');
+    return call('setup',{child_id:input.child_id,email:input.email,actor:actor.id});
+   }
+   if(action==='camp_email_staff')return call('staff_status',{event_id:checkId(input.event_id)});
+   return drain();
+  }
+  throw Error('INVALID_ACTION');
+ }
+ return{handle,drain};
+}
+
 // @ts-nocheck
 import {createHmac,randomUUID,randomInt}from'node:crypto';
 const CAMP_PUBLIC_ACTIONS=new Set(['list_events','event_album','start_parent','verify_parent','parent_status']);
@@ -113,14 +150,15 @@ async function jsonFetch(path,options={}){const r=await fetch(BASE+path,{...opti
 const rpc=(name,args)=>jsonFetch('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(args)});
 const storagePath=path=>path.split('/').map(encodeURIComponent).join('/');
 const absolute=url=>{const u=new URL(url,BASE+'/storage/v1/');if(u.origin!==BASE||!u.pathname.startsWith('/storage/v1/'))throw Error('SERVICE_UNAVAILABLE');return u.href;};
-let sender;
-const service=createCampService({rpc,hash,newId:randomUUID,newCode:()=>String(randomInt(0,1000000)).padStart(6,'0'),
- authorizeStaff:async authorization=>{
+const authorizeCampStaff=async authorization=>{
   if(!/^Bearer \S+$/i.test(authorization||''))throw Error('AUTH_REQUIRED');
   const r=await fetch(BASE+'/auth/v1/user',{headers:{apikey:ANON,Authorization:authorization},signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('AUTH_REQUIRED');const user=await r.json();if(!user.id)throw Error('AUTH_REQUIRED');
   const staffResponse=await fetch(BASE+'/rest/v1/rpc/gg_pospal_staff_access',{method:'POST',headers:{apikey:ANON,Authorization:authorization,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)});if(!staffResponse.ok)throw Error('STAFF_MFA_REQUIRED');const staff=await staffResponse.json();
   if(staff!==true)throw Error('STAFF_MFA_REQUIRED');return{id:user.id,staff:true,mfa:true};
- },
+ };
+let sender;
+const service=createCampService({rpc,hash,newId:randomUUID,newCode:()=>String(randomInt(0,1000000)).padStart(6,'0'),
+ authorizeStaff:authorizeCampStaff,
  sms:{send:payload=>{if(!sender)sender=createOneWaySender({apiUsername:Deno.env.get('GG_SMS_API_USERNAME'),apiPassword:Deno.env.get('GG_SMS_API_PASSWORD'),senderId:Deno.env.get('GG_SMS_SENDER_ID')||'INFO'});return sender.send(payload);}},
  signRead:async(path,expiresIn)=>{const r=await jsonFetch('/storage/v1/object/sign/'+BUCKET+'/'+storagePath(path),{method:'POST',body:JSON.stringify({expiresIn})});return absolute('/storage/v1'+r.signedURL);},
  signUpload:async path=>{const r=await jsonFetch('/storage/v1/object/upload/sign/'+BUCKET+'/'+storagePath(path),{method:'POST',body:'{}'});return{token:r.token,upload_url:absolute('/storage/v1'+r.url)};},
@@ -133,7 +171,13 @@ const service=createCampService({rpc,hash,newId:randomUUID,newCode:()=>String(ra
  },
  deleteObjects:paths=>jsonFetch('/storage/v1/object/'+BUCKET,{method:'DELETE',body:JSON.stringify({prefixes:paths})})
 });
-const known=new Set(['INVALID_ACTION','INVALID_INPUT','INVALID_PHONE','CONSENT_REQUIRED','AUTH_REQUIRED','STAFF_MFA_REQUIRED','TAC_INVALID','TAC_LOCKED','TAC_EXPIRED','RATE_LIMITED','EVENT_NOT_FOUND','EVENT_MUST_BE_SUNDAY','CHILD_NOT_FOUND','CHILD_EVENT_MISMATCH','CAMP_FULL','CAPACITY_BELOW_ROSTER','REQUEST_REUSED','EVENT_NOT_ACTIVE','CHECKIN_REQUIRED','PICKUP_CONFIRMATION_REQUIRED','INVALID_UPLOAD','UPLOAD_EXPIRED','UPLOAD_NOT_FOUND','UPLOAD_CONTENT_MISMATCH','ATTENDANCE_REQUIRED','ASSET_NOT_FOUND','PUBLIC_CONSENT_REQUIRED','CORRECTION_REASON_REQUIRED','CHILD_STATE_CHANGED','UNDO_CHECKOUT_FIRST']);
+
+const campEmail=createCampEmail({rpc,hash,authorize:authorizeCampStaff,
+ signRead:async(path,expiresIn)=>{const r=await jsonFetch('/storage/v1/object/sign/'+BUCKET+'/'+storagePath(path),{method:'POST',body:JSON.stringify({expiresIn})});return absolute('/storage/v1'+r.signedURL);},
+ send:async message=>{const pass=(Deno.env.get('GG_BOOKING_SMTP_PASSWORD')||'').replace(/\s/g,'');if(!pass)throw Error('MAIL_NOT_CONFIGURED');const transport=nodemailer.createTransport({host:'smtp.gmail.com',port:465,secure:true,auth:{user:'gaminggeniusmy@gmail.com',pass},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:15000,disableFileAccess:true,disableUrlAccess:true,logger:false,debug:false});try{const r=await transport.sendMail({...message,from:{name:'Gaming Genius',address:'gaminggeniusmy@gmail.com'},replyTo:'gaminggeniusmy@gmail.com'});if(!r.accepted?.some(x=>String(x).toLowerCase()===message.to.toLowerCase()))throw Error('MAIL_REJECTED');}finally{transport.close();}}
+});
+
+const known=new Set(['INVALID_EMAIL','EMAIL_LINK_EXPIRED','EMAIL_CONFIRM_REQUIRED','INVALID_ACTION','INVALID_INPUT','INVALID_PHONE','CONSENT_REQUIRED','AUTH_REQUIRED','STAFF_MFA_REQUIRED','TAC_INVALID','TAC_LOCKED','TAC_EXPIRED','RATE_LIMITED','EVENT_NOT_FOUND','EVENT_MUST_BE_SUNDAY','CHILD_NOT_FOUND','CHILD_EVENT_MISMATCH','CAMP_FULL','CAPACITY_BELOW_ROSTER','REQUEST_REUSED','EVENT_NOT_ACTIVE','CHECKIN_REQUIRED','PICKUP_CONFIRMATION_REQUIRED','INVALID_UPLOAD','UPLOAD_EXPIRED','UPLOAD_NOT_FOUND','UPLOAD_CONTENT_MISMATCH','ATTENDANCE_REQUIRED','ASSET_NOT_FOUND','PUBLIC_CONSENT_REQUIRED','CORRECTION_REASON_REQUIRED','CHILD_STATE_CHANGED','UNDO_CHECKOUT_FIRST']);
 Deno.serve(async req=>{
  const cors={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'authorization,apikey,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Vary':'Origin','Cache-Control':'no-store','Content-Type':'application/json'};
  const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:cors});
@@ -141,6 +185,6 @@ Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});if(req.method!=='POST')return reply({error:'METHOD_NOT_ALLOWED'},405);
  try{const body=await req.text();if(body.length>16000)return reply({error:'INVALID_INPUT'},400);const input=JSON.parse(body||'{}');
   if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.action!=='string')return reply({error:'INVALID_INPUT'},400);
-  const result=await service.handle(input.action,input,{authorization:req.headers.get('authorization')||'',ip:(req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim()});return reply(result);
+  const context={authorization:req.headers.get('authorization')||'',mailToken:req.headers.get('x-gg-camp-mail-token')||'',ip:(req.headers.get('cf-connecting-ip')||req.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim()};const result=await(input.action.startsWith('camp_email_')?campEmail.handle(input.action,input,context):service.handle(input.action,input,context));return reply(result);
  }catch(e){const code=known.has(e?.message)?e.message:'SERVICE_UNAVAILABLE';return reply({error:code},code==='AUTH_REQUIRED'?401:code==='STAFF_MFA_REQUIRED'?403:code==='SERVICE_UNAVAILABLE'?503:400);}
 });
