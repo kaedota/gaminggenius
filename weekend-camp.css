@@ -2,3 +2,37 @@
 
 /* Two candid historical gameplay photographs, shown at their native aspect ratio. */
 .camp-past-photos{max-width:950px}.camp-past-photos h2{font-size:clamp(23px,3vw,30px);margin-bottom:6px}.camp-past-photo-grid{display:grid;grid-template-columns:2.36fr 1fr;gap:14px;align-items:start}.camp-past-photo-grid figure{margin:0;min-width:0;overflow:hidden;border:1px solid var(--camp-border);border-radius:12px;background:#12161d}.camp-past-photo-grid img{display:block;width:100%;height:auto;object-fit:contain}@media(max-width:600px){.camp-past-photo-grid{grid-template-columns:minmax(0,1fr);gap:10px}.camp-past-photo-grid figure{border-radius:10px}.camp-past-photo-grid figure+figure{width:100%;max-width:230px;justify-self:center}}
+
+/* Public camp page: match the shared GG storefront without touching staff screens. */
+body.camp-public{--camp-bg:#090a0d;--camp-card:#111318;--camp-border:#2c3039;--camp-red:#fa153c;--camp-muted:#969ba7;background:var(--camp-bg);font-family:Arial,"Microsoft YaHei",sans-serif}
+.camp-public .camp-language.gg-shell-toolbar{max-width:none;margin:0;border-radius:0;padding-block:3px}
+.camp-public .gg-language button{border-radius:0;min-height:28px;padding:6px 12px;background:transparent;border:1px solid transparent;font-size:11px}
+.camp-public .gg-language button[aria-pressed=true]{background:#fa153c;border-color:#fa153c}
+.camp-public .gg-site-shell .gg-shell-inner{width:min(1440px,calc(100% - 96px))}
+.camp-public .gg-site-shell .gg-shell-brand,.camp-public .gg-site-shell .gg-shell-nav{font-family:"Arial Narrow",Impact,Arial,sans-serif;font-stretch:condensed}
+@media(min-width:1101px){.camp-public .gg-site-shell .gg-shell-brand>span{display:none}.camp-public .gg-site-shell .gg-shell-nav{flex-wrap:nowrap;gap:18px;font-size:13px;letter-spacing:.7px}}
+.camp-public #camp-main{width:min(1440px,calc(100% - 96px));max-width:none;padding:36px 0 64px}
+.camp-public .camp-banner{margin:0 0 32px;border:1px solid var(--camp-border);background:#fff8ed}
+.camp-public .camp-banner img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain}
+.camp-public .camp-hero{max-width:none;padding:0 0 32px;border-bottom:1px solid var(--camp-border);margin-bottom:32px}
+.camp-public .camp-hero h1{font-size:clamp(30px,3.5vw,48px);letter-spacing:-.02em;margin-bottom:14px}
+.camp-public .eyebrow{color:#fa153c;font-size:11px;letter-spacing:1.6px}
+.camp-public .lead{font-size:17px;max-width:780px;color:#c5c9d2}
+.camp-public .chips{gap:8px;margin:18px 0}
+.camp-public .chips span{border-radius:0;background:#111318;padding:6px 12px;font-size:12px}
+.camp-public #camp-main button,.camp-public #camp-main .button{border-radius:0;min-height:46px;font-size:13px;padding:11px 18px}
+.camp-public .camp-section{scroll-margin-top:160px;margin-bottom:32px}
+.camp-public .panel,.camp-public .event-card,.camp-public .child-card,.camp-public .album-card{border-radius:0;background:#111318}
+.camp-public h2{font-size:clamp(23px,2.4vw,30px)}
+.camp-public .camp-past-photos{max-width:none}
+.camp-public .camp-past-photo-grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:stretch;gap:20px}
+.camp-public .camp-past-photo-grid figure{border-radius:0;background:#090a0d;height:340px}
+.camp-public .camp-past-photo-grid img{width:100%;height:100%;object-fit:contain}
+.camp-public .camp-programme summary{cursor:pointer;font-size:17px;font-weight:700}
+.camp-public .camp-programme ol{padding-left:22px;color:#c5c9d2;line-height:2}
+.camp-public .empty{border-radius:0;background:#101217;border:1px dashed #3c414c;text-align:left;font-size:14px}
+.camp-public .parent-panel{max-width:850px}
+.camp-public .camp-footer{max-width:none;width:min(1440px,calc(100% - 96px));padding:24px 0}
+@media(max-width:1100px){.camp-public #camp-main,.camp-public .camp-footer,.camp-public .gg-site-shell .gg-shell-inner{width:calc(100% - 64px)}.camp-public .camp-past-photo-grid figure{height:290px}}
+@media(max-width:760px){.camp-public #camp-main,.camp-public .camp-footer,.camp-public .gg-site-shell .gg-shell-inner{width:calc(100% - 36px)}.camp-public #camp-main{padding-top:24px}.camp-public .camp-section{scroll-margin-top:235px}.camp-public .camp-past-photo-grid{grid-template-columns:1fr;gap:12px}.camp-public .camp-past-photo-grid figure{height:auto;max-height:none}.camp-public .camp-past-photo-grid img{height:auto}.camp-public .camp-past-photo-grid figure+figure{max-width:360px;justify-self:center;width:100%}.camp-public .camp-hero .actions{display:grid;grid-template-columns:1fr 1fr}.camp-public .lead{font-size:15px}.camp-public .camp-banner{margin-bottom:24px}.camp-public .panel{padding:20px}.camp-public .gg-site-shell .gg-shell-brand>span{font-family:"Arial Narrow",Impact,Arial,sans-serif}.camp-public .gg-site-shell .gg-shell-nav{font-size:12px}}
+@media(max-width:380px){.camp-public .camp-hero .actions{grid-template-columns:1fr}}
