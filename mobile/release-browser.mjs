@@ -17,7 +17,9 @@ async function login(page){
 }
 for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'],[chromium,devices['Pixel 7'],'android-chromium']]){
  const browser=await engine.launch();
- const context=await browser.newContext({...device,timezoneId:'Asia/Kuala_Lumpur'});
+ // Service workers can bypass Playwright routing. Business fixtures must never reach live APIs.
+ // SW cache/offline behavior is covered by the separate worker tests and read-only smoke checks.
+ const context=await browser.newContext({...device,timezoneId:'Asia/Kuala_Lumpur',serviceWorkers:'block'});
  await context.addInitScript(()=>localStorage.setItem('gg-language','en'));
  let authed=false,guestPaid=false,bookPaid=false,unallocated=false,networkFail=false,creates=[],bookingCreates=0,unknown=[],outboundBlocked=[],authRequests=[];
  let bDate='',startMinute=780;
@@ -87,6 +89,7 @@ for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'
   results.push({browser:label,test:'device installation UI and optional browser prompt',passed:true,environment:'isolated fixture'});
   await page.screenshot({path:'release-checks/'+label+'-install.png',fullPage:true});
   await login(page);
+  assert.ok(authRequests.some(x=>x.method==='POST'&&x.url.endsWith('/auth/v1/token')),'Fixture must capture the auth request');
   assert.equal(await page.evaluate(()=>Object.values(localStorage).some(x=>x.includes('fixture-not-real'))),false);
   results.push({browser:label,test:'email/password UI, verified profile, per-tab token storage',passed:true,environment:'mock Supabase auth; not a real account login'});
   await page.goto(origin+'/member-test/booking.html');
