@@ -1,0 +1,3 @@
+.preview-db/
+node_modules/
+*.log

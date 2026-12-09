@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>GG Battle Room · Preview</title><link rel="stylesheet" href="/battle-room/style.css"></head><body>
+<div class="lobby"><aside class="preview-bar"><span>ISOLATED PREVIEW · 示范赛事，非正式比赛</span><button id="demo-toggle">切换示范身份</button></aside>
+<header><div><span class="brand">GG <b>BATTLE ROOM</b></span><h1 id="title">GG Battle Room</h1></div><div class="header-right"><span id="live">CONNECTING</span><button id="login">GG 登录</button><button id="logout" hidden>退出</button><button id="controls-toggle" hidden>控制台</button></div></header>
+<div class="status-line"><span id="round">—</span><span id="online">— room users</span><span id="network" role="status">正在连接</span></div>
+<section id="personal" aria-live="assertive"></section>
+<details id="stadium-section" open><summary><span>STADIUMS</span><span id="stadium-count"></span><span class="collapse-hint">展开／折叠</span></summary><div id="stadium-grid"></div></details>
+<section class="chat-panel" aria-label="Live Battle Chat"><div class="chat-toolbar"><strong>LIVE BATTLE CHAT</strong><button id="older">更早消息</button></div><div id="messages" role="log" aria-live="polite" aria-relevant="additions"><p class="empty">THE BATTLE DOESN'T END IN THE STADIUM.</p></div><button id="new-messages" hidden>有新消息 ↓</button></section>
+<section id="emote-picker" hidden><div class="picker-head">GG & BATTLE <button id="close-emotes">收起</button></div><div id="emotes"></div><div id="recent-emotes"></div></section>
+<form id="composer"><div id="reply-label" hidden></div><p id="feedback" role="status"></p><div class="input-row"><button type="button" id="emote-toggle" aria-label="选择表情">☺</button><textarea id="text" rows="1" maxlength="1000" placeholder="登录并获准后加入比赛交流…" aria-label="聊天消息"></textarea><button id="send" type="submit">发送</button></div><p id="chat-permission">Spectator mode · 公开聊天室可自由阅读</p></form>
+</div>
+<dialog id="login-dialog"><form id="login-form"><h2>现有 GG 账号登录</h2><p>沿用 GG 账号，不建立新账号。账号资料不会公开显示。</p><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><p id="login-error" role="status"></p><button type="submit">登录</button><button type="button" id="login-close">取消</button></form></dialog>
+<dialog id="demo-dialog"><h2>隔离示范身份</h2><p>以下均为明确标识的模拟身份，不代表真实用户或正式权限。</p><div id="demo-roles"></div><button id="demo-close">关闭</button></dialog>
+<dialog id="controls"><div class="panel-heading"><h2>赛事控制 · PREVIEW</h2><button id="controls-close">关闭</button></div><p id="control-feedback" role="status"></p><p>仅示范赛事。正式赛事的排场、叫号和录分仍由现有 Tournament Control 提供。</p><div id="admin-controls"></div></dialog>
+<script type="module" src="/battle-room/app.mjs"></script></body></html>
