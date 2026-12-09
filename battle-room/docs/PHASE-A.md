@@ -62,3 +62,15 @@ Preview uses an ephemeral free HTTPS tunnel on a GitHub Actions runner. It serve
 `supabase/migrations/20261210_battle_room_DRAFT.sql` is a private-schema DRAFT ONLY; it has not been applied or production-validated. All tables have RLS enabled, no anonymous/authenticated table grants or write policies, no new user accounts, and rooms disabled by default. Production adapter/RPC mapping and source event queue integration are prerequisites before applying it. Preview DB has `br_` tables plus clearly marked fixture-source tables and is not a production migration.
 
 No production rollback is necessary because no deployment occurred. Stop the preview workflow or let it expire to close the temporary service. Delete neither existing production data nor the earlier tournament project. The branch can be retained for the next phase. Future formal rollout must use the room feature flag, disable room writes independently, and preserve the core tournament, ranking, payment and booking services.
+
+## Chat-first compact revision — 10 December
+
+Source `3108cb292bf62df68cffd80a2426b06bde66434f` changes only the lobby HTML/CSS/JS and its browser acceptance script. Stadiums now default to collapsed; the user can expand/collapse and the choice is remembered. When the authenticated participant is called, the entire summary bar becomes gold with the exact Stadium number. It remains gold while collapsed, without a second large banner taking chat space. Once the Judge starts the match, the personal gold summary clears and the expanded Stadium projects blue.
+
+[Run 48371161130](https://github.com/kaedota/gaminggenius/actions/runs/48371161130) completed functional/load/browser verification successfully. Chromium and WebKit each verified default collapse, chat occupying over 60% of a 390×844 viewport, gold Stadium 05 summary, expand/collapse, preference surviving reload, live text/emote delivery, blue start and completion reset. These remain browser-engine checks, not real phones. [Screenshots and JSON evidence](https://github.com/kaedota/gaminggenius/actions/runs/48371161130/artifacts/16317262352).
+
+Earlier preview URLs in this report are historical and were replaced when the isolated runner restarted. Production was not deployed.
+
+Latest compact-layout preview: https://laughing-coupons-kick-bought.trycloudflare.com/battle-room/?tournament=weekly-preview
+
+Expires approximately **10 December 2026, 03:52 MYT**. Opened and visually checked through CUA: the Stadium section starts collapsed as a single compact bar and chat uses the main screen space. Provider startup was delayed by rate limiting; bounded retries observed the waiting intervals, and the preview subsequently became reachable. This is still the isolated test site, not production.
