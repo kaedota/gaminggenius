@@ -1,0 +1,19 @@
+{
+  "workflowRun": 48312014878,
+  "sourceCommit": "9d28978410d091d51c14373677c68de8ac625c09",
+  "pages": 18,
+  "viewports": [
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "overflow": [],
+  "runtimeErrors": [],
+  "offlineFallback": true,
+  "scope": "Read-only Chromium automation; not manual visual, end-to-end transaction or physical-device acceptance"
+}

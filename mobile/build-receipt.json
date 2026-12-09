@@ -1,0 +1,17 @@
+{
+  "version": "0.1.0",
+  "channel": "internal-beta",
+  "bytes": 2613582,
+  "sha256": "3a3cfc40f6d88783757d4d9e8dcc05122f0d318288ff3e2a17e27d6b6cdfd354",
+  "sourceCommit": "9d28978410d091d51c14373677c68de8ac625c09",
+  "workflowRun": 48312014878,
+  "job": 148331377867,
+  "build": "success",
+  "lint": "success",
+  "apkSignatureV2": true,
+  "apkArchivePath": "Gaming-Genius-0.1.0-internal-debug.apk",
+  "apkArtifact": "https://github.com/kaedota/gaminggenius/actions/runs/48312014878/artifacts/16291590903",
+  "fullPreviewArtifact": "https://github.com/kaedota/gaminggenius/actions/runs/48312014878/artifacts/16291595905",
+  "expiresAt": "2026-12-23T13:27:53Z",
+  "localAPKMaterialized": false
+}

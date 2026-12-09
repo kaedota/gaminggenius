@@ -1,0 +1,111 @@
+{
+  "baseline": "be18627caedf529bcc7c4edf0a84096d9e352dc9",
+  "buildCommit": "9d28978410d091d51c14373677c68de8ac625c09",
+  "files": [
+    {
+      "path": ".github/workflows/mobile-beta.yml",
+      "status": "added"
+    },
+    {
+      "path": "android/app/build.gradle",
+      "status": "added"
+    },
+    {
+      "path": "android/app/src/main/AndroidManifest.xml",
+      "status": "added"
+    },
+    {
+      "path": "android/app/src/main/java/my/gaminggenius/app/MainActivity.java",
+      "status": "added"
+    },
+    {
+      "path": "android/app/src/main/res/values-v31/styles.xml",
+      "status": "added"
+    },
+    {
+      "path": "android/app/src/main/res/values/styles.xml",
+      "status": "added"
+    },
+    {
+      "path": "android/build.gradle",
+      "status": "added"
+    },
+    {
+      "path": "android/gradle.properties",
+      "status": "added"
+    },
+    {
+      "path": "android/settings.gradle",
+      "status": "added"
+    },
+    {
+      "path": "download/index.html",
+      "status": "added"
+    },
+    {
+      "path": "download/install.mjs",
+      "status": "added"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "status": "added"
+    },
+    {
+      "path": "mobile/README.md",
+      "status": "added"
+    },
+    {
+      "path": "mobile/app-version.json",
+      "status": "added"
+    },
+    {
+      "path": "mobile/browser-smoke.mjs",
+      "status": "added"
+    },
+    {
+      "path": "mobile/generate-icons.py",
+      "status": "added"
+    },
+    {
+      "path": "mobile/offline.html",
+      "status": "added"
+    },
+    {
+      "path": "mobile/package-beta.mjs",
+      "status": "added"
+    },
+    {
+      "path": "mobile/prepare-pwa.mjs",
+      "status": "added"
+    },
+    {
+      "path": "mobile/pwa.css",
+      "status": "added"
+    },
+    {
+      "path": "mobile/pwa.mjs",
+      "status": "added"
+    },
+    {
+      "path": "mobile/serve.mjs",
+      "status": "added"
+    },
+    {
+      "path": "mobile/tests/cache.test.mjs",
+      "status": "added"
+    },
+    {
+      "path": "sw.js",
+      "status": "added"
+    }
+  ],
+  "localOnlyReports": [
+    "mobile/PHASE1-REPORT.md",
+    "mobile/compatibility-checklist.json",
+    "mobile/changed-files.json",
+    "mobile/source-inventory.json",
+    "mobile/test-results.txt"
+  ],
+  "existingBusinessFilesModified": false,
+  "productionDeployed": false
+}

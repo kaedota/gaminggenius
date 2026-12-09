@@ -1,0 +1,654 @@
+{
+  "version": "0.1.0",
+  "scope": "No untested business flow is marked passed; read-only route smoke is reported separately.",
+  "checks": [
+    {
+      "group": "account",
+      "feature": "Google 登录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "邮箱登录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "注册",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "用户资料",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "家长账号",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "儿童资料",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "账号设置",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "account",
+      "feature": "退出登录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "即将举行活动",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "赛事报名（按现有实现）",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "报名记录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "现有 Challonge 链接/集成",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "GG Ranking",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "赛事结果",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "比赛历史",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "选手记录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "记录认领",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "tournament",
+      "feature": "直播",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "商品列表",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "商品详情",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "购物车",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "结账",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "库存",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "shop",
+      "feature": "订单历史",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "PS5 预约",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "Switch 预约",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "Simulator 预约",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "房间预约",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "预约历史",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "booking",
+      "feature": "实时容量与并发",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "PosPal 集成",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "会员开户",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "会员资料",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "短信 TAC",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "余额",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "充值",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "Play Pass 购买",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "Play Pass 核销",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "membership",
+      "feature": "交易记录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "Billplz FPX",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "银行选择",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "付款跳转",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "付款返回",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "回调/Webhook 验证",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "付款状态",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "失败/取消付款",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "payment",
+      "feature": "重复通知幂等性",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "Admin 后台",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "员工登录",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "权限/MFA",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "预约管理",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "订单管理",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "库存管理",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "设备管理",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "现有赛事管理",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "staff",
+      "feature": "现有报表",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "camp",
+      "feature": "家长邮箱与儿童关联",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "camp",
+      "feature": "签到签退",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "camp",
+      "feature": "私人照片访问",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "camp",
+      "feature": "通知邮件",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "camp",
+      "feature": "公开活动回顾",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "返回键",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "登录会话跨页面/重开",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "WhatsApp/Maps 外部链接",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "文件上传",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "选择照片",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "键盘遮挡",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "旋转",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "Safe Area",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "断网/恢复",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "安装/启动/卸载",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    },
+    {
+      "group": "device",
+      "feature": "新版本更新",
+      "desktop": "Pending end-to-end acceptance",
+      "mobileWebsite": "Pending Physical Device Testing",
+      "androidAPK": "Pending Physical Device Testing",
+      "androidPWA": "Pending Physical Device Testing",
+      "iosPWA": "Pending Physical Device Testing"
+    }
+  ]
+}
