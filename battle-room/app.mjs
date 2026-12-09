@@ -21,7 +21,9 @@ async function command(c){
 }
 function updateGrid(){if(!state)return;const cards=state.stadiums,root=$('#stadium-grid');root.style.setProperty('--columns',gridColumns(cards.length,root.clientWidth||innerWidth));root.replaceChildren();
  for(const s of cards){const card=el('article',undefined,'stadium '+s.colour+(!s.active?' inactive':''));card.dataset.stadium=s.id;card.append(el('strong','STADIUM '+String(s.number).padStart(2,'0')));const a=el('div',s.playerA,'player'),b=el('div',s.playerB,'player');a.title=s.playerA;b.title=s.playerB;card.append(a,el('span','VS','vs'),b);root.append(card);}
- $('#stadium-count').textContent=cards.length+' STADIUMS';
+ $('#stadium-count').textContent='('+cards.length+')';
+ const own=$('#stadium-personal'),hasOwnCall=state.myCalls.length>0;own.hidden=!hasOwnCall;own.textContent=hasOwnCall?'轮到你了 · STADIUM '+state.myCalls.map(c=>String(c.stadiumNumber).padStart(2,'0')).join(' / '):'';
+ $('#stadium-section').classList.toggle('your-match',hasOwnCall);
  const key=state.myCalls.map(c=>`${c.matchId}:${c.callSequence}`).join('|');
  if(key!==lastCall){$('#personal').replaceChildren();for(const c of state.myCalls){const n=el('div',undefined,'call-alert');n.setAttribute('role','alert');n.append(el('span','YOUR MATCH · 轮到你了'),el('b','STADIUM '+String(c.stadiumNumber).padStart(2,'0')));$('#personal').append(n);}lastCall=key;document.title=key?'轮到你了 · GG Battle Room':'GG Battle Room';}
 }
@@ -57,7 +59,9 @@ $('#new-messages').onclick=()=>{scrollPinned=true;historyMode=false;messages=new
 $('#older').onclick=async()=>{if(!oldest)return;try{const data=await api('state',{before:oldest});const root=$('#messages'),height=root.scrollHeight,top=root.scrollTop;historyMode=true;for(const m of data.messages)messages.set(m.id,m);const rows=[...messages.values()].sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1).slice(0,120);messages=new Map(rows.map(m=>[m.id,m]));scrollPinned=false;drawMessages();root.scrollTop=top+root.scrollHeight-height;}catch{note('暂时无法加载历史消息。');}};
 $('#composer').onsubmit=e=>{e.preventDefault();if(pending)return command(pending.command);command({type:'send',kind:'text',text:$('#text').value,...(replyTo?{replyTo}:{})});};
 $('#text').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit();}};
-$('#stadium-section').open=localStorage.getItem('gg-br-grid-collapsed')!=='1';$('#stadium-section').ontoggle=()=>localStorage.setItem('gg-br-grid-collapsed',$('#stadium-section').open?'0':'1');
+$('#stadium-section').open=localStorage.getItem('gg-br-grid-expanded-v2')==='1';
+function gridToggleLabel(){$('#stadium-section .collapse-hint').textContent=$('#stadium-section').open?'收起 ▴':'展开 ▾';}
+gridToggleLabel();$('#stadium-section').ontoggle=()=>{localStorage.setItem('gg-br-grid-expanded-v2',$('#stadium-section').open?'1':'0');gridToggleLabel();};
 $('#emote-toggle').onclick=()=>{$('#emote-picker').hidden=!$('#emote-picker').hidden;};$('#close-emotes').onclick=()=>$('#emote-picker').hidden=true;
 $('#demo-toggle').onclick=()=>$('#demo-dialog').showModal();$('#demo-close').onclick=()=>$('#demo-dialog').close();
 for(const [id,name]of[['spectator','观众'],['player','选手1'],['other','选手2'],['admin','Admin'],['mc','MC'],['judge','Judge']])$('#demo-roles').append(btn(name,async()=>{try{token=null;if(client)await client.auth.signOut({scope:'local'});await api('demo',{role:id});role=id;messages.clear();lastCall='';$('#demo-dialog').close();await refresh();await beat();}catch{note('此环境未开放示范身份。');}}));

@@ -2,8 +2,8 @@
 <div class="lobby"><aside class="preview-bar"><span>ISOLATED PREVIEW · 示范赛事，非正式比赛</span><button id="demo-toggle">切换示范身份</button></aside>
 <header><div><span class="brand">GG <b>BATTLE ROOM</b></span><h1 id="title">GG Battle Room</h1></div><div class="header-right"><span id="live">CONNECTING</span><button id="login">GG 登录</button><button id="logout" hidden>退出</button><button id="controls-toggle" hidden>控制台</button></div></header>
 <div class="status-line"><span id="round">—</span><span id="online">— room users</span><span id="network" role="status">正在连接</span></div>
-<section id="personal" aria-live="assertive"></section>
-<details id="stadium-section" open><summary><span>STADIUMS</span><span id="stadium-count"></span><span class="collapse-hint">展开／折叠</span></summary><div id="stadium-grid"></div></details>
+<section id="personal" class="sr-only" aria-live="assertive"></section>
+<details id="stadium-section"><summary><span>STADIUMS</span><span id="stadium-count"></span><span id="stadium-personal" hidden></span><span class="collapse-hint">展开</span></summary><div id="stadium-grid"></div></details>
 <section class="chat-panel" aria-label="Live Battle Chat"><div class="chat-toolbar"><strong>LIVE BATTLE CHAT</strong><button id="older">更早消息</button></div><div id="messages" role="log" aria-live="polite" aria-relevant="additions"><p class="empty">THE BATTLE DOESN'T END IN THE STADIUM.</p></div><button id="new-messages" hidden>有新消息 ↓</button></section>
 <section id="emote-picker" hidden><div class="picker-head">GG & BATTLE <button id="close-emotes">收起</button></div><div id="emotes"></div><div id="recent-emotes"></div></section>
 <form id="composer"><div id="reply-label" hidden></div><p id="feedback" role="status"></p><div class="input-row"><button type="button" id="emote-toggle" aria-label="选择表情">☺</button><textarea id="text" rows="1" maxlength="1000" placeholder="登录并获准后加入比赛交流…" aria-label="聊天消息"></textarea><button id="send" type="submit">发送</button></div><p id="chat-permission">Spectator mode · 公开聊天室可自由阅读</p></form>
