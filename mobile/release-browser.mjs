@@ -19,17 +19,18 @@ for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'
  const browser=await engine.launch();
  const context=await browser.newContext({...device,timezoneId:'Asia/Kuala_Lumpur'});
  await context.addInitScript(()=>localStorage.setItem('gg-language','en'));
- let authed=false,guestPaid=false,bookPaid=false,unallocated=false,networkFail=false,creates=[],bookingCreates=0,unknown=[],outboundBlocked=[];
+ let authed=false,guestPaid=false,bookPaid=false,unallocated=false,networkFail=false,creates=[],bookingCreates=0,unknown=[],outboundBlocked=[],authRequests=[];
  let bDate='',startMinute=780;
  const tomorrow=new Date(Date.now()+86400000+8*3600000).toISOString().slice(0,10);
  function order(){return{id:orderId,state:bookPaid?(unallocated?'paid_unallocated':'paid'):'due',allocation_policy:'payment_success_only',total:2800,paid:bookPaid,booking_confirmed:bookPaid&&!unallocated,booking_id:bookPaid&&!unallocated?bookingId:null,pool:'PS5',business_date:bDate||tomorrow,start_minute:startMinute,minutes:60,people:2,bill_url:bookPaid?null:'https://www.billplz.com/bills/fixtureBooking',booking_payment_status:bookPaid?'paid':null,booking_status:bookPaid&&!unallocated?'confirmed':null,refund_state:unallocated?'review':null,requires_staff_review:unallocated};}
  function guest(){return{member:guestPaid?{name:'PWA fixture',number:'FIXTURE',balance:120,points:0}:null,minimum_cents:guestPaid?5000:10000,orders:creates.length?[{id:rechargeId,state:guestPaid?'settled':'due',cents:10000,bonus_cents:2000,total_cents:12000,bill_url:guestPaid?null:'https://www.billplz.com/bills/fixtureRecharge'}]:[]};}
  await context.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
+  if(u.pathname.includes('/auth/'))authRequests.push({method:req.method(),url:u.origin+u.pathname});
   if(u.origin===origin)return route.continue();
   if(u.hostname==='www.billplz.com')return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Fixture bank page — no real payment</title><h1>Isolated payment redirect fixture</h1>'});
   if(u.origin!==supa){outboundBlocked.push(u.hostname);return route.abort();}
-  const response=(body,status=200)=>route.fulfill({status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},body:status===204?'':JSON.stringify(body)});
+  const response=(body,status=200)=>route.fulfill({status,headers:{'Content-Type':'application/json','Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info, x-supabase-api-version','Access-Control-Allow-Credentials':'true','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},body:status===204?'':JSON.stringify(body)});
   if(req.method()==='OPTIONS')return response(null,204);
   const body=req.postDataJSON?.()||{};
   if(u.pathname==='/auth/v1/settings')return response({external:{google:true,email:true}});
@@ -68,6 +69,9 @@ for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'
   unknown.push(u.pathname);return response({error:'FIXTURE_UNSUPPORTED'},400);
  });
  const page=await context.newPage();
+ page.on('console',message=>{if(message.type()==='error')console.error('GG_FIXTURE_CONSOLE '+message.text());});
+ page.on('pageerror',error=>console.error('GG_FIXTURE_PAGEERROR '+error.message));
+ page.on('requestfailed',request=>console.error('GG_FIXTURE_REQUEST_FAILED '+request.url()+' '+request.failure()?.errorText));
  try{
   await page.goto(origin+'/download/');await visible(page,'#device-title');
   assert.equal(await page.locator('#install').isVisible(),false);
@@ -125,7 +129,7 @@ for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'
   results.push({browser:label,test:'guest recharge: TAC rejection, first RM100 minimum, same request after disconnect, untrusted paid query ignored, confirmed balance shown',passed:true,environment:'mock SMS/Billplz/PosPal; no real credit'});
   assert.equal(unknown.length,0,'Unknown external endpoint must not be silently used');
   await page.screenshot({path:'release-checks/'+label+'-recharge.png',fullPage:true});
- }catch(e){await page.screenshot({path:'release-checks/'+label+'-failure.png',fullPage:true}).catch(()=>{});const body=await page.locator('body').innerText();console.error('GG_FAILURE_PAGE '+body);console.error('GG_FIXTURE_DIAGNOSTICS '+JSON.stringify({authed,unknown,bookingCreates,creates}));await fs.writeFile('release-checks/'+label+'-failure.txt',String(e.stack)+'\n'+body);throw e;}
+ }catch(e){await page.screenshot({path:'release-checks/'+label+'-failure.png',fullPage:true}).catch(()=>{});const body=await page.locator('body').innerText();console.error('GG_FAILURE_PAGE '+body);console.error('GG_FIXTURE_DIAGNOSTICS '+JSON.stringify({authed,unknown,bookingCreates,creates,authRequests,outboundBlocked}));await fs.writeFile('release-checks/'+label+'-failure.txt',String(e.stack)+'\n'+body);throw e;}
  finally{await browser.close();await fs.writeFile('release-checks/results.json',JSON.stringify({results,realPayments:0,realSMS:0,realReservations:0,realMemberCredits:0,livePaymentSandbox:'NOT CONFIGURED',physicalDeviceAcceptance:'PENDING'},null,2));}
 }
 console.log('GG_RELEASE_FIXTURE_RESULTS '+JSON.stringify(results));
