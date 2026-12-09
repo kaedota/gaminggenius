@@ -25,7 +25,7 @@ function render(){
  byId('step-list').replaceChildren(...c[device==='ios'?'iosSteps':'androidSteps'].map(text=>{const li=document.createElement('li');li.textContent=text;return li;}));
  byId('install-status').textContent=notice?c[notice]:'';
  const production=location.hostname==='gaminggenius.my'||location.hostname==='www.gaminggenius.my';
- if(mode==='qr'&&!production){byId('install-qr').hidden=true;byId('desktop').querySelector('[data-copy=scan]').textContent=c.test;byId('desktop').querySelector('.address').textContent=location.origin+'/download/';}
+ if(mode==='qr'&&!production){byId('install-qr').src='./preview-qr.svg';byId('install-qr').onerror=()=>{byId('install-qr').hidden=true;};byId('desktop').querySelector('[data-copy=scan]').textContent=c.test;byId('desktop').querySelector('.address').textContent=location.origin+'/download/';}
 }
 function changeLanguage(value){language=value;try{localStorage.setItem('gg-language',value);}catch{}render();}
 byId('lang-zh').onclick=()=>changeLanguage('zh');byId('lang-en').onclick=()=>changeLanguage('en');

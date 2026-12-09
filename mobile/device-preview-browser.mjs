@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const headers={Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'};
 const api='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY;
 let url;
-for(let n=0;n<60;n++){
+for(let n=0;n<180;n++){
  const r=await fetch(api+'/commits/'+process.env.GITHUB_SHA+'/status',{headers});if(!r.ok)throw Error('Cannot read preview status '+r.status);
  const p=(await r.json()).statuses.find(x=>x.context==='gg/pwa-device-preview'&&x.state==='success');
  if(p){url=p.target_url;break;}await new Promise(r=>setTimeout(r,3000));

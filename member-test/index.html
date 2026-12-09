@@ -2,7 +2,7 @@
 <html lang="zh-Hans">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="robots" content="noindex,nofollow" />
     <meta name="referrer" content="no-referrer" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://fpogdariltzvqzbhrhnl.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'self'" />
@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="signin-focus.css?v=20261128" />
     <link rel="stylesheet" href="account-page.css?v=20261128-v2" />
   <link rel="stylesheet" href="../account-nav.css?v=20261115">
-<link rel="stylesheet" href="../site-language.css?v=20261115"><script type="module" src="../site-language.mjs?v=20261116-notes"></script><link rel="stylesheet" href="ops-alerts.css?v=20261121-notify"><link rel="stylesheet" href="../site-shell.css?v=20261205-camp-v1"><script type="module" src="../site-shell.mjs?v=20261205-camp-v1"></script><link rel="stylesheet" href="member-wallet.css?v=20261204-visible-v1"></head>
+<link rel="stylesheet" href="../site-language.css?v=20261115"><script type="module" src="../site-language.mjs?v=20261116-notes"></script><link rel="stylesheet" href="ops-alerts.css?v=20261121-notify"><link rel="stylesheet" href="../site-shell.css?v=20261205-camp-v1"><script type="module" src="../site-shell.mjs?v=20261205-camp-v1"></script><link rel="stylesheet" href="member-wallet.css?v=20261204-visible-v1"><link data-gg-pwa rel="manifest" href="../manifest.webmanifest"><link rel="apple-touch-icon" href="../mobile/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gaming Genius"><meta name="theme-color" content="#090a0d"><link rel="stylesheet" href="../mobile/pwa.css"><script type="module" src="../mobile/pwa.mjs"></script></head>
   <body><div id="gg-site-shell"></div>
     <header>
       <a href="../index.html"
@@ -71,7 +71,7 @@
           </p>
           <p id="recovery-help" hidden>输入注册邮箱，检查收件箱及垃圾邮件。打开最新邮件中的链接，再点击「继续重设密码」。新邮件支持在手机、电脑或其他浏览器打开。</p>
           <div id="captcha"></div>
-          <button id="submit" type="submit">登录 →</button>
+          <button id="submit" type="submit" disabled>登录 →</button>
         </form>
         <p id="configuration" hidden>
           真实注册及邮件找回尚未启用。可先查看只读预览，预览不会建立登录会话或提交申请。
@@ -240,7 +240,7 @@
     <footer>
       GG 会员中心 · <a href="privacy.html">隐私说明</a>
     </footer>
-    <script type="module" src="app.js?v=account-page-20261128-v2"></script>
+    <script type="module" src="app.js?v=pwa-auth-ready-20261209-v1"></script>
     <script type="module" src="signin-focus.mjs?v=20261128"></script>
     <script type="module" src="account-page.mjs?v=20261128"></script>
   <script type="module" src="../shop-return.mjs?v=20261121"></script><script type="module" src="member-overview.mjs?v=20261205-anniversary-member-v1"></script></body>

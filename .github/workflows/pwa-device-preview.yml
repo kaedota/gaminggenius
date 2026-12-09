@@ -2,7 +2,7 @@ name: GG PWA Device Preview
 on:
   push:
     branches: [feature/gg-mobile-app]
-    paths: ['mobile/device-preview-*.mjs', '.github/workflows/pwa-device-preview.yml']
+    paths: ['mobile/preview-launch.json', '.github/workflows/pwa-device-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install Pillow==11.3.0
+      - run: pip install Pillow==11.3.0 reportlab==4.4.9
       - run: |
           python mobile/generate-icons.py
           node mobile/prepare-pwa.mjs

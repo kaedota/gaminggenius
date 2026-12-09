@@ -2,14 +2,14 @@ name: GG PWA HTTPS Health
 on:
   push:
     branches: [feature/gg-mobile-app]
-    paths: ['.github/workflows/pwa-preview-health.yml', 'mobile/device-preview-session.mjs', 'mobile/device-preview-browser.mjs']
+    paths: ['.github/workflows/pwa-preview-health.yml', 'mobile/preview-launch.json', '.github/workflows/pwa-device-preview.yml']
 permissions:
   contents: read
   statuses: write
 jobs:
   health:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

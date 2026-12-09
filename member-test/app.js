@@ -632,6 +632,7 @@ $("access-form").onsubmit = (e) => {
 };
 async function boot() {
   if (booted) return;
+  $("submit").disabled = true;
   const callbackError = new URLSearchParams(location.hash.slice(1)).get("error_code")
     || new URLSearchParams(location.search).get("error_code");
   const callbackHref = location.href;
@@ -678,6 +679,7 @@ async function boot() {
       });
     }
     booted = true;
+    $("submit").disabled = false;
     $("retry").hidden = true;
     client.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
