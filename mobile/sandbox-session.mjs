@@ -76,8 +76,13 @@ async function status(state,target,description){
 }
 try{
  await status('pending','https://github.com/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID,'Starting isolated Sandbox callback test');
- tunnel=spawn('/tmp/cloudflared',['tunnel','--url','http://127.0.0.1:4175','--protocol','http2','--no-autoupdate'],{stdio:['ignore','pipe','pipe']});
- activeURL=await new Promise((resolve,reject)=>{let log='';const timer=setTimeout(()=>reject(Error('TUNNEL_TIMEOUT')),90000);const read=c=>{log=(log+c.toString()).slice(-16000);const m=log.match(/https:\/\/([a-z0-9]+-)+[a-z0-9]+\.trycloudflare\.com/);if(m){clearTimeout(timer);resolve(m[0]);}};tunnel.stderr.on('data',read);tunnel.stdout.on('data',read);tunnel.once('exit',()=>{clearTimeout(timer);reject(Error('TUNNEL_ENDED'));});});
+ for(let attempt=0;attempt<3;attempt++){
+  tunnel=spawn('/tmp/cloudflared',['tunnel','--url','http://127.0.0.1:4175','--protocol','http2','--no-autoupdate'],{stdio:['ignore','pipe','pipe']});
+  try{
+   activeURL=await new Promise((resolve,reject)=>{let log='';const timer=setTimeout(()=>reject(Error('TUNNEL_TIMEOUT')),90000);const read=c=>{log=(log+c.toString()).slice(-16000);const m=log.match(/https:\/\/([a-z0-9]+-)+[a-z0-9]+\.trycloudflare\.com/);if(m){clearTimeout(timer);resolve(m[0]);}};tunnel.stderr.on('data',read);tunnel.stdout.on('data',read);tunnel.once('exit',code=>{clearTimeout(timer);console.log('Tunnel startup exit '+code+'; rate limited: '+/429/.test(log));reject(Error(/429/.test(log)?'TUNNEL_RATE_LIMITED':'TUNNEL_ENDED'));});});
+   break;
+  }catch(error){tunnel.kill();if(error.message!=='TUNNEL_RATE_LIMITED'||attempt===2)throw error;console.log('Waiting for provider rate limit before retry');await new Promise(r=>setTimeout(r,120000*(attempt+1)));}
+ }
  let reachable=false;for(let n=0;n<40;n++){try{const r=await fetch(activeURL,{redirect:'error',signal:AbortSignal.timeout(5000)});if(r.ok&&(await r.text()).includes('GG Sandbox acceptance')){reachable=true;break;}}catch{}await new Promise(r=>setTimeout(r,1500));}assert(reachable,'HTTPS tunnel unavailable');
  bill=await provider('bills',new URLSearchParams({collection_id:collection,email:'gaminggeniusmy+pwa-test@gmail.com',name:'GG Sandbox Test',amount:'10000',description:'Isolated GG signed callback test. No real member credit.',callback_url:activeURL+'/callback',redirect_url:activeURL+'/return',deliver:'false'}));
  assert(/^[A-Za-z0-9_-]{1,64}$/.test(bill.id));match(bill);assert.equal(bill.url,apiOrigin+'/bills/'+bill.id);assert.equal(bill.paid,false);
