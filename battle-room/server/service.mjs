@@ -11,6 +11,26 @@ export function roomService(repo){
  async function system(tx,id,key,text){const old=await tx.query('SELECT message_id FROM br_system_events WHERE room_id=$1 AND event_id=$2',[id,key]);if(old.rows.length)return;
   const record={kind:'system',text,displayName:'GG SYSTEM',badges:['SYSTEM'],createdAt:new Date().toISOString(),systemKey:key,obsApproved:true};
   const r=await tx.query('INSERT INTO br_messages(room_id,record) VALUES($1,$2) RETURNING id',[id,JSON.stringify(record)]);await tx.query('INSERT INTO br_system_events VALUES($1,$2,$3)',[id,key,r.rows[0].id]);}
+ async function flushOutbox(id){return repo.transaction(async tx=>{const pending=(await tx.query('SELECT event_id,text FROM br_preview_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100',[id])).rows;for(const e of pending){await system(tx,id,e.event_id,e.text);await tx.query('UPDATE br_preview_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2',[id,e.event_id]);}});}
+ async function control(id,actor,input){
+  if(!cleanId(id))fail('INVALID_ROOM');staff(actor,['owner','admin','mc','judge']);if(actor.preview!==true)fail('SOURCE_MUTATION_NOT_CONFIGURED');
+  if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
+  const result=await repo.transaction(async tx=>{
+   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r)fail('ROOM_NOT_FOUND');
+   const command=input.command,hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
+   const receipt=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
+   if(receipt){if(receipt.fingerprint!==hash)fail('REQUEST_ID_REUSED');return receipt.result;}
+   if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
+   const {source,match}=await tournamentCommand(tx,id,actor,command.operation,r.config),s=r.config.stadiums.find(s=>s.id===match.stadiumId),names=new Map(source.entries.map(e=>[e.id,e.displayName]));
+   let event;
+   if(command.operation.type==='call')event={id:`call:${match.id}:${match.callSequence}`,text:`${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${s.number}.`};
+   if(command.operation.type==='confirm_result')event={id:`result:${match.id}:${match.resultRevision}`,text:`STADIUM ${s.number} — ${names.get(match.scoreA>match.scoreB?match.a:match.b)} WINS ${Math.max(match.scoreA,match.scoreB)}–${Math.min(match.scoreA,match.scoreB)} (PREVIEW).`};
+   if(event)await tx.query('INSERT INTO br_preview_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,event.id,event.text]);
+   await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);const out={ok:true};await tx.query('INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)',[id,actor.id,input.requestId,hash,JSON.stringify(out)]);return out;
+  });
+  // Chat failure does not roll back assignment, calling, start, or a confirmed result.
+  await flushOutbox(id).catch(()=>{});return result;
+ }
  async function read(id,actor,input={}){if(!cleanId(id))fail('INVALID_ROOM');return repo.transaction(async tx=>{
   const r=await room(tx,id),source=await readSource(tx,id);let m=await member(tx,id,actor);
   if(actor?.id&&!m){m={displayName:actor.displayName,entryIds:source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id),canChat:false,ageApproval:'unknown'};await tx.query('INSERT INTO br_members VALUES($1,$2,$3)',[id,actor.id,JSON.stringify(m)]);}
@@ -25,10 +45,12 @@ export function roomService(repo){
   const out={id,title:source.title,live:source.status==='live',round:source.round,rounds:source.rounds,online,onlineMetric:'active room identities in last 75 seconds',revision:String(r.revision),sourceRevision:source.revision,
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
    viewer:actor?{displayName:actor.displayName,role:actor.role,canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:actor.aal==='aal2'&&['owner','admin','mc','judge'].includes(actor.role)}:null};
-  if(actor?.aal==='aal2'&&['owner','admin','mc','judge'].includes(actor.role))out.control={config:r.config,matches:source.matches.filter(m=>m.status!=='complete').slice(0,100).map(m=>({id:m.id,a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName,status:m.status,stadiumId:m.stadiumId})),members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 LIMIT 100',[id])).rows:[]};
+  out.removedMessageIds=(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200",[id])).rows.map(r=>String(r.id));
+  const matchOffset=Number(input.matchOffset||0),memberOffset=Number(input.memberOffset||0);if(!Number.isSafeInteger(matchOffset)||matchOffset<0||!Number.isSafeInteger(memberOffset)||memberOffset<0)fail('INVALID_CURSOR');
+  if(actor?.aal==='aal2'&&['owner','admin','mc','judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.status!=='complete');out.control={config:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({id:m.id,a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName,status:m.status,stadiumId:m.stadiumId})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
   return out;
  });}
- async function mutate(id,actor,input){if(!cleanId(id)||!actor?.id)fail('AUTH_REQUIRED');return repo.transaction(async tx=>{
+ async function mutate(id,actor,input){if(input.command?.type==='source')return control(id,actor,input);if(!cleanId(id)||!actor?.id)fail('AUTH_REQUIRED');return repo.transaction(async tx=>{
   const r=await room(tx,id),config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
@@ -49,12 +71,17 @@ export function roomService(repo){
   }else{
    if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
    if(['quantity','stadium_update','stadium_remove'].includes(command.type)){staff(actor,['owner','admin']);r.config=configureStadiums(config,command,source,config.judges);}
-   else if(command.type==='source'){
-    if(actor.preview!==true)fail('SOURCE_MUTATION_NOT_CONFIGURED');
-    const result=await tournamentCommand(tx,id,actor,command.operation,config),match=result.match,s=config.stadiums.find(s=>s.id===match.stadiumId),names=new Map(result.source.entries.map(e=>[e.id,e.displayName]));
-    if(command.operation.type==='call')await system(tx,id,`call:${match.id}:${match.callSequence}`,`${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${s.number}.`);
-    if(command.operation.type==='confirm_result')await system(tx,id,`result:${match.id}:${match.resultRevision}`,`STADIUM ${s.number} — ${names.get(match.scoreA>match.scoreB?match.a:match.b)} WINS ${Math.max(match.scoreA,match.scoreB)}–${Math.min(match.scoreA,match.scoreB)} (PREVIEW).`);
-   }else if(command.type==='moderate'){
+   else if(command.type==='judge_roster'){
+    staff(actor,['owner','admin']);if(actor.preview!==true)fail('JUDGE_DIRECTORY_NOT_CONFIGURED');
+    if(!/^demo-judge-[1-9]\d*$/.test(command.judgeId||''))fail('INVALID_PREVIEW_JUDGE');
+    const judge=config.judges.find(j=>j.id===command.judgeId);
+    if(command.action==='add'){if(judge)fail('JUDGE_ALREADY_EXISTS');config.judges.push({id:command.judgeId,displayName:'DEMO JUDGE '+command.judgeId.split('-').at(-1),active:true});}
+    else if(command.action==='activate'||command.action==='deactivate'){
+     if(!judge)fail('JUDGE_NOT_IN_ROSTER');
+     if(command.action==='deactivate'&&source.matches.some(m=>m.status==='in_progress'&&config.stadiums.some(s=>s.id===m.stadiumId&&s.assignedJudge===judge.id)))fail('JUDGE_HANDOVER_REQUIRED');judge.active=command.action==='activate';
+    }else fail('INVALID_JUDGE_ACTION');
+   }
+   else if(command.type==='moderate'){
     if(!['delete','approve_obs','feature','reject_obs'].includes(command.action))fail('INVALID_MODERATION');const target=(await tx.query('SELECT record FROM br_messages WHERE room_id=$1 AND id=$2',[id,String(command.messageId)])).rows[0];if(!target)fail('MESSAGE_NOT_FOUND');
     if(command.action==='delete'){target.record.deleted=true;target.record.obsApproved=false;target.record.featured=false;}else if(command.action==='reject_obs'){target.record.obsApproved=false;target.record.featured=false;}else{target.record.obsApproved=true;target.record.featured=command.action==='feature';}
     await tx.query('UPDATE br_messages SET record=$1 WHERE room_id=$2 AND id=$3',[JSON.stringify(target.record),id,String(command.messageId)]);
@@ -73,5 +100,5 @@ export function roomService(repo){
   const result={ok:true};await tx.query('INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)',[id,actor.id,input.requestId,hash,JSON.stringify(result)]);return result;
  });}
  async function heartbeat(id,actor,sessionId){if(!cleanId(id)||!/^[0-9a-f-]{36}$/i.test(sessionId||''))fail('INVALID_SESSION');return repo.transaction(async tx=>{await room(tx,id);const identity=actor?.id?'account:'+actor.id:'guest:'+sessionId;await tx.query('INSERT INTO br_presence VALUES($1,$2,now()) ON CONFLICT(room_id,identity) DO UPDATE SET seen_at=now()',[id,identity]);await tx.query("DELETE FROM br_presence WHERE room_id=$1 AND seen_at<now()-interval '75 seconds'",[id]);return{ok:true};});}
- return{read,mutate,heartbeat};
+ return{read,mutate,heartbeat,control,flushOutbox};
 }

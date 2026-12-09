@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS br_members(room_id text NOT NULL,account_id text NOT 
 CREATE TABLE IF NOT EXISTS br_messages(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,room_id text NOT NULL,author_id text,client_id text,record jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(room_id,author_id,client_id));
 CREATE INDEX IF NOT EXISTS br_messages_page ON br_messages(room_id,id DESC);
 CREATE TABLE IF NOT EXISTS br_system_events(room_id text NOT NULL,event_id text NOT NULL,message_id bigint NOT NULL,PRIMARY KEY(room_id,event_id));
+CREATE TABLE IF NOT EXISTS br_preview_outbox(room_id text NOT NULL,event_id text NOT NULL,text text NOT NULL,delivered boolean NOT NULL DEFAULT false,PRIMARY KEY(room_id,event_id));
 CREATE TABLE IF NOT EXISTS br_presence(room_id text NOT NULL,identity text NOT NULL,seen_at timestamptz NOT NULL,PRIMARY KEY(room_id,identity));
 CREATE TABLE IF NOT EXISTS br_receipts(room_id text NOT NULL,actor_id text NOT NULL,request_id text NOT NULL,fingerprint text NOT NULL,result jsonb NOT NULL,PRIMARY KEY(room_id,actor_id,request_id));
 CREATE TABLE IF NOT EXISTS br_moderation(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,room_id text NOT NULL,actor_id text NOT NULL,action text NOT NULL,target text,created_at timestamptz DEFAULT now());
