@@ -83,7 +83,8 @@ try{
    break;
   }catch(error){tunnel.kill();if(error.message!=='TUNNEL_RATE_LIMITED'||attempt===2)throw error;console.log('Waiting for provider rate limit before retry');await new Promise(r=>setTimeout(r,120000*(attempt+1)));}
  }
- let reachable=false;for(let n=0;n<40;n++){try{const r=await fetch(activeURL,{redirect:'error',signal:AbortSignal.timeout(5000)});if(r.ok&&(await r.text()).includes('GG Sandbox acceptance')){reachable=true;break;}}catch{}await new Promise(r=>setTimeout(r,1500));}assert(reachable,'HTTPS tunnel unavailable');
+ console.log('SANDBOX_TUNNEL '+activeURL);
+ let reachable=false;for(let n=0;n<60;n++){try{const r=await fetch(activeURL,{redirect:'manual',signal:AbortSignal.timeout(5000)});const text=await r.text();if(r.ok&&text.includes('GG Sandbox acceptance')){reachable=true;break;}if(n===0||n===59)console.log('Tunnel health HTTP '+r.status+'; redirect origin '+(r.headers.get('location')?.split('/').slice(0,3).join('/')||'none'));}catch(error){if(n===0||n===59)console.log('Tunnel health connection '+(error.cause?.code||error.name));}await new Promise(r=>setTimeout(r,1500));}assert(reachable,'HTTPS tunnel unavailable');
  bill=await provider('bills',new URLSearchParams({collection_id:collection,email:'gaminggeniusmy+pwa-test@gmail.com',name:'GG Sandbox Test',amount:'10000',description:'Isolated GG signed callback test. No real member credit.',callback_url:activeURL+'/callback',redirect_url:activeURL+'/return',deliver:'false'}));
  assert(/^[A-Za-z0-9_-]{1,64}$/.test(bill.id));match(bill);assert.equal(bill.url,apiOrigin+'/bills/'+bill.id);assert.equal(bill.paid,false);
  await save();await status('success',activeURL,'Sandbox test ready: fail payment first, then retry successfully');
@@ -92,5 +93,5 @@ try{
  try{await Promise.race([completed,timeout]);}finally{clearTimeout(timer);}
  // Give browser enough time to read the return before terminating the ephemeral server.
  await new Promise(r=>setTimeout(r,20000));
-}catch(error){evidence.passed=false;evidence.error=/^[A-Z0-9_]+$/.test(error.message||'')?error.message:'SANDBOX_SETUP_FAILED';await save();console.error(evidence.error);process.exitCode=1;}
+}catch(error){evidence.passed=false;evidence.error=error.code==='ERR_ASSERTION'?'ASSERTION: '+String(error.message).split('\n')[0].slice(0,160):/^[A-Z0-9_]+$/.test(error.message||'')?error.message:'SANDBOX_SETUP_FAILED';await save();console.error(evidence.error);process.exitCode=1;}
 finally{tunnel?.kill();await new Promise(r=>server.close(r));}
