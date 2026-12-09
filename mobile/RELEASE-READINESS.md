@@ -19,7 +19,7 @@
 
 ## 仍需完成
 
-1. Billplz Sandbox 账号／商户、Sandbox Collection 和 X Signature 配置。现有源码只发现正式 billplz.com，Gmail 搜索未找到 Sandbox 记录。右侧已打开 Sandbox 登录，但未登录，不能断言账号存在或不存在。密钥只在服务端／后台配置，不发聊天、不放前端或仓库。
+1. Billplz Sandbox 商户和 Collection 已建立，供应商模拟器成功／失败付款已验证，详见 SANDBOX-ACCEPTANCE.md。Sandbox API 与 X Signature 尚未接入隔离验收环境；密钥只放服务端加密配置，不发聊天、不放前端或仓库。
 2. 使用供应商 Sandbox 测试成功／失败／取消、签名／重复回调、金额不符及真实手机的银行返回。测试不得调用正式 PosPal 加值；供应商若没有测试账本，必须将加值适配器隔离，不能以增加真实储值余额当作免费测试。
 3. 用户在实体 iPhone／Android 中验证真实 Google／邮箱登录和退出，以及 PWA 与外部银行页面的往返行为。浏览器引擎模拟不覆盖 iOS 主屏幕容器／Safari View Controller。
 4. 所有以上条件通过后，发布到既有 gaminggenius.my 并核对 /download/、图标、二维码、预约与收款回归；发布前保留不可变基线和撤回步骤。

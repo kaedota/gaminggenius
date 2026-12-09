@@ -1,0 +1,29 @@
+name: GG Sandbox API Readback
+on:
+  push:
+    branches: [feature/gg-mobile-app]
+    paths: ['mobile/sandbox-api-check.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sandbox-api:
+    if: github.ref == 'refs/heads/feature/gg-mobile-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read back existing Sandbox test bill
+        env:
+          BILLPLZ_SANDBOX_API_KEY: ${{ secrets.BILLPLZ_SANDBOX_API_KEY }}
+          BILLPLZ_SANDBOX_X_SIGNATURE: ${{ secrets.BILLPLZ_SANDBOX_X_SIGNATURE }}
+        run: node mobile/sandbox-api-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GG-Sandbox-API-readback
+          path: sandbox-checks/api-readback.json
+          retention-days: 7
