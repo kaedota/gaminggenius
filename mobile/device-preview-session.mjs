@@ -23,7 +23,7 @@ try{
  activeURL=await Promise.race([urlReady,new Promise((_,j)=>setTimeout(()=>j(Error('No tunnel URL after 90 seconds')),90000))]);
  const expires=new Date(Date.now()+duration).toISOString(),install=activeURL+'/download/';
  let checked=false;
- for(let n=0;n<30;n++){
+ for(let n=0;n<90;n++){
   try{
    const r=await fetch(install,{redirect:'manual'});
    if(r.status!==200)throw Error('Install page '+r.status);
@@ -32,7 +32,7 @@ try{
    if(manifest.name!=='Gaming Genius'||manifest.display!=='standalone'||!manifest.start_url.startsWith('/index.html'))throw Error('Invalid install metadata');
    for(const file of ['/mobile/icons/apple-touch-icon.png','/mobile/icons/icon-192.png','/sw.js','/index.html?source=pwa']){const a=await fetch(activeURL+file,{redirect:'manual'});if(a.status!==200)throw Error('Unavailable '+file);await a.arrayBuffer();}
    checked=true;break;
-  }catch(e){console.log('Waiting for HTTPS preview: '+e.message);await new Promise(r=>setTimeout(r,2000));}
+  }catch(e){console.log('Waiting for HTTPS preview: '+e.message+' '+(e.cause?.code||'')+' '+(e.cause?.message||''));await new Promise(r=>setTimeout(r,2000));}
  }
  if(!checked)throw Error('HTTPS PWA installation checks failed');
  await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'## Isolated GG device preview\n\n'+install+'\n\nExpires approximately '+expires+'. Unlisted public-page installation preview; no Cloudflare email gate. GG authorization unchanged. Production site unchanged.\n');

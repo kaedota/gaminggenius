@@ -125,7 +125,7 @@ for(const [engine,device,label] of [[webkit,devices['iPhone 13'],'iphone-webkit'
   results.push({browser:label,test:'guest recharge: TAC rejection, first RM100 minimum, same request after disconnect, untrusted paid query ignored, confirmed balance shown',passed:true,environment:'mock SMS/Billplz/PosPal; no real credit'});
   assert.equal(unknown.length,0,'Unknown external endpoint must not be silently used');
   await page.screenshot({path:'release-checks/'+label+'-recharge.png',fullPage:true});
- }catch(e){await page.screenshot({path:'release-checks/'+label+'-failure.png',fullPage:true}).catch(()=>{});await fs.writeFile('release-checks/'+label+'-failure.txt',String(e.stack)+'\n'+await page.locator('body').innerText());throw e;}
+ }catch(e){await page.screenshot({path:'release-checks/'+label+'-failure.png',fullPage:true}).catch(()=>{});const body=await page.locator('body').innerText();console.error('GG_FAILURE_PAGE '+body);console.error('GG_FIXTURE_DIAGNOSTICS '+JSON.stringify({authed,unknown,bookingCreates,creates}));await fs.writeFile('release-checks/'+label+'-failure.txt',String(e.stack)+'\n'+body);throw e;}
  finally{await browser.close();await fs.writeFile('release-checks/results.json',JSON.stringify({results,realPayments:0,realSMS:0,realReservations:0,realMemberCredits:0,livePaymentSandbox:'NOT CONFIGURED',physicalDeviceAcceptance:'PENDING'},null,2));}
 }
 console.log('GG_RELEASE_FIXTURE_RESULTS '+JSON.stringify(results));

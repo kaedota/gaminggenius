@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   acceptance:
     runs-on: ubuntu-24.04
@@ -27,6 +28,12 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - name: Production read-only configuration checks
         run: node mobile/live-readonly-check.mjs
+      - name: Read previous isolated fixture diagnostics
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48325631393 --name GG-PWA-release-acceptance --dir /tmp/gg-previous-fixture
+          cat /tmp/gg-previous-fixture/*failure.txt
       - name: Isolated login, recharge, booking and payment return fixtures
         run: |
           node mobile/serve.mjs > /tmp/gg-release-preview.log 2>&1 &
