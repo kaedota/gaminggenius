@@ -1,0 +1,40 @@
+name: GG Sandbox Signed Callback
+on:
+  push:
+    branches: [feature/gg-mobile-app]
+    paths: ['mobile/sandbox-session.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  statuses: write
+concurrency:
+  group: gg-sandbox-callback
+  cancel-in-progress: false
+jobs:
+  sandbox-callback:
+    if: github.ref == 'refs/heads/feature/gg-mobile-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test mobile/tests/sandbox-signature.test.mjs
+      - name: Install official temporary HTTPS tunnel
+        run: |
+          curl --fail --location --retry 3 https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 -o /tmp/cloudflared
+          echo '55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  /tmp/cloudflared' | sha256sum --check
+          chmod +x /tmp/cloudflared
+      - name: Isolated Sandbox callback and return acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BILLPLZ_SANDBOX_API_KEY: ${{ secrets.BILLPLZ_SANDBOX_API_KEY }}
+          BILLPLZ_SANDBOX_X_SIGNATURE: ${{ secrets.BILLPLZ_SANDBOX_X_SIGNATURE }}
+        run: node mobile/sandbox-session.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GG-Sandbox-signed-callback
+          path: sandbox-checks/callback-result.json
+          retention-days: 7
