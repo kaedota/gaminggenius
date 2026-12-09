@@ -1,0 +1,39 @@
+name: GG PWA HTTPS Health
+on:
+  push:
+    branches: [feature/gg-mobile-app]
+    paths: ['.github/workflows/pwa-preview-health.yml']
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify external HTTPS and private email gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_COMMIT: 76050012de08e08d1d8c01d797162a11fc5d1251
+        run: |
+          node --input-type=module <<'JS'
+          const headers={Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'};
+          const base='https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY;
+          const r=await fetch(base+'/commits/'+process.env.PREVIEW_COMMIT+'/status',{headers});
+          if(!r.ok)throw Error('Cannot read preview state '+r.status);
+          const p=(await r.json()).statuses.find(x=>x.context==='gg/pwa-device-preview'&&x.state==='success');
+          if(!p||!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/download\/$/.test(p.target_url))throw Error('Preview not ready');
+          const e=await fetch(p.target_url,{redirect:'manual'});
+          const body=await e.text();
+          const location=e.headers.get('location');
+          console.log(JSON.stringify({url:p.target_url,status:e.status,location,server:e.headers.get('server'),contentType:e.headers.get('content-type'),bodyPreview:body.slice(0,900)}));
+          if(e.status>=500)throw Error('Preview service unavailable '+e.status);
+          if(e.status===200&&body.includes('Gaming Genius · iPhone / Android 内测'))throw Error('Private preview is accessible without email gate');
+          const protectedGate=[301,302,303,307,308,401,403].includes(e.status)||(e.status===200&&/email|one.time|sign.in|access/i.test(body));
+          if(!protectedGate)throw Error('Unexpected access gate response '+e.status);
+          const s=await fetch(base+'/statuses/'+process.env.GITHUB_SHA,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({state:'success',context:'gg/pwa-preview-health',target_url:p.target_url,description:'External HTTPS responds; email access gate verified'})});
+          if(!s.ok)throw Error('Cannot save health result '+s.status);
+          JS
