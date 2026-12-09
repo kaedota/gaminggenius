@@ -5,6 +5,7 @@ await fs.mkdir('mobile-artifacts',{recursive:true});
 const apk=await fs.readFile('android/app/build/outputs/apk/debug/app-debug.apk');
 await fs.writeFile('mobile-artifacts/Gaming-Genius-0.1.0-internal-debug.apk',apk);
 await fs.writeFile('mobile-artifacts/build-receipt.json',JSON.stringify({version:'0.1.0',channel:'internal-beta',bytes:apk.length,sha256:createHash('sha256').update(apk).digest('hex'),sourceCommit:process.env.GITHUB_SHA},null,2));
+console.log('GG_BUILD_RECEIPT '+await fs.readFile('mobile-artifacts/build-receipt.json','utf8'));
 await fs.cp('android/app/build/reports/lint-results-debug.html','mobile-artifacts/android-lint.html');
 await fs.mkdir('mobile/builds',{recursive:true});
 await fs.writeFile('mobile/builds/Gaming-Genius-0.1.0-internal-debug.apk',apk);

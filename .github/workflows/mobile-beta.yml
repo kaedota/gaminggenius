@@ -45,6 +45,13 @@ jobs:
       - run: node mobile/package-beta.mjs
       - uses: actions/upload-artifact@v4
         with:
+          name: GG-Android-0.1.0-debug-APK
+          path: |
+            mobile-artifacts/Gaming-Genius-0.1.0-internal-debug.apk
+            mobile-artifacts/build-receipt.json
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
           name: GG-0.1.0-internal-beta
           path: mobile-artifacts/
           retention-days: 14
