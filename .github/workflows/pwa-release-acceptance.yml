@@ -1,0 +1,39 @@
+name: GG PWA Release Acceptance
+on:
+  push:
+    branches: [feature/gg-mobile-app]
+    paths: ['download/**', 'mobile/release-*.mjs', 'mobile/live-readonly-check.mjs', 'mobile/tests/install.test.mjs', '.github/workflows/pwa-release-acceptance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow==11.3.0
+      - run: |
+          python mobile/generate-icons.py
+          node mobile/prepare-pwa.mjs
+          node --test mobile/tests/*.test.mjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Production read-only configuration checks
+        run: node mobile/live-readonly-check.mjs
+      - name: Isolated login, recharge, booking and payment return fixtures
+        run: |
+          node mobile/serve.mjs > /tmp/gg-release-preview.log 2>&1 &
+          node mobile/release-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GG-PWA-release-acceptance
+          path: release-checks/
+          retention-days: 14

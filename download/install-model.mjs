@@ -1,0 +1,3 @@
+export function platform({userAgent='',platform='',maxTouchPoints=0}={}){if(/iPhone|iPad|iPod/.test(userAgent)||(platform==='MacIntel'&&maxTouchPoints>1))return'ios';if(/Android/.test(userAgent))return'android';return'desktop';}
+export function isEmbedded(userAgent=''){return /Instagram|FBAN|FBAV|MicroMessenger|Line\/|; wv\)/i.test(userAgent);}
+export function installMode({device,standalone=false,promptAvailable=false,embedded=false}){if(standalone)return'installed';if(embedded)return'embedded';if(device==='android'&&promptAvailable)return'prompt';return device==='desktop'?'qr':'instructions';}

@@ -9,7 +9,7 @@ async function status(state,target,description){
 await status('pending','https://github.com/'+repo+'/actions/runs/'+process.env.GITHUB_RUN_ID,'Starting isolated device preview');
 const page='download/index.html';
 let html=await fs.readFile(page,'utf8');
-html=html.replace('<h1>Gaming Genius App</h1>','<h1>Gaming Genius · iPhone / Android 内测</h1><section style="border:2px solid #ff0046;padding:16px;margin:20px 0"><strong>独立限时测试 · 官网不受影响</strong><p>先测试安装、公开页面和手机版面。这里仍引用原有后台；暂不测试付款、充值、TAC 或设备控制。Google 登录回跳及部分限域接口尚未配置到这个临时域名。</p><p>iPhone：Safari → 分享 → 添加到主屏幕。Android：Chrome → 安装应用／添加到主屏幕。</p></section>');
+html=html.replace('<!-- gg-preview-notice -->','<section class="preview-notice"><strong>Gaming Genius · iPhone / Android 内测</strong><p>独立测试入口，官网不受影响。暂不进行真实付款、充值、TAC 或设备控制；部分限域接口及 Google 回跳仍待验收。</p></section>');
 await fs.writeFile(page,html);
 const server=spawn(process.execPath,['mobile/device-preview-server.mjs'],{stdio:'inherit'});
 // Public-site installation preview only. GG account/API authorization is unchanged.
