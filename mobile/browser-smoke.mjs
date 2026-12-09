@@ -15,7 +15,7 @@ for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
  }
  await context.close();
 }
-const context=await browser.newContext();const page=await context.newPage();await page.goto('http://127.0.0.1:4173/download/');await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();await context.setOffline(true);await page.goto('http://127.0.0.1:4173/member-test/booking.html').catch(()=>{});const offlineText=await page.locator('body').innerText();const offlineFallback=offlineText.includes('No transaction status can be confirmed');await context.close();await browser.close();
+const context=await browser.newContext();const page=await context.newPage();await page.goto('http://127.0.0.1:4173/download/');await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);await fetch('http://127.0.0.1:4173/__gg_test/disconnect',{method:'POST'});await page.goto('http://127.0.0.1:4173/member-test/booking.html').catch(()=>{});const offlineText=await page.locator('body').innerText();const offlineFallback=offlineText.includes('No transaction status can be confirmed');console.log(JSON.stringify({offlineFallback,offlineText}));await context.close();await browser.close();
 await fs.mkdir('mobile-artifacts',{recursive:true});await fs.writeFile('mobile-artifacts/browser-smoke.json',JSON.stringify({rows,offlineFallback,scope:'Read-only smoke checks; not transaction or physical-device acceptance'},null,2));
 if(!offlineFallback)throw Error('Offline fallback not shown');
 console.log(JSON.stringify({pages:rows.length,overflow:rows.filter(x=>x.overflow).map(x=>({route:x.route,width:x.width})),runtimeErrors:rows.filter(x=>x.errors.length),offlineFallback},null,2));
