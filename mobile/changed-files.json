@@ -100,12 +100,16 @@
     }
   ],
   "localOnlyReports": [
-    "mobile/PHASE1-REPORT.md",
-    "mobile/compatibility-checklist.json",
-    "mobile/changed-files.json",
     "mobile/source-inventory.json",
     "mobile/test-results.txt"
   ],
   "existingBusinessFilesModified": false,
-  "productionDeployed": false
+  "productionDeployed": false,
+  "additionalDeliveryReports": [
+    "mobile/PHASE1-REPORT.md",
+    "mobile/compatibility-checklist.json",
+    "mobile/changed-files.json",
+    "mobile/build-receipt.json",
+    "mobile/browser-smoke-summary.json"
+  ]
 }
