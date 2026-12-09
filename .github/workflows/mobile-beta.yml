@@ -22,6 +22,11 @@ jobs:
       - run: python mobile/generate-icons.py
       - run: node mobile/prepare-pwa.mjs
       - run: node --test mobile/tests/*.test.mjs
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          node mobile/serve.mjs > /tmp/gg-preview.log 2>&1 &
+          node mobile/browser-smoke.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
