@@ -6,6 +6,9 @@ const apk=await fs.readFile('android/app/build/outputs/apk/debug/app-debug.apk')
 await fs.writeFile('mobile-artifacts/Gaming-Genius-0.1.0-internal-debug.apk',apk);
 await fs.writeFile('mobile-artifacts/build-receipt.json',JSON.stringify({version:'0.1.0',channel:'internal-beta',bytes:apk.length,sha256:createHash('sha256').update(apk).digest('hex'),sourceCommit:process.env.GITHUB_SHA},null,2));
 await fs.cp('android/app/build/reports/lint-results-debug.html','mobile-artifacts/android-lint.html');
+await fs.mkdir('mobile/builds',{recursive:true});
+await fs.writeFile('mobile/builds/Gaming-Genius-0.1.0-internal-debug.apk',apk);
+await fs.writeFile('mobile/app-version.json',JSON.stringify({version:'0.1.0',build:1,channel:'internal-beta',apk:'/mobile/builds/Gaming-Genius-0.1.0-internal-debug.apk',bytes:apk.length,sha256:createHash('sha256').update(apk).digest('hex')},null,2));
 // Preserve the whole existing static site in the internal preview bundle.
 const preview='mobile-artifacts/pwa-preview';
 await fs.mkdir(preview,{recursive:true});
