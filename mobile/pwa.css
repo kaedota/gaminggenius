@@ -1,0 +1,6 @@
+:root{--gg-app-accent:#ff0046}
+.gg-app-notice{position:fixed;bottom:env(safe-area-inset-bottom,0);left:0;right:0;z-index:10000;background:#191b23;color:#fff;border-top:2px solid var(--gg-app-accent);padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));font:16px/1.5 system-ui;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.gg-app-notice button{min-height:44px;padding:8px 16px;background:#ff0046;color:white;border:0;border-radius:4px;font:inherit;cursor:pointer}
+.gg-app-notice[hidden]{display:none}
+@media(max-width:760px){input,select,textarea{font-size:max(16px,1em)}input[type=checkbox],input[type=radio]{min-width:20px;min-height:20px}}
+@media(display-mode:standalone){body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}}
