@@ -40,7 +40,8 @@ export function projectStadiums(config,snapshot,myEntryIds=[]){
  return config.stadiums.map(s=>{
   const m=matchAt(snapshot,s.id);let colour='grey';
   if(m?.status==='called')colour=mine.has(m.a)||mine.has(m.b)?'gold':'red';else if(m?.status==='in_progress')colour='blue';
-  return{id:s.id,number:s.number,active:s.active,available:s.available,colour,
+  const judge=config.judges?.find(j=>j.id===s.assignedJudge&&j.active);
+  return{id:s.id,number:s.number,judgeName:judge?.displayName||null,active:s.active,available:s.available,colour,
    matchId:m?.id||null,playerA:m?names.get(m.a)||'TBC':'—',playerB:m?names.get(m.b)||'TBC':'—'};
  });
 }

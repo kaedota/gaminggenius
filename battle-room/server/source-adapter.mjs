@@ -1,10 +1,12 @@
+import {gloryState,snapshot,gloryTournamentCommand} from '../glory/store.mjs';
 // Isolated authoritative tournament fixture adapter. Never exports commands to Challonge/production.
 import {matchAt} from '../stadiums.mjs';
-export async function readSource(tx,id){const {rows}=await tx.query('SELECT snapshot FROM br_preview_source WHERE id=$1',[id]);if(!rows[0])throw Error('SOURCE_NOT_CONFIGURED');return rows[0].snapshot;}
+export async function readSource(tx,id){const t=await gloryState(tx,id);if(t)return snapshot(t);const {rows}=await tx.query('SELECT snapshot FROM br_preview_source WHERE id=$1',[id]);if(!rows[0])throw Error('SOURCE_NOT_CONFIGURED');return rows[0].snapshot;}
 export async function tournamentCommand(tx,id,actor,command,config){
+ if(await gloryState(tx,id))return gloryTournamentCommand(tx,id,actor,command,config);
  const source=await readSource(tx,id),m=source.matches.find(m=>m.id===command.matchId),stadium=config.stadiums.find(s=>s.id===command.stadiumId);
  if(!m||['complete','cancelled'].includes(m.status))throw Error('MATCH_UNAVAILABLE');
- const admin=['owner','admin'].includes(actor.role);
+ const admin=['owner','admin','head_judge'].includes(actor.role);
  if(command.type==='assign'){
   if(!admin&&actor.role!=='mc')throw Error('MC_REQUIRED');if(!stadium?.active||!stadium.available)throw Error('STADIUM_UNAVAILABLE');
   if(m.stadiumId||matchAt(source,stadium.id))throw Error('STADIUM_BUSY');

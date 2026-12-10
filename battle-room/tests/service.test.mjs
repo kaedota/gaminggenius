@@ -76,3 +76,25 @@ test('message paging is bounded, ordered and permits read-only archived history'
  const state=await s.read(roomId,null);assert.equal(state.messages.length,60);assert(BigInt(state.messages[0].id)<BigInt(state.messages.at(-1).id));const history=await s.read(roomId,null,{before:state.messages[0].id});assert.equal(history.messages.length,15);
  await write(s,demoActor('admin'),{type:'settings',archived:true});await assert.rejects(write(s,demoActor('player'),{type:'send',kind:'text',text:'No new messages'}),/ROOM_ARCHIVED/);assert.equal((await s.read(roomId,null)).messages.length,60);
 }));
+test('verified GG account binds to room Judge; assigned match only, blue sync, revocation denies replay',()=>setup(async(repo,s)=>{
+ const admin=demoActor('admin'),judge={id:randomUUID(),displayName:'Ah Bean',emailVerified:true,role:'player',aal:'aal2',preview:true};
+ await s.read(roomId,judge);
+ await write(s,admin,{type:'judge_roster',action:'bind_account',accountId:judge.id});
+ await write(s,admin,{type:'stadium_update',stadiumId:'stadium-1',patch:{assignedJudge:judge.id}});
+ await write(s,admin,{type:'source',operation:{type:'assign',matchId:'match-1',stadiumId:'stadium-1'}});
+ await write(s,admin,{type:'source',operation:{type:'assign',matchId:'match-2',stadiumId:'stadium-2'}});
+ await write(s,admin,{type:'source',operation:{type:'call',matchId:'match-1'}});
+ await write(s,admin,{type:'source',operation:{type:'call',matchId:'match-2'}});
+ let state=await s.read(roomId,judge);assert.equal(state.viewer.role,'judge');assert.equal(state.control.matches.length,1);assert.equal(state.control.matches[0].id,'match-1');assert.equal(state.control.config.stadiums.length,1);
+ assert.equal((await s.read(roomId,null)).stadiums[0].judgeName,'Ah Bean');
+ await assert.rejects(write(s,judge,{type:'source',operation:{type:'start',matchId:'match-2',arrivalConfirmed:true}}),/JUDGE_NOT_ASSIGNED/);
+ await assert.rejects(write(s,{...judge,aal:'aal1'},{type:'source',operation:{type:'start',matchId:'match-1',arrivalConfirmed:true}}),/STAFF_MFA_REQUIRED/);
+ state=await s.read(roomId,judge);const request={requestId:randomUUID(),expected:state.revision,command:{type:'source',operation:{type:'start',matchId:'match-1',arrivalConfirmed:true}}};
+ await s.mutate(roomId,judge,request);await s.mutate(roomId,judge,request);
+ assert.equal((await s.read(roomId,null)).stadiums[0].colour,'blue');
+ await write(s,admin,{type:'stadium_update',stadiumId:'stadium-1',patch:{assignedJudge:'demo-judge-2'},handoverConfirmed:true});
+ await assert.rejects(s.mutate(roomId,judge,request),/JUDGE_NOT_ASSIGNED/);
+ assert.equal((await s.read(roomId,judge)).control.matches.length,0);
+ const stranger={...judge,id:randomUUID(),role:'judge'};assert.equal((await s.read(roomId,stranger)).viewer.role,'player');
+ await assert.rejects(write(s,stranger,{type:'source',operation:{type:'start',matchId:'match-2',arrivalConfirmed:true}}),/STAFF_MFA_REQUIRED/);
+}));

@@ -1,3 +1,5 @@
+import {hydrateJudges} from '../glory/judges.mjs';
+import {gloryState} from '../glory/store.mjs';
 import {createHash} from 'node:crypto';
 import {configureStadiums,projectStadiums,personalCall} from '../stadiums.mjs';
 import {OFFICIAL_EMOTES,requireChat,validateMessage,publicMessage} from '../chat.mjs';
@@ -5,7 +7,12 @@ import {readSource,tournamentCommand} from './source-adapter.mjs';
 const fail=code=>{throw Error(code);};
 function staff(actor,roles=['owner','admin','mc']){if(!actor?.id)fail('AUTH_REQUIRED');if(actor.aal!=='aal2'||!roles.includes(actor.role))fail('STAFF_MFA_REQUIRED');}
 const cleanId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
-export function roomService(repo){
+function roomActor(actor,config){
+ if(!actor)return null;
+ if(['owner','admin','mc'].includes(actor.role))return actor;
+ const judge=config.judges.find(j=>j.id===actor.id&&j.active);return {...actor,role:actor.emailVerified&&judge?(judge.headJudge?'head_judge':'judge'):'player'};
+}
+export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}){
  async function room(tx,id){const {rows}=await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id]);if(!rows[0]?.config.enabled)fail('ROOM_DISABLED');return rows[0];}
  async function member(tx,id,actor){if(!actor?.id)return null;return(await tx.query('SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2',[id,actor.id])).rows[0]?.profile||null;}
  async function system(tx,id,key,text){const old=await tx.query('SELECT message_id FROM br_system_events WHERE room_id=$1 AND event_id=$2',[id,key]);if(old.rows.length)return;
@@ -13,17 +20,20 @@ export function roomService(repo){
   const r=await tx.query('INSERT INTO br_messages(room_id,record) VALUES($1,$2) RETURNING id',[id,JSON.stringify(record)]);await tx.query('INSERT INTO br_system_events VALUES($1,$2,$3)',[id,key,r.rows[0].id]);}
  async function flushOutbox(id){return repo.transaction(async tx=>{const pending=(await tx.query('SELECT event_id,text FROM br_preview_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100',[id])).rows;for(const e of pending){await system(tx,id,e.event_id,e.text);await tx.query('UPDATE br_preview_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2',[id,e.event_id]);}});}
  async function control(id,actor,input){
-  if(!cleanId(id))fail('INVALID_ROOM');staff(actor,['owner','admin','mc','judge']);if(actor.preview!==true)fail('SOURCE_MUTATION_NOT_CONFIGURED');
+  if(synchronizer&&input.command?.operation?.type==='confirm_result'){const remote=await repo.transaction(tx=>gloryState(tx,id));if(remote?.sourceSlug){const op=input.command.operation;return synchronizer('remote',id,actor,{operation:'score',matchId:op.matchId,a:op.a,b:op.b,expected:input.expected,requestId:input.requestId});}}
+  if(!cleanId(id))fail('INVALID_ROOM');if(!actor?.id)fail('AUTH_REQUIRED');if(actor.preview!==true&&!allowAuthenticatedPreview)fail('SOURCE_MUTATION_NOT_CONFIGURED');
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const result=await repo.transaction(async tx=>{
-   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r)fail('ROOM_NOT_FOUND');
+   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
    const command=input.command,hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
    const receipt=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
+   if(actor.role==='judge'){const match=(await readSource(tx,id)).matches.find(m=>m.id===command.operation?.matchId),stadium=r.config.stadiums.find(s=>s.id===match?.stadiumId);if(!stadium||![stadium.assignedJudge,stadium.backupJudge].includes(actor.id))fail('JUDGE_NOT_ASSIGNED');}
    if(receipt){if(receipt.fingerprint!==hash)fail('REQUEST_ID_REUSED');return receipt.result;}
    if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
    const {source,match}=await tournamentCommand(tx,id,actor,command.operation,r.config),s=r.config.stadiums.find(s=>s.id===match.stadiumId),names=new Map(source.entries.map(e=>[e.id,e.displayName]));
    let event;
    if(command.operation.type==='call')event={id:`call:${match.id}:${match.callSequence}`,text:`${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${s.number}.`};
+   if(command.operation.type==='start')event={id:`start:${match.id}:${source.revision}`,text:`STADIUM ${s.number} — ${names.get(match.a)} VS ${names.get(match.b)} · 比赛进行中`};
    if(command.operation.type==='confirm_result')event={id:`result:${match.id}:${match.resultRevision}`,text:`STADIUM ${s.number} — ${names.get(match.scoreA>match.scoreB?match.a:match.b)} WINS ${Math.max(match.scoreA,match.scoreB)}–${Math.min(match.scoreA,match.scoreB)} (PREVIEW).`};
    if(event)await tx.query('INSERT INTO br_preview_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,event.id,event.text]);
    await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);const out={ok:true};await tx.query('INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)',[id,actor.id,input.requestId,hash,JSON.stringify(out)]);return out;
@@ -32,7 +42,7 @@ export function roomService(repo){
   await flushOutbox(id).catch(()=>{});return result;
  }
  async function read(id,actor,input={}){if(!cleanId(id))fail('INVALID_ROOM');return repo.transaction(async tx=>{
-  const r=await room(tx,id),source=await readSource(tx,id);let m=await member(tx,id,actor);
+  const r=await room(tx,id),source=await readSource(tx,id);r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);let m=await member(tx,id,actor);
   if(actor?.id&&!m){m={displayName:actor.displayName,entryIds:source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id),canChat:false,ageApproval:'unknown'};await tx.query('INSERT INTO br_members VALUES($1,$2,$3)',[id,actor.id,JSON.stringify(m)]);}
   const entryIds=m?.entryIds||[];
   const limit=60,before=String(input.before||'0'),after=String(input.after||'0');if(!/^\d{1,18}$/.test(before)||!/^\d{1,18}$/.test(after))fail('INVALID_CURSOR');
@@ -44,18 +54,19 @@ export function roomService(repo){
   const online=Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'",[id])).rows[0].n);
   const out={id,title:source.title,live:source.status==='live',round:source.round,rounds:source.rounds,online,onlineMetric:'active room identities in last 75 seconds',revision:String(r.revision),sourceRevision:source.revision,
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
-   viewer:actor?{displayName:actor.displayName,role:actor.role,canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:actor.aal==='aal2'&&['owner','admin','mc','judge'].includes(actor.role)}:null};
+   viewer:actor?{displayName:actor.displayName,role:actor.role,canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:actor.aal==='aal2'&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
+  out.judgeClaim=actor?.aal==='aal2'&&r.config.judges.some(j=>j.id===actor.id&&j.active&&!j.headJudge)?r.config.stadiums.map(s=>({id:s.id,number:s.number,active:s.active,available:s.available,mine:s.assignedJudge===actor.id,claimed:!!s.assignedJudge})):null;
   out.removedMessageIds=(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200",[id])).rows.map(r=>String(r.id));
   const matchOffset=Number(input.matchOffset||0),memberOffset=Number(input.memberOffset||0);if(!Number.isSafeInteger(matchOffset)||matchOffset<0||!Number.isSafeInteger(memberOffset)||memberOffset<0)fail('INVALID_CURSOR');
-  if(actor?.aal==='aal2'&&['owner','admin','mc','judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.status!=='complete');out.control={config:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({id:m.id,a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName,status:m.status,stadiumId:m.stadiumId})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
+  if(actor?.aal==='aal2'&&['owner','admin','mc','judge','head_judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.status!=='complete'&&(actor.role!=='judge'||r.config.stadiums.some(s=>s.id===m.stadiumId&&[s.assignedJudge,s.backupJudge].includes(actor.id))));out.control={config:actor.role==='judge'?{...r.config,stadiums:r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor.id))}:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({id:m.id,a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName,status:m.status,stadiumId:m.stadiumId})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
   return out;
  });}
  async function mutate(id,actor,input){if(input.command?.type==='source')return control(id,actor,input);if(!cleanId(id)||!actor?.id)fail('AUTH_REQUIRED');return repo.transaction(async tx=>{
-  const r=await room(tx,id),config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
+  const r=await room(tx,id);r.config=await hydrateJudges(tx,r.config);const config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
   // Recheck current permissions before replaying a receipt.
-  if(command.type==='send')requireChat(actor,m,now);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='source'?['owner','admin','mc','judge']:['owner','admin','mc']);
+  if(command.type==='send')requireChat(actor,m,now);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='source'?['owner','admin','mc','judge','head_judge']:['owner','admin','mc']);
   const previous=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
   if(previous){if(previous.fingerprint!==hash)fail('REQUEST_ID_REUSED');return previous.result;}
   if(command.type==='send'){
@@ -72,14 +83,23 @@ export function roomService(repo){
    if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
    if(['quantity','stadium_update','stadium_remove'].includes(command.type)){staff(actor,['owner','admin']);r.config=configureStadiums(config,command,source,config.judges);}
    else if(command.type==='judge_roster'){
-    staff(actor,['owner','admin']);if(actor.preview!==true)fail('JUDGE_DIRECTORY_NOT_CONFIGURED');
-    if(!/^demo-judge-[1-9]\d*$/.test(command.judgeId||''))fail('INVALID_PREVIEW_JUDGE');
+    staff(actor,['owner','admin']);
+    if(command.action==='bind_account'){
+     if(!/^[0-9a-f-]{36}$/i.test(command.accountId||''))fail('INVALID_ACCOUNT_ID');
+     const profile=await member(tx,id,{id:command.accountId});if(!profile?.displayName)fail('ACCOUNT_MUST_LOGIN_FIRST');
+     if(config.judges.some(j=>j.id===command.accountId))fail('JUDGE_ALREADY_EXISTS');
+     config.judges.push({id:command.accountId,displayName:profile.displayName,active:true});await tx.query('INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile',[command.accountId,JSON.stringify({displayName:profile.displayName,active:true,headJudge:false})]);
+    }else{
+    if(command.action==='add'&&actor.preview!==true)fail('JUDGE_DIRECTORY_NOT_CONFIGURED');
+    if(!/^demo-judge-[1-9]\d*$/.test(command.judgeId||'')&&!/^[0-9a-f-]{36}$/i.test(command.judgeId||''))fail('INVALID_JUDGE_ID');
+    if(command.action==='add'&&!/^demo-judge-[1-9]\d*$/.test(command.judgeId||''))fail('INVALID_PREVIEW_JUDGE');
     const judge=config.judges.find(j=>j.id===command.judgeId);
     if(command.action==='add'){if(judge)fail('JUDGE_ALREADY_EXISTS');config.judges.push({id:command.judgeId,displayName:'DEMO JUDGE '+command.judgeId.split('-').at(-1),active:true});}
     else if(command.action==='activate'||command.action==='deactivate'){
      if(!judge)fail('JUDGE_NOT_IN_ROSTER');
      if(command.action==='deactivate'&&source.matches.some(m=>m.status==='in_progress'&&config.stadiums.some(s=>s.id===m.stadiumId&&s.assignedJudge===judge.id)))fail('JUDGE_HANDOVER_REQUIRED');judge.active=command.action==='activate';
     }else fail('INVALID_JUDGE_ACTION');
+    }
    }
    else if(command.type==='moderate'){
     if(!['delete','approve_obs','feature','reject_obs'].includes(command.action))fail('INVALID_MODERATION');const target=(await tx.query('SELECT record FROM br_messages WHERE room_id=$1 AND id=$2',[id,String(command.messageId)])).rows[0];if(!target)fail('MESSAGE_NOT_FOUND');

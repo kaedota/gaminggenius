@@ -1,3 +1,4 @@
+import {gloryDDL} from '../glory/store.mjs';
 import {fileURLToPath} from 'node:url';
 const modulePath=process.env.PGLITE_MODULE||fileURLToPath(new URL('../../../repository/player-system/node_modules/@electric-sql/pglite/dist/index.js',import.meta.url));
 const {PGlite}=await import(modulePath.startsWith('/')?new URL('file://'+modulePath).href:/^[A-Z]:/i.test(modulePath)?new URL('file:///'+modulePath.replaceAll('\\','/')).href:modulePath);
@@ -12,4 +13,4 @@ CREATE TABLE IF NOT EXISTS br_receipts(room_id text NOT NULL,actor_id text NOT N
 CREATE TABLE IF NOT EXISTS br_moderation(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,room_id text NOT NULL,actor_id text NOT NULL,action text NOT NULL,target text,created_at timestamptz DEFAULT now());
 CREATE TABLE IF NOT EXISTS br_reports(room_id text NOT NULL,account_id text NOT NULL,message_id bigint NOT NULL,created_at timestamptz DEFAULT now(),PRIMARY KEY(room_id,account_id,message_id));
 CREATE TABLE IF NOT EXISTS br_preview_source(id text PRIMARY KEY,snapshot jsonb NOT NULL);`;
-export async function database(path){const db=new PGlite(path);await db.exec(ddl);let tail=Promise.resolve();return{db,transaction:fn=>{const p=tail.then(()=>db.transaction(fn));tail=p.catch(()=>{});return p;},close:()=>db.close()};}
+export async function database(path){const db=new PGlite(path);await db.exec(ddl);await db.exec(gloryDDL);let tail=Promise.resolve();return{db,transaction:fn=>{const p=tail.then(()=>db.transaction(fn));tail=p.catch(()=>{});return p;},close:()=>db.close()};}

@@ -1,23 +1,26 @@
+import {gloryService} from '../glory/store.mjs';
 import http from 'node:http';import fs from 'node:fs/promises';import {randomUUID} from 'node:crypto';
 import {demoActor,roomId} from './fixture.mjs';import {authenticateGG} from './auth.mjs';
-export function makeServer(service,{root,publicOrigin,allowDemo=false,port=4187}){
+export function makeServer(service,{root,publicOrigin,allowDemo=false,port=4187,glory=null}){
  const sessions=new Map(),origin=()=>publicOrigin?.()||'http://127.0.0.1:'+port;
- const files={'/battle-room/':['index.html','text/html; charset=utf-8'],'/battle-room/index.html':['index.html','text/html; charset=utf-8'],'/battle-room/app.mjs':['app.mjs','text/javascript'],'/battle-room/style.css':['style.css','text/css'],'/battle-room/stadiums.mjs':['stadiums.mjs','text/javascript']};
+ const files={'/glory/':['glory/index.html','text/html; charset=utf-8'],'/glory/app.mjs':['glory/app.mjs','text/javascript'],'/glory/style.css':['glory/style.css','text/css'],'/battle-room/':['index.html','text/html; charset=utf-8'],'/battle-room/index.html':['index.html','text/html; charset=utf-8'],'/battle-room/app.mjs':['app.mjs','text/javascript'],'/battle-room/style.css':['style.css','text/css'],'/battle-room/stadiums.mjs':['stadiums.mjs','text/javascript']};
  return http.createServer(async(req,res)=>{
   const json=(status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});res.end(JSON.stringify(data));};
   try{
    const url=new URL(req.url,'http://localhost');
-   if(req.method==='POST'&&url.pathname.startsWith('/battle-room/api/')){
+   if(req.method==='POST'&&(url.pathname.startsWith('/battle-room/api/')||url.pathname.startsWith('/glory/api/'))){
     if(req.headers.origin&&req.headers.origin!==origin())return json(403,{error:'ORIGIN_NOT_ALLOWED'});
     if(!String(req.headers['content-type']||'').startsWith('application/json'))return json(415,{error:'JSON_REQUIRED'});
     let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16000)return json(413,{error:'REQUEST_TOO_LARGE'});}const input=JSON.parse(raw||'{}');
     const action=url.pathname.split('/').at(-1),id=input.roomId||roomId;
     if(action==='demo'){
      if(!allowDemo)return json(404,{error:'NOT_FOUND'});const actor=demoActor(input.role);if(!actor&&input.role!=='spectator')throw Error('INVALID_DEMO_ROLE');
-     const token=randomUUID();sessions.set(token,actor);return json(200,{ok:true},{'Set-Cookie':`gg_battle_preview=${token}; HttpOnly; SameSite=Strict; Path=/battle-room/; Max-Age=7200${origin().startsWith('https:')?'; Secure':''}`});
+     const token=randomUUID();sessions.set(token,actor);return json(200,{ok:true},{'Set-Cookie':`gg_battle_preview=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=7200${origin().startsWith('https:')?'; Secure':''}`});
     }
     const cookie=/(?:^|;\s*)gg_battle_preview=([a-f0-9-]+)/.exec(req.headers.cookie||'')?.[1];
     const actor=req.headers.authorization?await authenticateGG(req.headers.authorization):allowDemo&&cookie?sessions.get(cookie):null;
+    if(url.pathname.startsWith('/glory/api/')){if(!allowDemo||!glory)return json(404,{error:'NOT_FOUND'});return json(200,await glory(action,input.id,actor,input));}
+    if(action==='judge_claim'){if(!glory)return json(404,{error:'NOT_FOUND'});return json(200,await glory('claim',id,actor,input));}
     if(action==='state')return json(200,await service.read(id,actor,input));
     if(action==='heartbeat')return json(200,await service.heartbeat(id,actor,input.sessionId));
     if(action==='command')return json(200,await service.mutate(id,actor,input));
