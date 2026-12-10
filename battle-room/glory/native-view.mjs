@@ -1,68 +1,53 @@
-// Official Challonge display module. It does not grant organizer permissions.
-import {inspectPreview} from './preview-check.mjs';
-export function nativeModuleURL(slug, tab) {
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(slug || '') || !['groups','final','standings'].includes(tab)) throw Error('INVALID_NATIVE_VIEW');
-  const url = new URL('https://challonge.com/' + slug + '/module');
-  url.search = new URLSearchParams({tab, show_standings:'1', show_live_status:'1', show_final_results:'1', scale_to_fit:'0'}).toString();
-  return url.href;
+// Glory Go owns every match view. This module only projects engine-returned data.
+// No remote tournament HTML, iframe, pairing, ranking or advancement algorithm.
+export function stageGroups(t,stage){
+ const remote=t.remote;if(!remote||!Array.isArray(remote.matches))return [];
+ const membership=new Map(),labels=new Map();
+ for(const [index,g]of(t.nativePrepared?.groups||t.nativeObserved?.groups||[]).entries()){
+  const label=g.label||String.fromCharCode(65+index);labels.set(String(g.id),label);
+  for(const e of g.entries||[])membership.set(String(e.id),String(g.id));
+ }
+ for(const e of remote.entries||[])if(e.groupId!=null&&!membership.has(e.id))membership.set(e.id,String(e.groupId));
+ const groups=new Map();
+ for(const m of remote.matches.filter(m=>m.stage===stage)){
+  const inferred=membership.get(m.a),group=stage==='swiss'?String(m.groupId??(inferred&&(!m.b||membership.get(m.b)===inferred)?inferred:'unknown')):'final';
+  if(!groups.has(group))groups.set(group,{id:group,label:stage==='swiss'?(group==='unknown'?'引擎暂未返回组别':'Group '+(labels.get(group)||group)):'淘汰赛 / 排位赛',rounds:[]});
+  const entry=groups.get(group);let round=entry.rounds.find(r=>r.number===m.round);
+  if(!round){round={number:m.round,matches:[]};entry.rounds.push(round);}round.matches.push({...m});
+ }
+ for(const g of groups.values())g.rounds.sort((a,b)=>a.number-b.number);
+ return [...groups.values()];
 }
-export function nativeTournamentViews(panels, tournament) {
-  if (!tournament.sourceSlug) return;
-  for (const [id, tab, label] of [['groups','groups','Challonge 原版小组赛'],['finals','final','Challonge 原版淘汰赛'],['standings','standings','Challonge 原版排名']]) {
-    const panel = panels[id];
-    if (!panel) continue;
-    const controls = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.textContent = 'Glory Go 录分与同步资料';
-    controls.append(summary, ...panel.childNodes);
-    const tools = document.createElement('div');
-    tools.className = 'native-tools';
-    const link = document.createElement('a');
-    link.href = 'https://challonge.com/' + encodeURIComponent(tournament.sourceSlug);
-    link.target = '_blank'; link.rel = 'noopener noreferrer';
-    link.textContent = '查看同一场原引擎赛表 ↗';
-    const reload = document.createElement('button');
-    reload.type = 'button'; reload.textContent = '刷新原版赛表';
-    const frame = document.createElement('iframe');
-    frame.className = 'native-bracket'; frame.title = label;
-    frame.loading = 'eager'; frame.referrerPolicy = 'no-referrer';
-    frame.dataset.src = nativeModuleURL(tournament.sourceSlug, tab);
-    reload.onclick = () => {frame.src = nativeModuleURL(tournament.sourceSlug, tab);};
-    tools.append(link, reload);
-    const note = document.createElement('p');
-    note.className = 'muted';
-    note.textContent = '这是同一场 Challonge 的官方赛表。开赛前请在 Glory Go「参赛名单」调整组别和位置，保存真实分组并预览；确认预览后再开赛。主办方浏览器连接须有效。';
-    panel.append(tools, note, frame, controls);
-    if(id==='groups'){
-      if(tournament.nativePrepared&&tournament.remote?.state==='pending'){
-        const preview=document.createElement('section');preview.className='card';
-        const heading=document.createElement('h2');heading.textContent='Challonge 开赛前对阵预览';preview.append(heading);
-        for(const group of tournament.nativePrepared.previewGroups||[]){
-          const label=document.createElement('h3');label.textContent='Group '+(group.groupIndex<26?String.fromCharCode(65+group.groupIndex):group.groupIndex+1);preview.append(label);
-          for(const match of group.matches){const line=document.createElement('p');line.textContent=match.players.map(p=>p.name||'BYE').join(' VS ');preview.append(line);}
-        }
-        const start=document.createElement('button');start.type='button';start.dataset.source='native_start';start.textContent='确认预览 · 开始比赛';preview.append(start);panel.prepend(preview);
-      }
-      const check=inspectPreview(tournament),status=document.createElement('p');
-      status.textContent=tournament.nativePrepared?'原引擎网页回读：已核对分组与位置；下方为实际对阵预览。':check.groupsVerified?'原引擎回读：分组与草稿一致。':'原引擎回读：尚未核实分组与草稿一致；不能将草稿视为真实分组。';
-      panel.prepend(status);
-      for(const conflict of check.conflicts){
-        const warning=document.createElement('p');
-        warning.textContent='Swiss '+conflict.round+' · '+(conflict.type==='SELF_MATCH'?'同一选手的两个 Slot 相遇':'同一选手不同 Slot 遇到同一对手')+' · Match '+conflict.matchIds.join(' / ');
-        status.after(warning);
-      }
-    }
-    if (tournament.groupPlanReference?.length) {
-      const reference = document.createElement('details');
-      const heading = document.createElement('summary');
-      heading.textContent = '上传时的分组草稿（历史参考，不代表当前原引擎组别）';
-      const list = document.createElement('ol');
-      for (const entry of tournament.groupPlanReference) {
-        const item = document.createElement('li');
-        item.textContent = entry.name + (entry.slot ? ' · ' + entry.slot : '') + ' — ' + (entry.group ? 'Group ' + entry.group : '待分组');
-        list.append(item);
-      }
-      reference.append(heading, list); panel.prepend(reference);
-    }
+export function nativeTournamentViews(panels,t,{renderMatch}={}){
+ const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(className)el.className=className;return el;};
+ for(const [key,stage]of[['groups','swiss'],['finals','elimination']]){
+  const panel=panels[key];if(!panel)continue;panel.replaceChildren();
+  panel.append(node('h2',key==='groups'?'Glory Go · 小组赛':'Glory Go · 淘汰赛'));
+  if(key==='groups'&&t.remote?.state==='pending'&&t.nativePrepared){
+   panel.append(node('p','原引擎返回的开赛前对手预览 · 尚未开赛','badge'));
+   for(const g of t.nativePrepared.previewGroups||[]){
+    const section=node('section',null,'card');section.append(node('h3','Group '+(g.groupIndex<26?String.fromCharCode(65+g.groupIndex):g.groupIndex+1)));
+    const board=node('div',null,'round-board'),round=node('section',null,'round-column');round.append(node('h4','Swiss 1 · 预览'));
+    for(const m of g.matches){const card=node('article',null,'match preview-match');for(const [i,p]of m.players.entries())card.append(node('p',(i?'VS · ':'')+(p.name||'BYE')));round.append(card);}
+    board.append(round);section.append(board);panel.append(section);
+   }
+   const start=node('button','确认预览 · 开始比赛');start.type='button';start.dataset.source='native_start';panel.append(start);continue;
   }
+  const groups=stageGroups(t,stage);
+  if(!groups.length){panel.append(node('p',key==='groups'?'还没有引擎对阵。请在「参赛名单」保存真实分组并预览对手；验证未完成时不会显示假对阵。':'等待原引擎返回晋级选手和淘汰赛对阵。','empty-stage'));continue;}
+  for(const g of groups){
+   const section=node('section',null,'engine-group');section.append(node('h3',g.label));const board=node('div',null,'round-board');
+   const columns=stage==='swiss'?Array.from({length:Math.max(t.swissRounds||0,...g.rounds.map(r=>r.number))},(_,i)=>g.rounds.find(r=>r.number===i+1)||{number:i+1,matches:[]}):g.rounds;
+   for(const r of columns){
+    const column=node('section',null,'card round-column');column.append(node('h4',(stage==='swiss'?'Swiss ':'Round ')+r.number));
+    if(!r.matches.length)column.append(node('p','原引擎尚未生成此轮对阵','muted'));
+    for(const m of r.matches){
+     if(renderMatch){const template=document.createElement('template');template.innerHTML=renderMatch(m);column.append(template.content);}
+     else{const card=node('article',null,'match');card.append(node('p',[m.a,m.b||'BYE'].join(' VS ')));column.append(card);}
+    }
+    board.append(column);
+   }
+   section.append(board);panel.append(section);
+  }
+ }
 }

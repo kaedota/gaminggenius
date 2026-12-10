@@ -2,7 +2,7 @@ import {nativeTournamentViews} from './native-view.mjs';
 // Presentation only: Challonge remains authoritative for tournament data.
 let selected = 'participants';
 let chatContainer, chatFrame;
-export function organizeTournament(root, tournament) {
+export function organizeTournament(root, tournament, options={}) {
   const children = [...root.children];
   const tabs = [
     ['participants', '参赛名单', 'PARTICIPANTS'],
@@ -67,7 +67,7 @@ export function organizeTournament(root, tournament) {
       panels[id].append(empty);
     } else panels[id].append(board);
   }
-  nativeTournamentViews(panels, tournament);
+  nativeTournamentViews(panels, tournament, options);
   const summary = document.createElement('div');
   summary.className = 'tournament-summary';
   const items = [tournament.game || 'Beyblade X', tournament.entries.length + ' Slots',
@@ -88,7 +88,7 @@ export function organizeTournament(root, tournament) {
       button.tabIndex = active ? 0 : -1;
     }
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== id;
-    chatContainer.hidden = id !== 'chat';for(const frame of panels[id]?.querySelectorAll('iframe.native-bracket')||[]){if(!frame.getAttribute('src'))frame.src=frame.dataset.src;}
+    chatContainer.hidden = id !== 'chat';
   }
   tabs.forEach(([id, label, english], index) => {
     const button = document.createElement('button');

@@ -22,10 +22,10 @@ test('invalid, started or source-bound draft changes never pretend to update Cha
   assert.equal(groupLabels(28)[27],'G28');
 });
 
-test('official bracket URLs allow only safe tournament slugs and documented tabs',async()=>{
- const {nativeModuleURL}=await import('../glory/native-view.mjs');
- assert.equal(new URL(nativeModuleURL('ggtest_example','groups')).pathname,'/ggtest_example/module');
- assert.equal(new URL(nativeModuleURL('ggtest_example','groups')).searchParams.get('tab'),'groups');
- assert.throws(()=>nativeModuleURL('evil.example/x','groups'),/INVALID_NATIVE_VIEW/);
- assert.throws(()=>nativeModuleURL('ggtest_example','admin'),/INVALID_NATIVE_VIEW/);
+test('own view projects original matches without generating groups, opponents or scores',async()=>{
+ const {stageGroups}=await import('../glory/native-view.mjs');
+ const matches=[{id:'101',a:'1',b:'2',groupId:44,round:1,stage:'swiss',scoreA:4,scoreB:2,status:'complete'},{id:'102',a:'2',b:'3',groupId:45,round:2,stage:'swiss',scoreA:null,scoreB:null,status:'pending'}];
+ const t={remote:{entries:[],matches},nativePrepared:{groups:[{id:'44',label:'A',entries:[]},{id:'45',label:'B',entries:[]}]}};
+ const groups=stageGroups(t,'swiss');assert.equal(groups[0].label,'Group A');assert.deepEqual(groups[0].rounds[0].matches[0],matches[0]);assert.equal(groups[1].rounds[0].matches[0].scoreA,null);assert.deepEqual(stageGroups(t,'elimination'),[]);assert.deepEqual(stageGroups({entries:[{id:'fake'}]},'swiss'),[]);
+ groups[0].rounds[0].matches[0].scoreA=99;assert.equal(matches[0].scoreA,4);
 });
