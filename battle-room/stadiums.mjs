@@ -17,11 +17,11 @@ export function configureStadiums(input,command,snapshot,judges){
  }else{
   const s=byId(command.stadiumId);if(!s)fail('STADIUM_NOT_FOUND');
   if(command.type==='stadium_update'){
-   if(Object.keys(command.patch||{}).some(k=>!['number','active','available','assignedJudge','backupJudge'].includes(k)))fail('INVALID_CONFIG_FIELD');
+   if(Object.keys(command.patch||{}).some(k=>!['number','label','active','available','assignedJudge','backupJudge'].includes(k)))fail('INVALID_CONFIG_FIELD');
    const p=command.patch||{};
    if(p.number!==undefined){positive(p.number);if(stadiums.some(other=>other.id!==s.id&&other.number===p.number))fail('DUPLICATE_STADIUM_NUMBER');}
    for(const field of ['active','available'])if(p[field]!==undefined&&typeof p[field]!=='boolean')fail('INVALID_BOOLEAN');
-   const match=matchAt(snapshot,s.id);
+   if(p.label!==undefined&&(typeof p.label!=='string'||p.label.length>12||p.label&&!/^[A-Za-z0-9 -]+$/.test(p.label)))fail('INVALID_STADIUM_LABEL');if(p.label&&stadiums.some(other=>other.id!==s.id&&other.label===p.label))fail('DUPLICATE_STADIUM_LABEL');const match=matchAt(snapshot,s.id);
    if(match&&(p.active===false||p.available===false))fail('STADIUM_BUSY');
    if(match?.status==='in_progress'&&p.number!==undefined&&p.number!==s.number)fail('LIVE_STADIUM_RENUMBER_REQUIRED_TRANSFER');
    for(const field of ['assignedJudge','backupJudge'])if(p[field]!==undefined&&p[field]!==null&&!judges.some(j=>j.id===p[field]&&j.active))fail('JUDGE_NOT_IN_ROSTER');
@@ -41,11 +41,11 @@ export function projectStadiums(config,snapshot,myEntryIds=[]){
   const m=matchAt(snapshot,s.id);let colour='grey';
   if(m?.status==='called')colour=mine.has(m.a)||mine.has(m.b)?'gold':'red';else if(m?.status==='in_progress')colour='blue';
   const judge=config.judges?.find(j=>j.id===s.assignedJudge&&j.active);
-  return{id:s.id,number:s.number,judgeName:judge?.displayName||null,active:s.active,available:s.available,colour,
+  return{id:s.id,number:s.number,label:s.label||null,judgeName:judge?.displayName||null,active:s.active,available:s.available,colour,
    matchId:m?.id||null,playerA:m?names.get(m.a)||'TBC':'—',playerB:m?names.get(m.b)||'TBC':'—'};
  });
 }
 export function personalCall(config,snapshot,myEntryIds){
- const mine=new Set(myEntryIds);return snapshot.matches.filter(m=>m.status==='called'&&(mine.has(m.a)||mine.has(m.b))).map(m=>({matchId:m.id,stadiumId:m.stadiumId,stadiumNumber:config.stadiums.find(s=>s.id===m.stadiumId)?.number,callSequence:m.callSequence||1}));
+ const mine=new Set(myEntryIds);return snapshot.matches.filter(m=>m.status==='called'&&(mine.has(m.a)||mine.has(m.b))).map(m=>({matchId:m.id,stadiumId:m.stadiumId,stadiumNumber:config.stadiums.find(s=>s.id===m.stadiumId)?.number,stadiumLabel:config.stadiums.find(s=>s.id===m.stadiumId)?.label||null,callSequence:m.callSequence||1}));
 }
 export function gridColumns(count,width){if(count<=1)return 1;if(width<360)return 2;if(count<=4)return 2;if(count<=6)return 3;return width>=1100?Math.min(4,Math.floor(width/190)):width>=700?4:3;}

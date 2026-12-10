@@ -32,6 +32,6 @@ export function makeServer(service,{root,publicOrigin,allowDemo=false,port=4187,
    if(['/member-test/vendor/supabase.js','/member-test/auth-storage.js','/member-test/config.js','/member-test/api.js'].includes(url.pathname))entry=['..'+url.pathname,'text/javascript'];
    if(!entry||!['GET','HEAD'].includes(req.method)){res.writeHead(404);return res.end('Not found');}
    res.writeHead(200,{'Content-Type':entry[1],'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://fpogdariltzvqzbhrhnl.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"});res.end(req.method==='HEAD'?'':await fs.readFile(new URL(entry[0],root)));
-  }catch(error){const message=/^[A-Z_]+$/.test(error.message||'')?error.message:'REQUEST_FAILED';json(message==='AUTH_REQUIRED'?401:/REQUIRED|APPROVAL|MUTED|BANNED|NOT_ASSIGNED/.test(message)?403:/CONFLICT|BUSY|REUSED/.test(message)?409:/SLOW_MODE/.test(message)?429:400,{error:message});}
+  }catch(error){const message=/^[A-Z_]+$/.test(error.message||'')||(/[\u3400-\u9fff]/.test(error.message||'')&&error.message.length<180)?error.message:'REQUEST_FAILED';json(message==='AUTH_REQUIRED'?401:/REQUIRED|APPROVAL|MUTED|BANNED|NOT_ASSIGNED/.test(message)?403:/CONFLICT|BUSY|REUSED/.test(message)?409:/SLOW_MODE/.test(message)?429:400,{error:message});}
  });
 }
