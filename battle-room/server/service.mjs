@@ -44,6 +44,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
  async function read(id,actor,input={}){if(!cleanId(id))fail('INVALID_ROOM');return repo.transaction(async tx=>{
   const r=await room(tx,id),source=await readSource(tx,id);r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);let m=await member(tx,id,actor);
   if(actor?.id&&!m){m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id),canChat:false,ageApproval:'unknown'};await tx.query('INSERT INTO br_members VALUES($1,$2,$3)',[id,actor.id,JSON.stringify(m)]);}
+  if(actor?.id&&actor.preview!==true&&m){const fresh=source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id);if(JSON.stringify(fresh)!==JSON.stringify(m.entryIds)){m.entryIds=fresh;await tx.query('UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3',[JSON.stringify(m),id,actor.id]);}}
   const entryIds=m?.entryIds||[];
   const limit=60,before=String(input.before||'0'),after=String(input.after||'0');if(!/^\d{1,18}$/.test(before)||!/^\d{1,18}$/.test(after))fail('INVALID_CURSOR');
   const query=before!=='0'?'SELECT id,record FROM br_messages WHERE room_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3':after!=='0'?'SELECT id,record FROM br_messages WHERE room_id=$1 AND id>$2 ORDER BY id ASC LIMIT $3':'SELECT id,record FROM br_messages WHERE room_id=$1 ORDER BY id DESC LIMIT $2';
