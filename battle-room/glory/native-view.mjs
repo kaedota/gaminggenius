@@ -24,8 +24,8 @@ export function nativeTournamentViews(panels, tournament) {
     reload.type = 'button'; reload.textContent = '刷新原版赛表';
     const frame = document.createElement('iframe');
     frame.className = 'native-bracket'; frame.title = label;
-    frame.loading = 'lazy'; frame.referrerPolicy = 'no-referrer';
-    frame.src = nativeModuleURL(tournament.sourceSlug, tab);
+    frame.loading = 'eager'; frame.referrerPolicy = 'no-referrer';
+    frame.dataset.src = nativeModuleURL(tournament.sourceSlug, tab);
     reload.onclick = () => {frame.src = nativeModuleURL(tournament.sourceSlug, tab);};
     tools.append(link, reload);
     const note = document.createElement('p');
@@ -46,3 +46,4 @@ export function nativeTournamentViews(panels, tournament) {
     }
   }
 }
+

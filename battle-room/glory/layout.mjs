@@ -88,7 +88,7 @@ export function organizeTournament(root, tournament) {
       button.tabIndex = active ? 0 : -1;
     }
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== id;
-    chatContainer.hidden = id !== 'chat';
+    chatContainer.hidden = id !== 'chat';for(const frame of panels[id]?.querySelectorAll('iframe.native-bracket')||[]){if(!frame.getAttribute('src'))frame.src=frame.dataset.src;}
   }
   tabs.forEach(([id, label, english], index) => {
     const button = document.createElement('button');
@@ -114,3 +114,4 @@ export function organizeTournament(root, tournament) {
   root.append(...Object.values(panels));
   activate(selected);
 }
+
