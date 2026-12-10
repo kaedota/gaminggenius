@@ -73,3 +73,32 @@ test('missing native owner connection never submits grouping or starts a tournam
  await assert.rejects(x.sync('remote',x.id,owner,{operation:'native_prepare',expected:(await x.read()).revision,requestId:randomUUID()}),/NATIVE_OWNER_CONNECTION_REQUIRED/);
  assert.equal((await x.read()).state.remote.state,'pending');assert.equal((await x.read()).state.nativePrepared,undefined);
 }));
+
+test('native verification failure before a write does not lock the event; uncertain real writes still do',async()=>{
+ let writes=false;
+ const factory=async({onWriteAttempt})=>({async apply(){if(writes){onWriteAttempt();throw Error('CHALLONGE_NETWORK_UNCERTAIN');}throw Error('NATIVE_HUMAN_VERIFICATION_REQUIRED');}});
+ await setup(async x=>{
+  await x.sync('remote',x.id,owner,{operation:'publish',expected:(await x.read()).revision,requestId:randomUUID()});
+  const prepare=async()=>x.sync('remote',x.id,owner,{operation:'native_prepare',expected:(await x.read()).revision,requestId:randomUUID()});
+  await assert.rejects(prepare(),/HUMAN_VERIFICATION/);
+  await assert.rejects(prepare(),/HUMAN_VERIFICATION/);
+  await x.command({type:'organizer_plan',command:{type:'group_batch',ids:['1','2'],group:'A'}});
+  writes=true;await assert.rejects(prepare(),/NETWORK_UNCERTAIN/);
+  await assert.rejects(prepare(),/NEEDS_REVIEW/);
+  assert.equal((await x.read()).state.remote.state,'pending');
+ },{nativeOrganizerFactory:factory});
+});
+
+test('read-only native review clears stale pending locks only after source and browser roster checks',async()=>{
+ let verified=false,attempts=0;
+ const factory=async({onWriteAttempt})=>({async apply(){attempts++;onWriteAttempt();throw Error('CHALLONGE_NETWORK_UNCERTAIN');},async inspect(){if(!verified)throw Error('NATIVE_HUMAN_VERIFICATION_REQUIRED');return{groups:[]};}});
+ await setup(async x=>{
+  const write=(operation,extra={})=>x.sync('remote',x.id,owner,{operation,requestId:randomUUID(),expected:extra.expected,...extra});
+  await write('publish',{expected:(await x.read()).revision});
+  await assert.rejects(write('native_prepare',{expected:(await x.read()).revision}),/NETWORK_UNCERTAIN/);
+  await assert.rejects(write('native_review',{confirmed:true,expected:(await x.read()).revision}),/HUMAN_VERIFICATION/);
+  await assert.rejects(write('native_prepare',{expected:(await x.read()).revision}),/NEEDS_REVIEW/);
+  verified=true;await write('native_review',{confirmed:true,expected:(await x.read()).revision});assert.equal(attempts,1);assert.equal((await x.read()).state.remote.state,'pending');
+  await x.command({type:'organizer_plan',command:{type:'group_batch',ids:['1'],group:'A'}});
+ },{nativeOrganizerFactory:factory});
+});

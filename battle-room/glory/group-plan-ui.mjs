@@ -83,5 +83,5 @@ export function decorateGroupPlanner(root, tournament) {
   const message = document.createElement('p');
   message.className = 'muted';
   message.textContent = native?'修改先保存为草稿；点击「保存真实分组并预览对手」后，由已连接的主办方浏览器写入 Challonge 并核对。没有主办方浏览器连接时不会提交或开赛。':'签到不会锁住分组。先批量分组、调整位置，再上传名单；真实分组及预览需要连接主办方浏览器。';
-  footer.append(message, start); table.closest('.card').append(footer);
+  footer.append(message, start);if(native){const review=document.createElement('button');review.type='button';review.dataset.source='native_review';review.textContent='核对并恢复上次中断';footer.append(review);} table.closest('.card').append(footer);
 }

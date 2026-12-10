@@ -40,7 +40,7 @@ export async function gloryTournamentCommand(tx,id,actor,op,config){
 export function gloryService(repo,{sync=null}={}){return async(action,id,actor,input)=>{
  if(['directory','directory_update','claim'].includes(action))return judgeDirectory(repo)(action,id,actor,input);
  if(!actor?.id||!['owner','admin'].includes(actor.role)||actor.aal!=='aal2')fail('STAFF_MFA_REQUIRED');
- if(['sync','remote','configure','connection','native_auth'].includes(action)){if(!sync)fail('CHALLONGE_NOT_CONFIGURED');return sync(action,id,actor,input);}
+ if(['sync','remote','configure','connection','native_auth','restore'].includes(action)){if(!sync)fail('CHALLONGE_NOT_CONFIGURED');return sync(action,id,actor,input);}
  return repo.transaction(async tx=>{
   if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');

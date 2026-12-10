@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {createNativeSession} from '../server/native-session.mjs';
 const owner={id:'real-owner',role:'owner',emailVerified:true,aal:'aal2',preview:false};
 test('dedicated browser is opt-in, requires real staff MFA and rejects other staff access',async()=>{
- let launches=0,closed=false;const page={isClosed:()=>false,goto:async()=>{},url:()=> 'https://challonge.com/dashboard',screenshot:async()=>Buffer.from('fixture'),mouse:{click:async()=>{}},keyboard:{insertText:async()=>{},press:async()=>{}}};
+ let launches=0,closed=false;const page={locator:()=>({innerText:async()=>''}),isClosed:()=>false,goto:async()=>{},url:()=> 'https://challonge.com/dashboard',screenshot:async()=>Buffer.from('fixture'),mouse:{click:async()=>{}},keyboard:{insertText:async()=>{},press:async()=>{}}};
  const launch=async()=>{launches++;return{newContext:async()=>({route:async()=>{},newPage:async()=>page}),close:async()=>{closed=true;}};};
  const disabled=createNativeSession({launch,expectedOwner:'GamingGenius'});await assert.rejects(disabled.auth(owner,{operation:'open'}),/APPROVAL_REQUIRED/);assert.equal(launches,0);
  const session=createNativeSession({launch,expectedOwner:'GamingGenius',enabled:true});await assert.rejects(session.auth({...owner,preview:true},{operation:'open'}),/MFA_REQUIRED/);assert.equal(launches,0);

@@ -8,7 +8,7 @@ permissions:
   contents: read
   statuses: write
 concurrency:
-  group: gg-glory-native-bridge-preview
+  group: gg-glory-native-recovery-preview
   cancel-in-progress: true
 jobs:
   battle-room:
@@ -48,5 +48,6 @@ jobs:
           PLAYWRIGHT_MODULE: /tmp/gg-br-deps/node_modules/playwright/index.mjs
           GG_NATIVE_ORGANIZER: '1'
           GG_NATIVE_OWNER: GamingGenius
+          GG_NATIVE_HEADLESS: '0'
           GH_TOKEN: ${{ github.token }}
-        run: node battle-room/server/preview-session.mjs
+        run: xvfb-run --auto-servernum node battle-room/server/preview-session.mjs

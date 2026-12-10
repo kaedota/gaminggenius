@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {makeChallonge,sourceSlug,sourceFingerprint} from './challonge.mjs';
 import {providerSettings} from './settings.mjs';
 import {nativePlanPayload} from './organizer-plan.mjs';
+import {restorePending} from './restore.mjs';
 import {gloryState,applyRemote,save,matches} from './store.mjs';
 const fail=c=>{throw Error(c);};
 export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options=>makeChallonge(options),nativeOrganizerFactory=null,nativeAuth=null}={}){
@@ -22,6 +23,7 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
    if(inFlight.size)fail('NATIVE_BRIDGE_BUSY');return nativeAuth(actor,input);
   }
   if(action==='connection')return{configured:provider.configured,engine:'Challonge v2.1',testOnly:true,nativeOrganizerAvailable:!!nativeOrganizerFactory};
+  if(action==='restore')return restorePending(repo,provider,actor,input);
   if(action==='configure'){if(inFlight.size)fail('CHALLONGE_SYNC_BUSY');
    if(!['owner','admin'].includes(actor.role))fail('OWNER_REQUIRED');if(typeof input.key!=='string'||input.key.length<16||input.key.length>4096||/[\r\n]/.test(input.key))fail('INVALID_API_KEY');
    // Key only in server memory. Never saved to DB, logs, responses or browser storage.
@@ -37,6 +39,24 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     const slug=op==='bind'?sourceSlug(input.slug):t.sourceSlug;if(!slug)fail('CHALLONGE_NOT_BOUND');
     if(t.sourceSlug&&slug!==t.sourceSlug)fail('CHALLONGE_ALREADY_BOUND');if(!t.sourceSlug&&t.entries.length)fail('BIND_REQUIRES_EMPTY_DRAFT');
     const remote=await provider.read(slug);await commit(id,actor,remote,{type:'source_refresh',slug});return{ok:true,id,message:'已从 Challonge 读取；配对、晋级及最终名次以原引擎为准。'};
+   }
+   if(op==='native_review'){
+    if(input.confirmed!==true)fail('NATIVE_REVIEW_CONFIRM_REQUIRED');if(!t.sourceSlug||!nativeOrganizerFactory)fail('NATIVE_OWNER_CONNECTION_REQUIRED');
+    const assertPending=async slug=>{const fresh=await provider.read(slug);if(fresh.state!=='pending'||fresh.matches.some(m=>m.status==='complete'))fail('NATIVE_DRAFT_ONLY');};
+    await assertPending(t.sourceSlug);
+    const bridge=await nativeOrganizerFactory({actor,slug:t.sourceSlug,assertPending,onWriteAttempt:()=>fail('NATIVE_REVIEW_MUST_NOT_WRITE')});
+    const observed=await bridge.inspect(t.sourceSlug),fresh=await provider.read(t.sourceSlug);
+    if(fresh.state!=='pending'||fresh.matches.some(m=>m.status==='complete'))fail('NATIVE_DRAFT_ONLY');
+    const intendedIDs=new Set(t.remote.entries.map(e=>e.id));
+    if(fresh.entries.length!==intendedIDs.size||fresh.entries.some(e=>!intendedIDs.has(e.id))||observed.groups.some(g=>g.entries.some(e=>!intendedIDs.has(e.id))))fail('NATIVE_ROSTER_MISMATCH');
+    await repo.transaction(async tx=>{
+     const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(String(room.revision)!==String(input.expected))fail('REVISION_CONFLICT');
+     const before=await gloryState(tx,id),next=applyRemote(structuredClone(before),fresh);delete next.nativePrepared;next.nativeObserved=observed;
+     await save(tx,next,actor,{type:'native_review_no_external_write'},before);
+     await tx.query("UPDATE glory_sync_ops SET stage='reviewed' WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id]);
+     await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);
+    });
+    return {ok:true,id,message:'已只读核对原引擎当前名单和组别，解除旧请求锁；没有重发旧操作，也没有开赛。现在可保存真实分组并预览。'};
    }
    if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
    const fingerprint=createHash('sha256').update(JSON.stringify({op,matchId:input.matchId,a:input.a,b:input.b,state:input.state,previewFingerprint:input.previewFingerprint,manualGroupsAcknowledged:input.manualGroupsAcknowledged===true,expected:input.expected})).digest('hex');
@@ -55,9 +75,9 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     if(!slug)fail('CHALLONGE_NOT_BOUND');if(!nativeOrganizerFactory)fail('NATIVE_OWNER_CONNECTION_REQUIRED');
     const assertPending=async source=>{const fresh=await provider.read(source);if(fresh.state!=='pending'||fresh.matches.some(m=>m.status==='complete'))fail('NATIVE_DRAFT_ONLY');};
     await assertPending(slug);
-    const bridge=await nativeOrganizerFactory({assertPending,slug,actor});
+    const bridge=await nativeOrganizerFactory({assertPending,slug,actor,onWriteAttempt:()=>{attempted=true;}});
     if(op==='native_prepare'){
-     attempted=true;const grouping=await bridge.apply(slug,nativePlanPayload(t));
+     const grouping=await bridge.apply(slug,nativePlanPayload(t));
      if(!grouping.verified)fail('NATIVE_GROUP_READBACK_MISMATCH');
      const preview=await bridge.preview(slug);
      await repo.transaction(async tx=>{const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0],before=await gloryState(tx,id);if(String(room.revision)!==String(input.expected))fail('REVISION_CONFLICT');before.nativePrepared={...preview,groups:grouping.groups,previewGroups:preview.groups};await save(tx,before,actor,{type:'native_prepare'},t);await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);});
@@ -65,7 +85,7 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
      await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify(result),id,input.requestId]));return result;
     }
     if(!t.nativePrepared?.fingerprint||input.previewFingerprint!==t.nativePrepared.fingerprint)fail('NATIVE_PREVIEW_CHANGED');
-    attempted=true;await bridge.start(slug,input.previewFingerprint);
+    await bridge.start(slug,input.previewFingerprint);
     const after=await provider.read(slug);if(after.state!=='group_stages_underway')fail('CHALLONGE_WRITE_NOT_VERIFIED');
     await commit(id,actor,after,{type:'native_start'});
     const result={ok:true,id,message:'Challonge 已正式开赛并回读确认。'};await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify(result),id,input.requestId]));return result;

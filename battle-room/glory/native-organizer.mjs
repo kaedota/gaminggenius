@@ -34,7 +34,7 @@ export function readPreviewDOM(){
     identifier:m.getAttribute('data-identifier'),players:Array.from(m.querySelectorAll('.match--player')).map(p=>({id:p.getAttribute('data-participant-id'),name:p.querySelector('title')?.textContent})),
   })).filter(m=>m.players.length)}));
 }
-export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending}){
+export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending,onWriteAttempt=()=>{}}){
   const allow=new Set(allowed);let active=false;
   const guard=slug=>{if(!/^[A-Za-z0-9_-]{1,100}$/.test(slug)||!allow.has(slug)&&!/^ggtest_[a-z0-9_]+$/.test(slug))fail('NATIVE_EVENT_NOT_ALLOWED');};
   const readGroups=()=>page.evaluate(readGroupDOM);
@@ -45,7 +45,13 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
   }
   async function organizer(slug){
     guard(slug);await page.goto('https://challonge.com/'+slug+'/manage_groups');
-    await page.getByRole('link',{name:'Manage Groups',exact:true}).waitFor({state:'visible',timeout:15000});
+    try{await page.getByRole('link',{name:'Manage Groups',exact:true}).waitFor({state:'visible',timeout:15000});}
+    catch{
+      const text=await page.locator('body').innerText().catch(()=>'');
+      if(/Performing security verification|Verify you are human|verify that you are not a bot/i.test(text))fail('NATIVE_HUMAN_VERIFICATION_REQUIRED');
+      if(/\/users\/sign_in|\/login/.test(page.url()))fail('NATIVE_OWNER_LOGIN_REQUIRED');
+      fail('NATIVE_ORGANIZER_NOT_READY');
+    }
     const owners=await page.getByRole('link',{name:expectedOwner,exact:true}).all();
     let ownerOK=false;
     for(const link of owners){const href=await link.getAttribute('href');if(href&&new URL(href,'https://challonge.com').pathname.toLowerCase()==='/users/'+expectedOwner.toLowerCase())ownerOK=true;}
@@ -65,7 +71,7 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
     await row(entry.id).locator('[data-tooltip="Move to another group"] button').click();
     await page.getByRole('heading',{name:'Move Participant To Group',exact:true}).waitFor({state:'visible'});
     await page.getByRole('combobox').selectOption({index:targetIndex});
-    await page.getByRole('button',{name:'Save Changes',exact:true}).click();
+    onWriteAttempt();await page.getByRole('button',{name:'Save Changes',exact:true}).click();
     await waitGroups(gs=>gs[targetIndex]?.entries.some(e=>e.id===entry.id)&&!gs[source]?.entries.some(e=>e.id===entry.id));
     return true;
   }
@@ -73,7 +79,7 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
     return locked(async()=>{
       const desired=validateNativePlan(plan,entries,groupCount);await pending(slug);await organizer(slug);
       let groups=await readGroups();if(groups.length>groupCount)fail('NATIVE_EXTRA_GROUPS_REQUIRE_REVIEW');
-      while(groups.length<groupCount){await pending(slug);const count=groups.length;await page.getByRole('button',{name:'+ Add Group',exact:true}).click();groups=await waitGroups(gs=>gs.length===count+1);}
+      while(groups.length<groupCount){await pending(slug);const count=groups.length;onWriteAttempt();await page.getByRole('button',{name:'+ Add Group',exact:true}).click();groups=await waitGroups(gs=>gs.length===count+1);}
       // Existing members move by source participant ID; unknown members fail closed.
       const expectedIDs=new Set(entries.map(e=>e.id));
       if(groups.some(g=>g.entries.some(e=>!expectedIDs.has(e.id))))fail('NATIVE_ROSTER_MISMATCH');
@@ -90,7 +96,7 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
           if(await choice.count()!==1)fail('NATIVE_AMBIGUOUS_ROSTER');
           await choice.click();
         }
-        await page.getByRole('button',{name:'Save Changes',exact:true}).click();
+        onWriteAttempt();await page.getByRole('button',{name:'Save Changes',exact:true}).click();
         await waitGroups(gs=>unassigned.every(e=>gs[index]?.entries.some(p=>p.id===e.id)));
       }
       // Positions within each group are also written through the original control.
@@ -100,7 +106,7 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
           const id=ordered[pos].id,actual=(await readGroups())[index]?.entries;
           if(actual?.[pos]?.id===id)continue;
           await pending(slug);await row(id).locator('.seed button').click();
-          await row(id).getByRole('textbox').fill(String(pos+1));await row(id).getByRole('textbox').press('Enter');
+          await row(id).getByRole('textbox').fill(String(pos+1));onWriteAttempt();await row(id).getByRole('textbox').press('Enter');
           await waitGroups(gs=>gs[index]?.entries[pos]?.id===id);
         }
       }
@@ -117,10 +123,10 @@ export function makeNativeOrganizer({page,expectedOwner,allowed=[],assertPending
     if(!groups?.length||groups.some(g=>!g.matches.length))fail('NATIVE_PREVIEW_NOT_AVAILABLE');
     return {groups,fingerprint:previewHash(groups),source:'challonge-visible-preview'};
   }
-  return {apply,preview:slug=>locked(()=>previewUnlocked(slug)),start:(slug,fingerprint)=>locked(async()=>{
+  return {inspect:slug=>locked(async()=>{await pending(slug);await organizer(slug);return {groups:await readGroups()};}),apply,preview:slug=>locked(()=>previewUnlocked(slug)),start:(slug,fingerprint)=>locked(async()=>{
     const current=await previewUnlocked(slug);
     if(!fingerprint||current.fingerprint!==fingerprint)fail('NATIVE_PREVIEW_CHANGED');
-    await pending(slug);await page.getByRole('button',{name:'Start the Group Stage',exact:true}).click();
+    await pending(slug);onWriteAttempt();await page.getByRole('button',{name:'Start the Group Stage',exact:true}).click();
     // The API readback, not a toast/button disappearance, confirms success upstream.
     return {submitted:true,preview:current};
   })};

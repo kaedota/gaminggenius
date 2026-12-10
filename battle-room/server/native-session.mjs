@@ -32,16 +32,18 @@ export function createNativeSession({launch,expectedOwner,enabled=false}){
         await p.keyboard.press(input.key);
       }else if(input.operation&&!['view','open'].includes(input.operation))fail('NATIVE_INVALID_INPUT');
       if(!permitted(p.url()))fail('NATIVE_AUTH_ORIGIN_BLOCKED');
+      const visibleText=await p.locator('body').innerText().catch(()=>'');
+      const phase=/Performing security verification|Verify you are human|verify that you are not a bot/i.test(visibleText)?'verification_required':/\/users\/sign_in|\/login/.test(p.url())?'login_required':'waiting';
       const screenshot=await p.screenshot({type:'jpeg',quality:70});
-      return {image:'data:image/jpeg;base64,'+screenshot.toString('base64'),url:p.url(),width:1100,height:760,expectedOwner};
+      return {image:'data:image/jpeg;base64,'+screenshot.toString('base64'),url:p.url(),width:1100,height:760,expectedOwner,phase};
     }finally{busy=false;}
   }
-  async function organizer({actor,assertPending,slug}){
+  async function organizer({actor,assertPending,slug,onWriteAttempt}){
     sameOwner(actor);const p=await getPage(actor);
     // One global browser means all events/auth actions share this lock.
-    const driver=makeNativeOrganizer({page:p,expectedOwner,allowed:[],assertPending});
+    const driver=makeNativeOrganizer({page:p,expectedOwner,allowed:[],assertPending,onWriteAttempt});
     const exclusive=fn=>async(...args)=>{if(busy)fail('NATIVE_BRIDGE_BUSY');busy=true;try{return await fn(...args);}finally{busy=false;}};
-    return {apply:exclusive(driver.apply),preview:exclusive(driver.preview),start:exclusive(driver.start)};
+    return {inspect:exclusive(driver.inspect),apply:exclusive(driver.apply),preview:exclusive(driver.preview),start:exclusive(driver.start)};
   }
   return {enabled,auth,organizer,close:async()=>{if(browser)await browser.close();browser=context=page=ownerID=undefined;}};
 }
