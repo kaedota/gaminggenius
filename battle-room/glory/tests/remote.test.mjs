@@ -2,9 +2,9 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ran
 import {database} from '../../server/db.mjs';import {roomService} from '../../server/service.mjs';import {gloryService,gloryState} from '../store.mjs';import {makeSynchronizer} from '../sync.mjs';import {providerSettings} from '../settings.mjs';import {sourceSlug,normalize,makeChallonge} from '../challonge.mjs';
 const owner={id:randomUUID(),role:'owner',emailVerified:true,aal:'aal2',preview:false},demo={...owner,preview:true};
 const config={title:'TEST GLORY GO',format:'swiss_cut',game:'Beyblade X',groupCount:2,groupCapacity:40,cut:2,swissRounds:3,targetScore:4,finalTargetScore:7,placementThrough:8,points:{win:4,tie:0,gameWin:0,gameTie:0,bye:4}};
-async function setup(fn){const repo=await database();let remote,scoreCalls=0,uncertain=false;
+async function setup(fn,{nativeOrganizerFactory=null}={}){const repo=await database();let remote,scoreCalls=0,uncertain=false;
  const provider={configured:true,async create(c){remote={slug:c.url,title:c.name,state:'pending',format:'swiss_cut',settings:{groupStage:c.group_stage_options},entries:[],matches:[]};return c.url;},async participants(_slug,entries){remote.entries=entries.map((e,i)=>({id:String(i+1),externalId:e.id,displayName:e.name,groupId:i<4?1:2,statistics:{},rank:null}));},async read(){return structuredClone(remote);},async score(_s,m,a,b){scoreCalls++;if(uncertain)throw Error('CHALLONGE_NETWORK_UNCERTAIN');Object.assign(remote.matches.find(x=>x.id===m.id),{scoreA:a,scoreB:b,winner:a>b?m.a:m.b,status:'complete'});},async control(_s,state){remote.state={start_group_stage:'group_stages_underway',finalize_group_stage:'group_stages_finalized',start:'underway',finalize:'complete'}[state];if(state==='start_group_stage')remote.matches=[{id:'11',a:'1',b:'2',scoreA:null,scoreB:null,winner:null,status:'pending',stage:'swiss',round:1,groupId:1}];}};
- const sync=makeSynchronizer(repo,{providerFactory:()=>provider}),service=gloryService(repo,{sync}),battle=roomService(repo,{allowAuthenticatedPreview:true,synchronizer:sync}),id=randomUUID();
+ const sync=makeSynchronizer(repo,{providerFactory:()=>provider,nativeOrganizerFactory}),service=gloryService(repo,{sync}),battle=roomService(repo,{allowAuthenticatedPreview:true,synchronizer:sync}),id=randomUUID();
  const read=()=>service('read',id,owner,{}),command=async c=>service('command',id,owner,{requestId:randomUUID(),expected:c.type==='create'?'0':(await read()).revision,command:c});
  await command({type:'create',config,stadiumQuantity:6});await command({type:'add',entries:Array.from({length:8},(_,i)=>({id:randomUUID(),name:'TEST '+i,playerId:'player'+i}))});await command({type:'checkin_all'});
  try{await fn({repo,id,sync,service,battle,read,command,get calls(){return scoreCalls;},set uncertain(v){uncertain=v;},provider});}finally{await repo.close();}}
@@ -43,4 +43,33 @@ test('manual group draft uploads only after acknowledgement, preserves the refer
  await assert.rejects(x.sync('remote',x.id,owner,{operation:'control',state:'start_group_stage',expected:saved.revision,requestId:randomUUID()}),/USE_NATIVE_GROUP_START/);
  await x.provider.control(saved.state.sourceSlug,'start_group_stage');
  await x.sync('remote',x.id,owner,{operation:'refresh'});assert.equal((await x.read()).state.remote.state,'group_stages_underway');
+}));
+
+test('native organizer flow stays in GG: prepare, adjust, re-preview and start with source confirmation',async()=>{
+ let ctx,applied,starts=0;
+ const factory=async({assertPending,slug})=>({
+  async apply(source,payload){assert.equal(source,slug);await assertPending(source);applied=payload;return{verified:true,groups:[{id:'1',entries:payload.plan.filter(e=>e.groupIndex===0)},{id:'2',entries:payload.plan.filter(e=>e.groupIndex===1)}]};},
+  async preview(){return{groups:[{groupIndex:0,matches:[{identifier:'1',players:[{id:'1',name:'TEST 0'},{id:'2',name:'TEST 1'}]}]}],fingerprint:'verified-preview-'+ctx.revision};},
+  async start(source,fingerprint){assert.match(fingerprint,/^verified-preview-/);starts++;await ctx.provider.control(source,'start_group_stage');}
+ });
+ await setup(async x=>{
+  ctx=x;const entries=(await x.read()).state.entries;
+  await x.command({type:'group_batch',ids:entries.slice(0,4).map(e=>e.id),group:'A'});await x.command({type:'group_batch',ids:entries.slice(4).map(e=>e.id),group:'B'});
+  const write=(operation,extra={})=>x.sync('remote',x.id,owner,{operation,expected:ctx.revision,requestId:randomUUID(),...extra});
+  ctx.revision=(await x.read()).revision;await write('publish',{manualGroupsAcknowledged:true});
+  ctx.revision=(await x.read()).revision;await write('native_prepare');
+  let state=await x.read();assert.equal(state.state.remote.state,'pending');assert.equal(applied.plan.filter(e=>e.groupIndex===0).length,4);assert(state.state.nativePrepared);
+  await x.command({type:'organizer_plan',command:{type:'group',id:'1',group:'B'}});
+  assert.equal((await x.read()).state.nativePrepared,undefined);ctx.revision=(await x.read()).revision;await assert.rejects(write('native_start',{previewFingerprint:'old'}),/PREVIEW_CHANGED/);assert.equal(starts,0);
+  ctx.revision=(await x.read()).revision;await write('native_prepare');state=await x.read();assert.equal(applied.plan.filter(e=>e.groupIndex===1).length,5);
+  ctx.revision=state.revision;await write('native_start',{previewFingerprint:state.state.nativePrepared.fingerprint});
+  assert.equal(starts,1);assert.equal((await x.read()).state.remote.state,'group_stages_underway');
+  await assert.rejects(x.command({type:'organizer_plan',command:{type:'group',id:'1',group:'A'}}),/DRAFT_REQUIRED/);
+ },{nativeOrganizerFactory:factory});
+});
+
+test('missing native owner connection never submits grouping or starts a tournament',()=>setup(async x=>{
+ await x.sync('remote',x.id,owner,{operation:'publish',expected:(await x.read()).revision,requestId:randomUUID()});
+ await assert.rejects(x.sync('remote',x.id,owner,{operation:'native_prepare',expected:(await x.read()).revision,requestId:randomUUID()}),/NATIVE_OWNER_CONNECTION_REQUIRED/);
+ assert.equal((await x.read()).state.remote.state,'pending');assert.equal((await x.read()).state.nativePrepared,undefined);
 }));

@@ -1,4 +1,5 @@
-import {planGroup,moveGroupPosition,groupLabels} from './group-plan.mjs';
+import {planGroup,planGroups,moveGroupPosition,groupLabels} from './group-plan.mjs';
+import {editOrganizerPlan} from './organizer-plan.mjs';
 import {judgeDirectory} from './judges.mjs';
 import {configFixture} from '../server/fixture.mjs';
 import {createHash} from 'node:crypto';
@@ -39,7 +40,7 @@ export async function gloryTournamentCommand(tx,id,actor,op,config){
 export function gloryService(repo,{sync=null}={}){return async(action,id,actor,input)=>{
  if(['directory','directory_update','claim'].includes(action))return judgeDirectory(repo)(action,id,actor,input);
  if(!actor?.id||!['owner','admin'].includes(actor.role)||actor.aal!=='aal2')fail('STAFF_MFA_REQUIRED');
- if(['sync','remote','configure','connection'].includes(action)){if(!sync)fail('CHALLONGE_NOT_CONFIGURED');return sync(action,id,actor,input);}
+ if(['sync','remote','configure','connection','native_auth'].includes(action)){if(!sync)fail('CHALLONGE_NOT_CONFIGURED');return sync(action,id,actor,input);}
  return repo.transaction(async tx=>{
   if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
@@ -53,12 +54,16 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
    const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=configFixture(c.stadiumQuantity);cfg.judges=[];cfg.previewOnly=actor.preview===true;
    await tx.query('INSERT INTO glory_events VALUES($1,$2)',[id,JSON.stringify(t)]);await tx.query('INSERT INTO br_rooms(id,config) VALUES($1,$2)',[id,JSON.stringify(cfg)]);
   }else{
-   if(!before)fail('EVENT_NOT_FOUND');if(String(r.revision)!==String(input.expected))fail('REVISION_CONFLICT');if(before.sourceSlug)fail('CHALLONGE_IS_AUTHORITATIVE');if(before.status!=='draft')fail('DRAFT_REQUIRED');let t=structuredClone(before);
-   if(c.type==='edit'){const settings=validateSettings(c.config);if(t.entries.some(e=>e.group&&!groupLabels(settings.groupCount).includes(e.group)))fail('GROUP_STILL_HAS_ENTRIES');t={...t,...settings};}
+   if(!before)fail('EVENT_NOT_FOUND');if(String(r.revision)!==String(input.expected))fail('REVISION_CONFLICT');if(before.sourceSlug&&c.type!=='organizer_plan')fail('CHALLONGE_IS_AUTHORITATIVE');if(before.status!=='draft')fail('DRAFT_REQUIRED');let t=structuredClone(before);
+   if(c.type==='organizer_plan'){
+    if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
+    editOrganizerPlan(t,c.command);
+   }
+   else if(c.type==='edit'){const settings=validateSettings(c.config);if(t.entries.some(e=>e.group&&!groupLabels(settings.groupCount).includes(e.group)))fail('GROUP_STILL_HAS_ENTRIES');t={...t,...settings};}
    else if(c.type==='add'){
     if(!Array.isArray(c.entries)||!c.entries.length||t.entries.length+c.entries.length>4096)fail('INVALID_ROSTER');
     for(const e of c.entries){if(!/^[a-f0-9-]{36}$/i.test(e.id)||t.entries.some(x=>x.id===e.id)||typeof e.name!=='string'||!e.name.trim()||e.name.length>80||String(e.playerId||'').length>100||String(e.slot||'').length>40||e.group&& !/^(?:[A-Z]|G\d+)$/.test(e.group))fail('INVALID_ENTRY');t.entries.push({id:e.id,name:e.name.trim(),playerId:e.playerId||null,slot:e.slot||'',group:e.group||'',checkedIn:false,withdrawn:false});}
-   }else if(c.type==='group')planGroup(t,c);else if(c.type==='group_position')moveGroupPosition(t,c);else if(c.type==='checkin_all'){for(const e of t.entries)e.checkedIn=true;}
+   }else if(c.type==='group')planGroup(t,c);else if(c.type==='group_batch')planGroups(t,c);else if(c.type==='group_position')moveGroupPosition(t,c);else if(c.type==='checkin_all'){for(const e of t.entries)e.checkedIn=true;}
    else if(c.type==='checkin'){const e=t.entries.find(e=>e.id===c.id);if(!e)fail('ENTRY_NOT_FOUND');e.checkedIn=c.value===true;}
    else if(c.type==='seeds'){if(!Array.isArray(c.ids)||new Set(c.ids).size!==t.entries.length||c.ids.length!==t.entries.length||c.ids.some(id=>!t.entries.some(e=>e.id===id)))fail('INVALID_SEED');t.seedOrder=c.ids;}
    else fail('USE_CHALLONGE_CONTROL');

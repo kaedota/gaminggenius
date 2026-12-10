@@ -1,8 +1,9 @@
+import {nativeRuntime} from './native-runtime.mjs';
 import {makeSynchronizer} from '../glory/sync.mjs';
 import {gloryService} from '../glory/store.mjs';
 import {spawn} from 'node:child_process';import fs from 'node:fs/promises';
 import {database} from './db.mjs';import {seed} from './seed.mjs';import {roomService} from './service.mjs';import {makeServer} from './http.mjs';
-const repo=await database();await seed(repo,128);let activeURL,tunnel;const synchronizer=makeSynchronizer(repo,{key:process.env.CHALLONGE_API_KEY||'',allowed:['ggfull20261101','unwlah3a','kjhh8b0r']});const server=makeServer(roomService(repo,{allowAuthenticatedPreview:true,synchronizer}),{root:new URL('../',import.meta.url),allowDemo:true,glory:gloryService(repo,{sync:synchronizer}),publicOrigin:()=>activeURL});await new Promise(r=>server.listen(4187,'127.0.0.1',r));
+const native=nativeRuntime();const repo=await database();await seed(repo,128);let activeURL,tunnel;const synchronizer=makeSynchronizer(repo,{...native.options,key:process.env.CHALLONGE_API_KEY||'',allowed:['ggfull20261101','unwlah3a','kjhh8b0r']});const server=makeServer(roomService(repo,{allowAuthenticatedPreview:true,synchronizer}),{root:new URL('../',import.meta.url),allowDemo:true,glory:gloryService(repo,{sync:synchronizer}),publicOrigin:()=>activeURL});await new Promise(r=>server.listen(4187,'127.0.0.1',r));
 async function status(state,url,description){const r=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+'/statuses/'+process.env.GITHUB_SHA,{method:'POST',headers:{Authorization:'Bearer '+process.env.GH_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({state,context:'gg/battle-room-preview',target_url:url,description})});if(!r.ok)throw Error('STATUS_FAILED');}
 try{
  await status('pending','https://github.com/'+process.env.GITHUB_REPOSITORY+'/actions/runs/'+process.env.GITHUB_RUN_ID,'Starting isolated Battle Room; production unchanged');
@@ -16,4 +17,4 @@ try{
  await status('success',url,'Isolated preview; expires '+expires.slice(11,16)+' UTC');console.log('BATTLE_ROOM_READY '+JSON.stringify({url,expires,productionChanged:false}));
  await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'## GG Battle Room isolated preview\n\n'+url+'\n\nExpires '+expires+'. Glory Go setup uses existing GG Staff MFA. Demo accounts cannot configure or operate Challonge. Real API writes require explicit test tournament binding. No production deploy.\n');
  await new Promise((resolve,reject)=>{const timer=setTimeout(resolve,240*60000);tunnel.once('exit',()=>{clearTimeout(timer);reject(Error('TUNNEL_ENDED'));});});
-}finally{tunnel?.kill();await new Promise(r=>server.close(r));await repo.close();}
+}finally{await native.session.close();tunnel?.kill();await new Promise(r=>server.close(r));await repo.close();}

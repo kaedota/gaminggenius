@@ -1,14 +1,14 @@
 name: GG Battle Room Isolated Preview
 on:
   push:
-    branches: [feature/glory-latency]
+    branches: [feature/glory-native-bridge]
     paths: ['battle-room/**', '.github/workflows/battle-room-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
   statuses: write
 concurrency:
-  group: gg-glory-latency-preview
+  group: gg-glory-native-bridge-preview
   cancel-in-progress: true
 jobs:
   battle-room:
@@ -30,6 +30,7 @@ jobs:
         run: |
           node --test battle-room/tests/*.test.mjs battle-room/glory/tests/remote.test.mjs
           node battle-room/glory/browser-check.mjs
+          node battle-room/server/native-browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -44,5 +45,8 @@ jobs:
       - name: Start independent 4-hour Glory Go / Battle Room preview
         env:
           PGLITE_MODULE: /tmp/gg-br-deps/node_modules/@electric-sql/pglite/dist/index.js
+          PLAYWRIGHT_MODULE: /tmp/gg-br-deps/node_modules/playwright/index.mjs
+          GG_NATIVE_ORGANIZER: '1'
+          GG_NATIVE_OWNER: GamingGenius
           GH_TOKEN: ${{ github.token }}
         run: node battle-room/server/preview-session.mjs

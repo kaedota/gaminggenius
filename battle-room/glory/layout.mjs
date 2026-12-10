@@ -114,4 +114,3 @@ export function organizeTournament(root, tournament) {
   root.append(...Object.values(panels));
   activate(selected);
 }
-

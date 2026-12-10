@@ -2,7 +2,7 @@
 export function createAPI({getToken=()=>null,fetchImpl=fetch,timeoutMs=action=>['remote','sync'].includes(action)?45000:20000}={}) {
   return async function api(action,data={}) {
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),typeof timeoutMs==='function'?timeoutMs(action):timeoutMs);
+    const timer=setTimeout(()=>controller.abort(),action==='remote'&&String(data.operation||'').startsWith('native_')?180000:action==='native_auth'?45000:typeof timeoutMs==='function'?timeoutMs(action):timeoutMs);
     try {
       const token=getToken();
       const response=await fetchImpl('/glory/api/'+action,{
