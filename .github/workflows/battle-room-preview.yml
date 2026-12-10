@@ -1,14 +1,14 @@
 name: GG Battle Room Isolated Preview
 on:
   push:
-    branches: [feature/glory-group-planner]
+    branches: [feature/glory-native-view]
     paths: ['battle-room/**', '.github/workflows/battle-room-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
   statuses: write
 concurrency:
-  group: gg-glory-group-planner-preview
+  group: gg-glory-native-preview
   cancel-in-progress: true
 jobs:
   battle-room:

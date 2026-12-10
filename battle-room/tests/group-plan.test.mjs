@@ -21,3 +21,11 @@ test('invalid, started or source-bound draft changes never pretend to update Cha
   assert.equal(t.entries[0].group,'A');
   assert.equal(groupLabels(28)[27],'G28');
 });
+
+test('official bracket URLs allow only safe tournament slugs and documented tabs',async()=>{
+ const {nativeModuleURL}=await import('../glory/native-view.mjs');
+ assert.equal(new URL(nativeModuleURL('ggtest_example','groups')).pathname,'/ggtest_example/module');
+ assert.equal(new URL(nativeModuleURL('ggtest_example','groups')).searchParams.get('tab'),'groups');
+ assert.throws(()=>nativeModuleURL('evil.example/x','groups'),/INVALID_NATIVE_VIEW/);
+ assert.throws(()=>nativeModuleURL('ggtest_example','admin'),/INVALID_NATIVE_VIEW/);
+});

@@ -30,4 +30,4 @@ dialog::backdrop{background:#000b}
 @media(max-width:650px){#content>h1{font-size:24px}.tournament-tabs button{padding:14px 17px}.round-board>.card{flex-basis:270px;width:270px}.round-board{gap:20px}.tournament-summary{font-size:12px}}
 .group-plan-summary{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.group-plan-summary span{border:1px solid var(--line);padding:9px 12px;font-size:12px}.group-position{padding:6px 10px;margin:5px 4px 0 0}td select{min-width:150px}
 .group-plan-table th:last-child,.group-plan-table td:last-child{display:none}.group-plan-table{min-width:500px}
-
+.native-bracket{display:block;width:100%;height:75dvh;min-height:560px;border:1px solid var(--line);background:#303030}.native-tools{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:20px 0 8px}.native-tools a{font-size:13px}

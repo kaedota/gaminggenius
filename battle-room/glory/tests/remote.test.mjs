@@ -33,3 +33,14 @@ test('provider normalization rejects unknown participant mapping and URL/key lea
  const t={id:'1',attributes:{name:'TEST',tournament_type:'swiss',state:'underway'}},p=[{id:'1',attributes:{name:'A',seed:1}}];assert.throws(()=>normalize('test',t,p,[{id:'2',attributes:{state:'complete',round:1,points_by_participant:[{participant_id:'99',scores:[4]}]}}]),/MAPPING_REQUIRED/);
 });
 test('unconfigured and non-test events fail closed without sending an external request',async()=>{let calls=0;const fetchImpl=async()=>{calls++;throw Error('unexpected');};await assert.rejects(makeChallonge({key:'',fetchImpl}).read('ggtest_x'),/KEY_REQUIRED/);await assert.rejects(makeChallonge({key:'TEST ONLY KEY',fetchImpl}).read('real_tournament'),/NOT_ALLOWED/);assert.equal(calls,0);});
+
+test('manual group draft uploads only after acknowledgement, preserves the reference and never auto-starts',()=>setup(async x=>{
+ const entry=(await x.read()).state.entries[0];await x.command({type:'group',id:entry.id,group:'A'});
+ await assert.rejects(x.sync('remote',x.id,owner,{operation:'publish',expected:(await x.read()).revision,requestId:randomUUID()}),/MANUAL_GROUP_CONFIRM_REQUIRED/);
+ assert.equal((await x.read()).state.sourceSlug,undefined);
+ const result=await x.sync('remote',x.id,owner,{operation:'publish',manualGroupsAcknowledged:true,expected:(await x.read()).revision,requestId:randomUUID()});
+ const saved=await x.read();assert.equal(saved.state.remote.state,'pending');assert.equal(saved.state.groupPlanReference[0].group,'A');assert.match(result.message,/尚未开赛/);
+ await assert.rejects(x.sync('remote',x.id,owner,{operation:'control',state:'start_group_stage',expected:saved.revision,requestId:randomUUID()}),/USE_NATIVE_GROUP_START/);
+ await x.provider.control(saved.state.sourceSlug,'start_group_stage');
+ await x.sync('remote',x.id,owner,{operation:'refresh'});assert.equal((await x.read()).state.remote.state,'group_stages_underway');
+}));

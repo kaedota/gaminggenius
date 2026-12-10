@@ -1,3 +1,4 @@
+import {nativeTournamentViews} from './native-view.mjs';
 // Presentation only: Challonge remains authoritative for tournament data.
 let selected = 'participants';
 let chatContainer, chatFrame;
@@ -66,6 +67,7 @@ export function organizeTournament(root, tournament) {
       panels[id].append(empty);
     } else panels[id].append(board);
   }
+  nativeTournamentViews(panels, tournament);
   const summary = document.createElement('div');
   summary.className = 'tournament-summary';
   const items = [tournament.game || 'Beyblade X', tournament.entries.length + ' Slots',

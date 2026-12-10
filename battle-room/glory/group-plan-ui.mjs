@@ -5,7 +5,7 @@ export function decorateGroupPlanner(root, tournament) {
   if (!table) return;
   table.classList.add('group-plan-table');
   const publish = root.querySelector('[data-source="publish"]');
-  if (publish && tournament.manualGroupPlan) {publish.disabled = true; publish.title = '手动分组尚未同步到 Challonge';}
+  if (publish && tournament.manualGroupPlan) publish.title = '只上传名单；请在同一场 Challonge 确认分组后开赛';
   const labels = groupLabels(tournament.groupCount);
   const rows = new Map();
   const order = tournament.seedOrder?.length ? tournament.seedOrder : tournament.entries.map(e => e.id);
@@ -59,10 +59,9 @@ export function decorateGroupPlanner(root, tournament) {
   table.querySelectorAll('th')[1].textContent = 'Group · 分组草稿 / 位置';
   const footer = document.createElement('div');
   const start = document.createElement('button');
-  start.type = 'button'; start.disabled = true; start.textContent = '开始比赛 · 等待原引擎分组确认';
+  start.type = 'button'; start.dataset.source = 'publish'; start.textContent = '下一步：上传名单到 Challonge（不开赛）';
   const message = document.createElement('p');
   message.className = 'muted';
-  message.textContent = '签到不会锁住分组。这里保存组别与位置草稿，不会生成或修改对阵。Challonge 公开 API 尚不支持写入手动分组；完成原引擎分组同步前不可开始比赛。';
+  message.textContent = '签到不会锁住分组。这里保存组别与位置草稿，不会生成或修改对阵。Challonge 公开 API 尚不支持写入手动分组；上传名单后，请在同一场 Challonge 管理分组并开始比赛。';
   footer.append(message, start); table.closest('.card').append(footer);
 }
-

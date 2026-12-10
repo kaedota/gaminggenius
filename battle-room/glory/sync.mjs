@@ -34,17 +34,17 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     const remote=await provider.read(slug);await commit(id,actor,remote,{type:'source_refresh',slug});return{ok:true,id,message:'已从 Challonge 读取；配对、晋级及最终名次以原引擎为准。'};
    }
    if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
-   const fingerprint=createHash('sha256').update(JSON.stringify({op,matchId:input.matchId,a:input.a,b:input.b,state:input.state,expected:input.expected})).digest('hex');
+   const fingerprint=createHash('sha256').update(JSON.stringify({op,matchId:input.matchId,a:input.a,b:input.b,state:input.state,manualGroupsAcknowledged:input.manualGroupsAcknowledged===true,expected:input.expected})).digest('hex');
    ticket=await repo.transaction(async tx=>{const old=(await tx.query('SELECT * FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2',[id,input.requestId])).rows[0];if(old){if(old.actor_id!==actor.id||old.fingerprint!==fingerprint)fail('REQUEST_ID_REUSED');if(old.stage==='verified')return old;fail('CHALLONGE_OPERATION_NEEDS_REVIEW');}const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(String(input.expected)!==String(room.revision))fail('REVISION_CONFLICT');if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_OPERATION_NEEDS_REVIEW');await tx.query('INSERT INTO glory_sync_ops VALUES($1,$2,$3,$4,$5,NULL)',[id,input.requestId,actor.id,fingerprint,'pending']);return{stage:'pending'};});
    if(ticket.stage==='verified')return ticket.result;
    let slug=t.sourceSlug;
-   if(op==='publish'){if(t.manualGroupPlan)fail('CHALLONGE_MANUAL_GROUP_SYNC_UNAVAILABLE');
+   if(op==='publish'){if(t.manualGroupPlan&&input.manualGroupsAcknowledged!==true)fail('CHALLONGE_MANUAL_GROUP_CONFIRM_REQUIRED');
     if(slug)fail('CHALLONGE_ALREADY_BOUND');const entries=t.entries.filter(e=>e.checkedIn&&!e.withdrawn);if(entries.length<2)fail('CHECKIN_AT_LEAST_TWO');
     const ordered=t.seedOrder?.length?t.seedOrder.map(id=>entries.find(e=>e.id===id)).filter(Boolean):entries;
     const attributes=providerSettings({...t,slug:'ggtest_'+id.replaceAll('-','')},entries.length);attributes.description=(attributes.description||'')+'\nGlory Go isolated test '+id;
     attempted=true;slug=await provider.create(attributes);
     // Save binding before participant upload, so uncertain outcomes can always be inspected.
-    await repo.transaction(async tx=>{const before=await gloryState(tx,id);before.sourceSlug=slug;await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(before),id]);});
+    await repo.transaction(async tx=>{const before=await gloryState(tx,id);before.sourceSlug=slug;if(t.manualGroupPlan)before.groupPlanReference=t.entries.filter(e=>e.checkedIn&&!e.withdrawn).map(e=>({id:e.id,name:e.name,slot:e.slot,group:e.group}));await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(before),id]);});
     await provider.participants(slug,ordered);
    }else if(op==='score'){
     if(!slug)fail('CHALLONGE_NOT_BOUND');const before=await provider.read(slug),m=before.matches.find(m=>m.id===input.matchId),cached=t.remote?.matches.find(m=>m.id===input.matchId);
@@ -54,14 +54,14 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     await inspect(id,actor,input,{judge:true});attempted=true;await provider.score(slug,m,input.a,input.b);
    }else if(op==='control'){
     if(!slug)fail('CHALLONGE_NOT_BOUND');const before=await provider.read(slug),allowedStates={start_group_stage:['pending'],finalize_group_stage:['group_stages_underway'],start:['pending','group_stages_finalized'],finalize:['awaiting_review']};
-    if(!allowedStates[input.state]?.includes(before.state))fail('CHALLONGE_STATE_CONFLICT');if(input.state==='finalize_group_stage'&&before.matches.filter(m=>m.stage==='swiss').some(m=>!['complete','bye'].includes(m.status)))fail('CHALLONGE_ROUND_INCOMPLETE');
+    if(t.groupPlanReference?.length&&before.state==='pending')fail('CHALLONGE_USE_NATIVE_GROUP_START');if(!allowedStates[input.state]?.includes(before.state))fail('CHALLONGE_STATE_CONFLICT');if(input.state==='finalize_group_stage'&&before.matches.filter(m=>m.stage==='swiss').some(m=>!['complete','bye'].includes(m.status)))fail('CHALLONGE_ROUND_INCOMPLETE');
     attempted=true;await provider.control(slug,input.state);
    }else fail('INVALID_CHALLONGE_OPERATION');
    const after=await provider.read(slug);
    if(op==='score'){const m=after.matches.find(m=>m.id===input.matchId);if(!m||m.status!=='complete'||m.scoreA!==input.a||m.scoreB!==input.b||m.winner!==(input.a===input.b?null:input.a>input.b?m.a:m.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');}
    if(op==='control'){const expected={start_group_stage:'group_stages_underway',finalize_group_stage:'group_stages_finalized',start:'underway',finalize:'complete'};if(after.state!==expected[input.state])fail('CHALLONGE_WRITE_NOT_VERIFIED');}
    if(op==='publish'&&after.entries.length!==t.entries.filter(e=>e.checkedIn&&!e.withdrawn).length)fail('CHALLONGE_ROSTER_NOT_VERIFIED');
-   await commit(id,actor,after,{type:'source_'+op,matchId:input.matchId});const result={ok:true,id,message:'Challonge 已保存并读回核对。'};
+   await commit(id,actor,after,{type:'source_'+op,matchId:input.matchId});const result={ok:true,id,message:op==='publish'&&t.manualGroupPlan?'名单已上传，尚未开赛；请在同一场 Challonge 按保留的分组草稿确认组别，然后开赛。':'Challonge 已保存并读回核对。'};
    await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify(result),id,input.requestId]));return result;
   }catch(error){if(ticket?.stage==='pending')await repo.transaction(tx=>tx.query('UPDATE glory_sync_ops SET stage=$1 WHERE event_id=$2 AND request_id=$3',[attempted?'needs_review':'rejected',id,input.requestId]));throw error;}
   finally{inFlight.delete(id);}
