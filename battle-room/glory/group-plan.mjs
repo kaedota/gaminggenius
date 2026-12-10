@@ -1,0 +1,26 @@
+// A saved organizer draft, never a substitute for Challonge group assignment.
+export function groupLabels(count) {
+  return Array.from({length: count}, (_, i) => i < 26 ? String.fromCharCode(65 + i) : 'G' + (i + 1));
+}
+export function planGroup(t, command) {
+  if (t.status !== 'draft' || t.sourceSlug) throw Error('GROUP_PLAN_DRAFT_ONLY');
+  const entry = t.entries.find(e => e.id === command.id);
+  if (!entry) throw Error('ENTRY_NOT_FOUND');
+  if (command.group !== '' && !groupLabels(t.groupCount).includes(command.group)) throw Error('INVALID_GROUP');
+  entry.group = command.group;
+  t.manualGroupPlan = t.entries.some(e => !!e.group);
+}
+export function moveGroupPosition(t, command) {
+  if (t.status !== 'draft' || t.sourceSlug) throw Error('GROUP_PLAN_DRAFT_ONLY');
+  if (![-1, 1].includes(command.direction)) throw Error('INVALID_GROUP_POSITION');
+  const ordered = t.seedOrder?.length ? [...t.seedOrder] : t.entries.map(e => e.id);
+  const entry = t.entries.find(e => e.id === command.id);
+  if (!entry) throw Error('ENTRY_NOT_FOUND');
+  const peers = ordered.filter(id => t.entries.find(e => e.id === id)?.group === entry.group);
+  const index = peers.indexOf(entry.id), target = peers[index + command.direction];
+  if (!target) return;
+  const a = ordered.indexOf(entry.id), b = ordered.indexOf(target);
+  [ordered[a], ordered[b]] = [ordered[b], ordered[a]];
+  t.seedOrder = ordered;
+  t.manualGroupPlan = t.entries.some(e => !!e.group);
+}

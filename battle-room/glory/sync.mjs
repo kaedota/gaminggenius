@@ -38,7 +38,7 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
    ticket=await repo.transaction(async tx=>{const old=(await tx.query('SELECT * FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2',[id,input.requestId])).rows[0];if(old){if(old.actor_id!==actor.id||old.fingerprint!==fingerprint)fail('REQUEST_ID_REUSED');if(old.stage==='verified')return old;fail('CHALLONGE_OPERATION_NEEDS_REVIEW');}const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(String(input.expected)!==String(room.revision))fail('REVISION_CONFLICT');if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_OPERATION_NEEDS_REVIEW');await tx.query('INSERT INTO glory_sync_ops VALUES($1,$2,$3,$4,$5,NULL)',[id,input.requestId,actor.id,fingerprint,'pending']);return{stage:'pending'};});
    if(ticket.stage==='verified')return ticket.result;
    let slug=t.sourceSlug;
-   if(op==='publish'){
+   if(op==='publish'){if(t.manualGroupPlan)fail('CHALLONGE_MANUAL_GROUP_SYNC_UNAVAILABLE');
     if(slug)fail('CHALLONGE_ALREADY_BOUND');const entries=t.entries.filter(e=>e.checkedIn&&!e.withdrawn);if(entries.length<2)fail('CHECKIN_AT_LEAST_TWO');
     const ordered=t.seedOrder?.length?t.seedOrder.map(id=>entries.find(e=>e.id===id)).filter(Boolean):entries;
     const attributes=providerSettings({...t,slug:'ggtest_'+id.replaceAll('-','')},entries.length);attributes.description=(attributes.description||'')+'\nGlory Go isolated test '+id;
