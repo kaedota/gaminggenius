@@ -12,7 +12,7 @@ test('settings map every screenshot points field to Challonge; groups/cuts are n
 test('create draft never generates local pairings; verified remote transitions and Judge result use source IDs',()=>setup(async x=>{
  assert.equal((await x.read()).state.rounds.length,0);await assert.rejects(x.sync('remote',x.id,demo,{operation:'publish'}),/REAL_GG_STAFF/);
  const publish={operation:'publish',expected:(await x.read()).revision,requestId:randomUUID()};await x.sync('remote',x.id,owner,publish);await x.sync('remote',x.id,owner,publish);
- const r=await x.read();assert.equal(r.state.remote.entries.length,8);assert.equal(r.state.entries[0].playerId,'player0');assert.equal(r.state.rounds.length,0);
+ await assert.rejects(x.service('command',x.id,demo,{command:{type:'checkin_all'},requestId:randomUUID(),expected:(await x.read()).revision}),/DEMO_CANNOT_CHANGE_REAL_ROOM/);const r=await x.read();assert.equal(r.state.remote.entries.length,8);assert.equal(r.state.entries[0].playerId,'player0');assert.equal(r.state.rounds.length,0);
  await x.sync('remote',x.id,owner,{operation:'control',state:'start_group_stage',expected:r.revision,requestId:randomUUID()});
  let state=await x.read();assert.equal(state.state.rounds[0].matches[0].id,'11');
  const judge={id:randomUUID(),role:'player',displayName:'Ah Bean',emailVerified:true,aal:'aal2',preview:false};await x.battle.read(x.id,judge);

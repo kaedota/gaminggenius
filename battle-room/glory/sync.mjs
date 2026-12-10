@@ -8,16 +8,16 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
  function realStaff(actor){if(!actor?.id||actor.preview===true||actor.emailVerified!==true||actor.aal!=='aal2')fail('REAL_GG_STAFF_MFA_REQUIRED');}
  async function inspect(id,actor,input,{judge=false}={}){return repo.transaction(async tx=>{
   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0],t=await gloryState(tx,id);if(!r?.config.enabled||!t)fail('EVENT_NOT_FOUND');
-  const directory=(await tx.query('SELECT profile FROM br_judge_directory WHERE account_id=$1',[actor.id])).rows[0]?.profile;const admin=['owner','admin'].includes(actor.role)||directory?.active&&directory.headJudge,assigned=directory?.active===true;if(!admin&&!(judge&&assigned))fail('JUDGE_NOT_ASSIGNED');
+  const directory=(await tx.query('SELECT profile FROM br_judge_directory WHERE account_id=$1',[actor.id])).rows[0]?.profile;const admin=['owner','admin'].includes(actor.role)||directory?.active&&!directory.synthetic&&directory.headJudge,assigned=directory?.active===true&&!directory.synthetic;if(!admin&&!(judge&&assigned))fail('JUDGE_NOT_ASSIGNED');
   if(input.expected!=null&&String(input.expected)!==String(r.revision))fail('REVISION_CONFLICT');
   if(!admin){const live=t.liveMatches?.[input.matchId],s=r.config.stadiums.find(s=>s.id===live?.stadiumId);if(!s||![s.assignedJudge,s.backupJudge].includes(actor.id)||live.status!=='in_progress')fail('JUDGE_NOT_ASSIGNED');}
   return t;
  });}
- async function commit(id,actor,remote,command){return repo.transaction(async tx=>{const before=await gloryState(tx,id),t=applyRemote(structuredClone(before),remote);await save(tx,t,actor,command,before);await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);return t;});}
+ async function commit(id,actor,remote,command){return repo.transaction(async tx=>{const room=(await tx.query('SELECT config FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];room.config.previewOnly=false;await tx.query('UPDATE br_rooms SET config=$1 WHERE id=$2',[JSON.stringify(room.config),id]);const before=await gloryState(tx,id),t=applyRemote(structuredClone(before),remote);await save(tx,t,actor,command,before);await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);return t;});}
  return async function sync(action,id,actor,input={}){
   realStaff(actor);
   if(action==='connection')return{configured:provider.configured,engine:'Challonge v2.1',testOnly:true};
-  if(action==='configure'){
+  if(action==='configure'){if(inFlight.size)fail('CHALLONGE_SYNC_BUSY');
    if(!['owner','admin'].includes(actor.role))fail('OWNER_REQUIRED');if(typeof input.key!=='string'||input.key.length<16||input.key.length>4096||/[\r\n]/.test(input.key))fail('INVALID_API_KEY');
    // Key only in server memory. Never saved to DB, logs, responses or browser storage.
    provider=providerFactory({key:input.key.trim(),allowed});return{configured:provider.configured,message:'密钥仅保存在本次独立服务器内存，服务器结束后清除。'};

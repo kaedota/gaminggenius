@@ -44,11 +44,12 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
   const before=await gloryState(tx,id),r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+  if(actor.preview===true&&r&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}
   if(c?.type==='create'){
    if(before)fail('EVENT_ALREADY_EXISTS');const settings=validateSettings(c.config);if(!Number.isInteger(c.stadiumQuantity)||c.stadiumQuantity<1||c.stadiumQuantity>12)fail('INVALID_STADIUM_QUANTITY');
-   const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=configFixture(c.stadiumQuantity);cfg.judges=[];
+   const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=configFixture(c.stadiumQuantity);cfg.judges=[];cfg.previewOnly=actor.preview===true;
    await tx.query('INSERT INTO glory_events VALUES($1,$2)',[id,JSON.stringify(t)]);await tx.query('INSERT INTO br_rooms(id,config) VALUES($1,$2)',[id,JSON.stringify(cfg)]);
   }else{
    if(!before)fail('EVENT_NOT_FOUND');if(String(r.revision)!==String(input.expected))fail('REVISION_CONFLICT');if(before.sourceSlug)fail('CHALLONGE_IS_AUTHORITATIVE');if(before.status!=='draft')fail('DRAFT_REQUIRED');let t=structuredClone(before);

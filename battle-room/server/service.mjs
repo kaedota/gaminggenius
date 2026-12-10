@@ -24,7 +24,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   if(!cleanId(id))fail('INVALID_ROOM');if(!actor?.id)fail('AUTH_REQUIRED');if(actor.preview!==true&&!allowAuthenticatedPreview)fail('SOURCE_MUTATION_NOT_CONFIGURED');
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const result=await repo.transaction(async tx=>{
-   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
+   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
    const command=input.command,hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
    const receipt=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
    if(actor.role==='judge'){const match=(await readSource(tx,id)).matches.find(m=>m.id===command.operation?.matchId),stadium=r.config.stadiums.find(s=>s.id===match?.stadiumId);if(!stadium||![stadium.assignedJudge,stadium.backupJudge].includes(actor.id))fail('JUDGE_NOT_ASSIGNED');}
@@ -43,7 +43,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
  }
  async function read(id,actor,input={}){if(!cleanId(id))fail('INVALID_ROOM');return repo.transaction(async tx=>{
   const r=await room(tx,id),source=await readSource(tx,id);r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);let m=await member(tx,id,actor);
-  if(actor?.id&&!m){m={displayName:actor.displayName,entryIds:source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id),canChat:false,ageApproval:'unknown'};await tx.query('INSERT INTO br_members VALUES($1,$2,$3)',[id,actor.id,JSON.stringify(m)]);}
+  if(actor?.id&&!m){m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id),canChat:false,ageApproval:'unknown'};await tx.query('INSERT INTO br_members VALUES($1,$2,$3)',[id,actor.id,JSON.stringify(m)]);}
   const entryIds=m?.entryIds||[];
   const limit=60,before=String(input.before||'0'),after=String(input.after||'0');if(!/^\d{1,18}$/.test(before)||!/^\d{1,18}$/.test(after))fail('INVALID_CURSOR');
   const query=before!=='0'?'SELECT id,record FROM br_messages WHERE room_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3':after!=='0'?'SELECT id,record FROM br_messages WHERE room_id=$1 AND id>$2 ORDER BY id ASC LIMIT $3':'SELECT id,record FROM br_messages WHERE room_id=$1 ORDER BY id DESC LIMIT $2';
@@ -62,7 +62,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   return out;
  });}
  async function mutate(id,actor,input){if(input.command?.type==='source')return control(id,actor,input);if(!cleanId(id)||!actor?.id)fail('AUTH_REQUIRED');return repo.transaction(async tx=>{
-  const r=await room(tx,id);r.config=await hydrateJudges(tx,r.config);const config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
+  const r=await room(tx,id);if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);const config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
   // Recheck current permissions before replaying a receipt.
@@ -88,7 +88,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
      if(!/^[0-9a-f-]{36}$/i.test(command.accountId||''))fail('INVALID_ACCOUNT_ID');
      const profile=await member(tx,id,{id:command.accountId});if(!profile?.displayName)fail('ACCOUNT_MUST_LOGIN_FIRST');
      if(config.judges.some(j=>j.id===command.accountId))fail('JUDGE_ALREADY_EXISTS');
-     config.judges.push({id:command.accountId,displayName:profile.displayName,active:true});await tx.query('INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile',[command.accountId,JSON.stringify({displayName:profile.displayName,active:true,headJudge:false})]);
+     config.judges.push({id:command.accountId,displayName:profile.displayName,active:true});await tx.query('INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile',[command.accountId,JSON.stringify({displayName:profile.displayName,active:true,headJudge:false,synthetic:actor.preview===true})]);
     }else{
     if(command.action==='add'&&actor.preview!==true)fail('JUDGE_DIRECTORY_NOT_CONFIGURED');
     if(!/^demo-judge-[1-9]\d*$/.test(command.judgeId||'')&&!/^[0-9a-f-]{36}$/i.test(command.judgeId||''))fail('INVALID_JUDGE_ID');
