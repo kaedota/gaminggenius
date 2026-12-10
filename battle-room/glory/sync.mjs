@@ -77,14 +77,14 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     await inspect(id,actor,input,{judge:true});attempted=true;await provider.score(slug,m,input.a,input.b);
    }else if(op==='control'){
     if(!slug)fail('CHALLONGE_NOT_BOUND');const before=await provider.read(slug),allowedStates={start_group_stage:['pending'],finalize_group_stage:['group_stages_underway'],start:['pending','group_stages_finalized'],finalize:['awaiting_review']};
-    if(t.groupPlanReference?.length&&before.state==='pending')fail('CHALLONGE_USE_NATIVE_GROUP_START');if(!allowedStates[input.state]?.includes(before.state))fail('CHALLONGE_STATE_CONFLICT');if(input.state==='finalize_group_stage'&&before.matches.filter(m=>m.stage==='swiss').some(m=>!['complete','bye'].includes(m.status)))fail('CHALLONGE_ROUND_INCOMPLETE');
+    if((t.groupPlanReference?.length||t.organizerPlan?.length)&&before.state==='pending')fail('CHALLONGE_USE_NATIVE_GROUP_START');if(!allowedStates[input.state]?.includes(before.state))fail('CHALLONGE_STATE_CONFLICT');if(input.state==='finalize_group_stage'&&before.matches.filter(m=>m.stage==='swiss').some(m=>!['complete','bye'].includes(m.status)))fail('CHALLONGE_ROUND_INCOMPLETE');
     attempted=true;await provider.control(slug,input.state);
    }else fail('INVALID_CHALLONGE_OPERATION');
    const after=await provider.read(slug);
    if(op==='score'){const m=after.matches.find(m=>m.id===input.matchId);if(!m||m.status!=='complete'||m.scoreA!==input.a||m.scoreB!==input.b||m.winner!==(input.a===input.b?null:input.a>input.b?m.a:m.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');}
    if(op==='control'){const expected={start_group_stage:'group_stages_underway',finalize_group_stage:'group_stages_finalized',start:'underway',finalize:'complete'};if(after.state!==expected[input.state])fail('CHALLONGE_WRITE_NOT_VERIFIED');}
    if(op==='publish'&&after.entries.length!==t.entries.filter(e=>e.checkedIn&&!e.withdrawn).length)fail('CHALLONGE_ROSTER_NOT_VERIFIED');
-   await commit(id,actor,after,{type:'source_'+op,matchId:input.matchId});const result={ok:true,id,message:op==='publish'&&t.manualGroupPlan?'名单已上传，尚未开赛；请在同一场 Challonge 按保留的分组草稿确认组别，然后开赛。':'Challonge 已保存并读回核对。'};
+   await commit(id,actor,after,{type:'source_'+op,matchId:input.matchId});const result={ok:true,id,message:op==='publish'&&t.manualGroupPlan?'名单已上传，尚未开赛；请在 Glory Go 保存真实分组并预览对手。':'Challonge 已保存并读回核对。'};
    await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify(result),id,input.requestId]));return result;
   }catch(error){if(ticket?.stage==='pending')await repo.transaction(tx=>tx.query('UPDATE glory_sync_ops SET stage=$1 WHERE event_id=$2 AND request_id=$3',[attempted?'needs_review':'rejected',id,input.requestId]));throw error;}
   finally{inFlight.delete(id);}

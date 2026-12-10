@@ -44,7 +44,7 @@ try{
     }
    }else{
     if(!s.started)button('Start the Group Stage',()=>command({type:'start'}));
-    else main.append(document.createTextNode('Group stage, step 3 of 7'));
+    else{const status=document.createElement('p');status.textContent='Group stage, step 3 of 7';main.append(status);}
     const panel=document.createElement('section');panel.setAttribute('role','tabpanel');panel.setAttribute('aria-label','Group Stage');panel.setAttribute('data-state','active');main.append(panel);
     for(const g of s.groups){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','bracket-svg');svg.setAttribute('width','300');svg.setAttribute('height','100');panel.append(svg);for(let i=0;i<g.entries.length;i+=2){const match=document.createElementNS(svg.namespaceURI,'g');match.setAttribute('class','match');match.setAttribute('data-identifier',String(i/2+1));svg.append(match);for(const id of g.entries.slice(i,i+2)){const player=document.createElementNS(svg.namespaceURI,'svg');player.setAttribute('class','match--player');player.setAttribute('data-participant-id',id);const title=document.createElementNS(svg.namespaceURI,'title');title.textContent=person(id).displayName;player.append(title);match.append(player);}}}
    }
