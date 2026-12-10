@@ -44,7 +44,7 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
     const attributes=providerSettings({...t,slug:'ggtest_'+id.replaceAll('-','')},entries.length);attributes.description=(attributes.description||'')+'\nGlory Go isolated test '+id;
     attempted=true;slug=await provider.create(attributes);
     // Save binding before participant upload, so uncertain outcomes can always be inspected.
-    await repo.transaction(async tx=>{const before=await gloryState(tx,id);before.sourceSlug=slug;if(t.manualGroupPlan)before.groupPlanReference=t.entries.filter(e=>e.checkedIn&&!e.withdrawn).map(e=>({id:e.id,name:e.name,slot:e.slot,group:e.group}));await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(before),id]);});
+    await repo.transaction(async tx=>{const before=await gloryState(tx,id);before.sourceSlug=slug;if(t.manualGroupPlan)before.groupPlanReference=ordered.map(e=>({id:e.id,name:e.name,slot:e.slot,group:e.group}));await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(before),id]);});
     await provider.participants(slug,ordered);
    }else if(op==='score'){
     if(!slug)fail('CHALLONGE_NOT_BOUND');const before=await provider.read(slug),m=before.matches.find(m=>m.id===input.matchId),cached=t.remote?.matches.find(m=>m.id===input.matchId);
@@ -67,3 +67,4 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
   finally{inFlight.delete(id);}
  };
 }
+
