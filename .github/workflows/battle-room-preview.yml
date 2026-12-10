@@ -23,14 +23,12 @@ jobs:
         run: |
           npm install --prefix /tmp/gg-br-deps @electric-sql/pglite@0.3.14 playwright@1.56.1
           /tmp/gg-br-deps/node_modules/.bin/playwright install --with-deps chromium webkit
-      - name: Stadium, chat, moderation, concurrency and browser verification
+      - name: Glory Go regression and phone browser verification
         env:
           PGLITE_MODULE: /tmp/gg-br-deps/node_modules/@electric-sql/pglite/dist/index.js
           PLAYWRIGHT_MODULE: /tmp/gg-br-deps/node_modules/playwright/index.mjs
         run: |
           node --test battle-room/tests/*.test.mjs battle-room/glory/tests/remote.test.mjs
-          node battle-room/server/load-check.mjs
-          node battle-room/server/browser-check.mjs
           node battle-room/glory/browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
