@@ -1,0 +1,202 @@
+// Official-API orchestration. Challonge owns every pairing, score and rank.
+// The private source starts to generate an engine preview; Glory scoring stays
+// locked until an explicit release. Sources are never reset or deleted here.
+import {createHash,randomUUID} from 'node:crypto';
+import {providerSettings} from './settings.mjs';
+import {groupLabels,completeSeedOrder} from './group-plan.mjs';
+const fail=code=>{throw Error(code);};
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const clone=value=>structuredClone(value);
+const active=t=>t.entries.filter(e=>e.checkedIn&&!e.withdrawn);
+const display=e=>e.name+(e.slot?' · '+e.slot:'');
+function plans(t){
+ if(!['swiss_cut','swiss','elimination'].includes(t.format))fail('API_GROUPS_FORMAT_REQUIRED');
+ const elimination=t.format==='elimination',entries=active(t),labels=t.format==='swiss_cut'?groupLabels(t.groupCount):['A'];
+ if(entries.length<2)fail('CHECKIN_AT_LEAST_TWO');
+ if(!elimination&&entries.some(e=>!labels.includes(e.group||(t.format==='swiss'?'A':''))))fail('GROUP_ASSIGNMENT_REQUIRED');
+ const order=completeSeedOrder(entries,t.seedOrder),byID=new Map(entries.map(e=>[e.id,e]));
+ return labels.map(label=>{
+  const members=order.map(id=>byID.get(id)).filter(e=>elimination||(e.group||'A')===label);
+  if(members.length>t.groupCapacity)fail('GROUP_CAPACITY_EXCEEDED');
+  if(!elimination&&(members.length<t.swissRounds+1||t.format==='swiss_cut'&&members.length<=t.cut))fail('GROUP_TOO_SMALL');
+  const kind=elimination?'elimination':'swiss';
+  return {label,kind,entries:members,fingerprint:hash({label,kind,ids:members.map(e=>[e.id,e.name,e.slot]),...(elimination?{placementThrough:t.placementThrough}:{rounds:t.swissRounds,points:t.points}),game:t.game})};
+ });
+}
+export function apiPlanFingerprint(t){return hash(plans(t).map(p=>p.fingerprint));}
+function assertSource(source){
+ const r=source.remote,expected=new Set(source.entryIds);
+ if(!r||r.slug!==source.slug||r.entries.length!==expected.size)fail('API_SOURCE_ROSTER_MISMATCH');
+ const remoteIDs=new Set(),localIDs=new Set();
+ for(const e of r.entries){if(!expected.has(e.externalId)||remoteIDs.has(e.id)||localIDs.has(e.externalId))fail('API_SOURCE_ROSTER_MISMATCH');remoteIDs.add(e.id);localIDs.add(e.externalId);}
+ if(r.entries.some(e=>!Number.isInteger(e.seed)||e.seed<1)||new Set(r.entries.map(e=>e.seed)).size!==r.entries.length)fail('API_SOURCE_SEED_UNVERIFIED');
+ if(JSON.stringify([...r.entries].sort((a,b)=>a.seed-b.seed).map(e=>e.externalId))!==JSON.stringify(source.entryIds))fail('API_SOURCE_SEED_CHANGED');
+ for(const m of r.matches){if(!remoteIDs.has(m.a)||m.b&&!remoteIDs.has(m.b)||m.winner&&!remoteIDs.has(m.winner))fail('CHALLONGE_PLAYER_MAPPING_REQUIRED');}
+ return new Map(r.entries.map(e=>[e.id,e.externalId]));
+}
+function scored(source){return source.remote.matches.some(m=>m.b&&m.status==='complete');}
+function assertSourceSettings(source,t){
+ const r=source.remote;
+ if(r.format!==(source.kind==='swiss'?'swiss':'elimination'))fail('CHALLONGE_SOURCE_FORMAT_UNVERIFIED');
+ const matchesNumber=(actual,expected)=>actual!=null&&['number','string'].includes(typeof actual)&&String(actual).trim()!==''&&Number(actual)===expected;
+ if(source.kind==='swiss'){
+  const actual=r.settings?.swiss,expected={rounds:t.swissRounds,pts_for_match_win:t.points.win,pts_for_match_tie:t.points.tie,pts_for_game_win:t.points.gameWin,pts_for_game_tie:t.points.gameTie};
+  if(!actual||Object.entries(expected).some(([key,value])=>!matchesNumber(actual[key],value)))fail('CHALLONGE_SWISS_SETTINGS_UNVERIFIED');
+  if(source.entryIds.length%2&&!matchesNumber(actual.pts_for_bye,t.points.bye))fail('CHALLONGE_BYE_SETTING_UNVERIFIED');
+ }else if(t.placementThrough&&!matchesNumber(r.settings?.matchOptions?.consolation_matches_target_rank,t.placementThrough))fail('CHALLONGE_PLACEMENT_SETTING_UNVERIFIED');
+}
+function requireFreshPreview(source,t){
+ assertSource(source);assertSourceSettings(source,t);
+ if(!['underway','awaiting_review'].includes(source.remote.state)||scored(source))fail('API_PREVIEW_ALREADY_SCORED');
+ const first=source.remote.matches.filter(m=>m.round===1),seen=new Set();
+ for(const m of first)for(const id of [m.a,m.b].filter(Boolean)){if(seen.has(id))fail('API_PREVIEW_ROSTER_MISMATCH');seen.add(id);}
+ // Swiss first-round coverage includes its explicit bye. Elimination sources
+ // can omit automatic bye matches; never invent them or reject valid brackets.
+ if(!first.length||source.kind==='swiss'&&seen.size!==source.entryIds.length)fail('API_PREVIEW_NOT_AVAILABLE');
+}
+function previewFingerprint(sources){return hash(sources.map(s=>({slug:s.slug,plan:s.planFingerprint,settings:s.remote.settings,entries:s.remote.entries.map(e=>[e.id,e.externalId,e.seed]),matches:s.remote.matches.map(m=>[m.id,m.round,m.a,m.b,m.scoreA,m.scoreB,m.winner,m.status])})));}
+function assertNoSelfMatch(t,sources){
+ const local=new Map(t.entries.map(e=>[e.id,e]));
+ for(const source of sources){const map=assertSource(source);for(const m of source.remote.matches.filter(m=>m.round===1&&m.b)){
+  const a=local.get(map.get(m.a))?.playerId,b=local.get(map.get(m.b))?.playerId;if(a&&b&&a===b)fail('SELF_SLOT_RULING_REQUIRED');
+ }}
+}
+function state(t){if(t.apiGroups?.mode!=='challonge-api-groups')fail('API_GROUPS_NOT_PREPARED');return t.apiGroups;}
+function sourceSlug(t,token,label){return 'gg_glory_'+hash([t.id,token,label]).slice(0,32)+'_'+label.toLowerCase();}
+async function newSource(t,provider,{label,kind,entries,fingerprint,token,onSource=async()=>{},onWriteAttempt=()=>{}}){
+ const source={label,kind,slug:sourceSlug(t,token,label),entryIds:entries.map(e=>e.id),planFingerprint:fingerprint,status:'creating'};
+ t.apiGroups.pendingSources||=[];t.apiGroups.pendingSources.push(source);await onSource(source,t);
+ const suffix=' · '+(kind==='swiss'?'Group '+label:t.format==='elimination'?'Single Elimination':'Final');
+ const config={...t,format:kind==='swiss'?'swiss':'elimination',groupCount:1,slug:source.slug,title:t.title.slice(0,120-suffix.length)+suffix,placementThrough:kind==='swiss'?0:t.placementThrough};
+ const settings=providerSettings(config,entries.length);settings.private=true;
+ settings.notifications={upon_matches_open:false,upon_tournament_ends:false};settings.registration_options={open_signup:false};
+ onWriteAttempt();const created=await provider.create(settings);if(created!==source.slug)fail('CHALLONGE_CREATE_NOT_VERIFIED');
+ source.status='created';await onSource(source,t);
+ onWriteAttempt();await provider.participants(source.slug,entries);
+ source.remote=await provider.read(source.slug);assertSource(source);assertSourceSettings(source,t);
+ if(source.remote.state!=='pending')fail('CHALLONGE_STATE_CONFLICT');
+ onWriteAttempt();await provider.control(source.slug,'start');source.remote=await provider.read(source.slug);requireFreshPreview(source,t);
+ source.status='prepared';await onSource(source,t);return source;
+}
+export function updateProjection(t){
+ const g=state(t),sources=g.sources||[],final=g.finalSource,all=[...sources,...(final?[final]:[])];
+ const entries=active(t).map(e=>({id:e.id,externalId:e.id,displayName:display(e),groupId:e.group||'A',seed:t.seedOrder?.indexOf(e.id)+1,statistics:{},rank:null}));
+ const matches=[],stages=[],rows=[];let standingsAvailable=true;
+ for(const source of all){
+  const map=assertSource(source),swiss=source.kind==='swiss',grouped=swiss&&t.format==='swiss_cut';
+  for(const m of source.remote.matches){
+   const id=source.slug+':'+m.id,live=t.liveMatches?.[id],battle=t.battleHistory?.[id]||live?.battle;
+   const resultReviewPending=m.status==='complete'&&live?.stadiumId&&battle&&battle.syncState!=='verified'&&!battle.completedAt;
+   // A provider may have accepted an uncertain write. Keep its raw result in
+   // source.remote, but do not announce completion or release the local Stadium
+   // until the requested score and winner have been explicitly verified.
+   matches.push({...clone(m),id,a:map.get(m.a),b:m.b?map.get(m.b):null,winner:resultReviewPending?null:m.winner?map.get(m.winner):null,scoreA:resultReviewPending?null:m.scoreA,scoreB:resultReviewPending?null:m.scoreB,status:resultReviewPending?'pending':m.status,...(resultReviewPending?{resultReviewPending:true}:{}),groupId:swiss?source.label:null,stage:swiss?'swiss':'elimination',sourceSlug:source.slug,sourceMatchId:m.id,sourceA:m.a,sourceB:m.b});
+  }
+  const standings=source.remote.standings;
+  if(!standings?.available||standings.stale){standingsAvailable=false;continue;}
+  const sourceStage=standings.stages.find(s=>s.stage==='final');
+  if(!sourceStage){standingsAvailable=false;continue;}
+  stages.push({...clone(sourceStage),stage:grouped?'group':'final',groupId:grouped?source.label:null,name:grouped?'Group '+source.label:sourceStage.name});
+  for(const row of standings.rows.filter(r=>r.stage==='final')){
+   const localID=map.get(row.participantId);if(!localID)fail('CHALLONGE_PLAYER_MAPPING_REQUIRED');
+   rows.push({...clone(row),participantId:localID,stage:grouped?'group':'final',groupId:grouped?source.label:null});
+   if(!grouped){const e=entries.find(e=>e.id===localID);if(e)e.rank=row.rank;}
+  }
+ }
+ const remoteState={prepared:'pending',live:t.format==='swiss_cut'?'group_stages_underway':'underway',final_prepared:'group_stages_finalized',final_live:'underway',complete:'complete'}[g.status];
+ t.remote={id:t.id,slug:null,title:t.title,state:remoteState,format:t.format,settings:{engineMode:'api-groups',...(t.format==='swiss_cut'?{groupStage:{swiss_rounds:t.swissRounds,participant_count_to_advance_per_group:t.cut}}:{})},entries,matches,standings:{available:standingsAvailable,source:'challonge-v2.1',fetchedAt:new Date().toISOString(),stale:false,finalStageReady:t.format==='elimination'||!!final,stages,rows},syncedAt:new Date().toISOString()};
+ t.status=g.status==='prepared'?'draft':g.status==='complete'?'ended':'live';t.stage=t.format==='elimination'||t.format==='swiss_cut'&&['final_prepared','final_live','complete'].includes(g.status)?'elimination':'swiss';
+ t.rounds=[...new Set(matches.map(m=>m.stage+':'+m.round))].map(key=>{const [stage,round]=key.split(':');return{stage,number:Number(round),matches:matches.filter(m=>m.stage===stage&&m.round===Number(round))};});
+ // Only verified completed matches release their physical Stadium. Uncertain
+ // Finish submissions remain pending in this projection until result review.
+ for(const m of matches)if(['complete','bye'].includes(m.status)&&t.liveMatches)delete t.liveMatches[m.id];
+ delete t.sourceSlug;return t;
+}
+export async function prepareGroups(t,provider,{generationToken=randomUUID(),onSource,onWriteAttempt}={}){
+ if(t.apiGroups&&t.apiGroups.status!=='prepared')fail('DRAFT_REQUIRED');
+ if(t.apiGroups?.pendingSources?.length)fail('API_SOURCE_OPERATION_NEEDS_REVIEW');
+ const plan=plans(t),old=t.apiGroups;
+ if(!old)t.apiGroups={mode:'challonge-api-groups',status:'prepared',generation:0,sources:[],retiredSources:[]};
+ const g=t.apiGroups,prepared=[];
+ for(const p of plan){
+  const existing=g.sources.find(s=>s.kind===p.kind&&s.label===p.label&&s.planFingerprint===p.fingerprint);
+  if(existing){existing.remote=await provider.read(existing.slug);requireFreshPreview(existing,t);prepared.push(existing);}
+  else prepared.push(await newSource(t,provider,{label:p.label,kind:p.kind,entries:p.entries,fingerprint:p.fingerprint,token:generationToken,onSource,onWriteAttempt}));
+ }
+ g.retiredSources.push(...g.sources.filter(s=>!prepared.some(p=>p.slug===s.slug)).map(s=>({label:s.label,slug:s.slug,kind:s.kind,entryIds:s.entryIds})));
+ Object.assign(g,{sources:prepared,generation:g.generation+1,status:'prepared',dirty:false,planFingerprint:apiPlanFingerprint(t),previewFingerprint:previewFingerprint(prepared),pendingSources:[]});
+ return updateProjection(t);
+}
+export async function verifyAndRelease(t,provider,fingerprint){
+ const g=state(t);if(g.status!=='prepared'||g.dirty||g.planFingerprint!==apiPlanFingerprint(t))fail('API_PREVIEW_CHANGED');
+ if(!fingerprint||fingerprint!==g.previewFingerprint)fail('API_PREVIEW_CHANGED');
+ for(const source of g.sources){source.remote=await provider.read(source.slug);requireFreshPreview(source,t);}
+ if(previewFingerprint(g.sources)!==fingerprint)fail('API_PREVIEW_CHANGED');
+ assertNoSelfMatch(t,g.sources);
+ g.status='live';return updateProjection(t);
+}
+export async function refreshGroups(t,provider){
+ const g=state(t);for(const source of [...g.sources,...(g.finalSource?[g.finalSource]:[])]){source.remote=await provider.read(source.slug);assertSource(source);}
+ if(g.status==='prepared'&&previewFingerprint(g.sources)!==g.previewFingerprint)g.dirty=true;
+ return updateProjection(t);
+}
+export async function scoreGroup(t,provider,id,a,b,{onWriteAttempt=()=>{}}={}){
+ const g=state(t);if(!['live','final_live'].includes(g.status)||g.dirty)fail('API_MATCHES_NOT_RELEASED');
+ const m=t.remote?.matches.find(m=>m.id===id),expectedStage=g.status==='final_live'||t.format==='elimination'?'elimination':'swiss';if(!m?.b||m.status!=='pending'||m.stage!==expectedStage)fail('MATCH_UNAVAILABLE');
+ const target=m.stage==='swiss'?t.targetScore||4:t.finalTargetScore||4;
+ if(![a,b].every(n=>Number.isInteger(n)&&n>=0&&n<=target+2)||a===b&&!(m.stage==='swiss'&&t.allowDraws)||a!==b&&(Math.max(a,b)<target||Math.min(a,b)>=target))fail('INVALID_SCORE');
+ const source=[...g.sources,...(g.finalSource?[g.finalSource]:[])].find(s=>s.slug===m.sourceSlug);if(!source)fail('CHALLONGE_PLAYER_MAPPING_REQUIRED');
+ const cached=source.remote.matches.find(x=>x.id===m.sourceMatchId),matchHash=x=>hash([x?.id,x?.a,x?.b,x?.scoreA,x?.scoreB,x?.winner,x?.status]);
+ const fresh=await provider.read(source.slug);source.remote=fresh;assertSource(source);assertSourceSettings(source,t);
+ const original=fresh.matches.find(x=>x.id===m.sourceMatchId);
+ if(!original?.b||original.status!=='pending'||original.a!==m.sourceA||original.b!==m.sourceB||matchHash(original)!==matchHash(cached))fail('CHALLONGE_STALE_MATCH');
+ onWriteAttempt();await provider.score(source.slug,original,a,b);source.remote=await provider.read(source.slug);assertSource(source);
+ const saved=source.remote.matches.find(x=>x.id===original.id);
+ if(!saved||saved.status!=='complete'||saved.scoreA!==a||saved.scoreB!==b||saved.winner!==(a===b?null:a>b?original.a:original.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ return updateProjection(t);
+}
+function qualifiers(t){
+ const g=state(t),groups=[];
+ for(const source of g.sources){
+  if(!['awaiting_review','complete'].includes(source.remote.state)||source.remote.matches.some(m=>m.b&&m.status!=='complete'))fail('CHALLONGE_ROUND_INCOMPLETE');
+  const standings=source.remote.standings;if(!standings?.available||standings.stale)fail('CHALLONGE_STANDINGS_REQUIRED');
+  const rows=standings.rows.filter(r=>r.stage==='final'),map=assertSource(source);
+  // The official endpoint supplies rank order, including the provider's
+  // tie-breaks. Never locally re-sort by points, names, seed, or statistics.
+  if(rows.length!==source.entryIds.length||rows.some((r,index)=>!Number.isInteger(r.rank)||!map.has(r.participantId)||index>0&&r.rank<rows[index-1].rank)||new Set(rows.map(r=>r.participantId)).size!==rows.length)fail('CHALLONGE_INVALID_STANDINGS');
+  if(rows[t.cut]&&rows[t.cut-1]?.rank===rows[t.cut].rank)fail('API_QUALIFIER_TIE_REQUIRES_RULING');
+  groups.push(rows.slice(0,t.cut).map(r=>map.get(r.participantId)));
+ }
+ return Array.from({length:t.cut},(_,i)=>groups.map(group=>group[i])).flat();
+}
+export async function prepareFinal(t,provider,{generationToken=randomUUID(),seedOrder,onSource,onWriteAttempt}={}){
+ const g=state(t);if(t.format!=='swiss_cut')fail('API_TWO_STAGE_REQUIRED');if(!['live','final_prepared'].includes(g.status))fail('API_SWISS_STAGE_REQUIRED');
+ if(g.pendingSources?.length)fail('API_SOURCE_OPERATION_NEEDS_REVIEW');
+ if(g.status==='final_prepared'&&g.finalSource&&scored(g.finalSource))fail('API_PREVIEW_ALREADY_SCORED');
+ for(const source of g.sources){source.remote=await provider.read(source.slug);assertSource(source);}
+ const selected=qualifiers(t),order=seedOrder||selected;
+ if(order.length!==selected.length||new Set(order).size!==selected.length||order.some(id=>!selected.includes(id)))fail('API_INVALID_FINAL_SEEDS');
+ if(order.length<2)fail('API_FINAL_AT_LEAST_TWO');
+ const byID=new Map(t.entries.map(e=>[e.id,e]));
+ const final=await newSource(t,provider,{label:'FINAL',kind:'elimination',entries:order.map(id=>byID.get(id)),fingerprint:hash(order),token:generationToken,onSource,onWriteAttempt});
+ if(g.finalSource)g.retiredSources.push({label:'FINAL',slug:g.finalSource.slug,kind:'elimination',entryIds:g.finalSource.entryIds});
+ Object.assign(g,{finalSource:final,status:'final_prepared',finalSeedOrder:order,previewFingerprint:previewFingerprint([final]),pendingSources:[]});
+ return updateProjection(t);
+}
+export async function releaseFinal(t,provider,fingerprint){
+ const g=state(t);if(g.status!=='final_prepared'||!fingerprint||fingerprint!==g.previewFingerprint)fail('API_PREVIEW_CHANGED');
+ g.finalSource.remote=await provider.read(g.finalSource.slug);requireFreshPreview(g.finalSource,t);
+ if(previewFingerprint([g.finalSource])!==fingerprint)fail('API_PREVIEW_CHANGED');
+ assertNoSelfMatch(t,[g.finalSource]);
+ g.status='final_live';return updateProjection(t);
+}
+export async function finalizeFinal(t,provider,{onWriteAttempt=()=>{}}={}){
+ const g=state(t),standalone=t.format!=='swiss_cut';
+ if(standalone?(g.status!=='live'||g.sources.length!==1||g.finalSource):g.status!=='final_live')fail('API_FINAL_STAGE_REQUIRED');
+ if(g.dirty||g.pendingSources?.length)fail('API_SOURCE_OPERATION_NEEDS_REVIEW');
+ const source=standalone?g.sources[0]:g.finalSource;source.remote=await provider.read(source.slug);assertSource(source);assertSourceSettings(source,t);
+ if(!['awaiting_review','complete'].includes(source.remote.state)||source.remote.matches.some(m=>m.b&&m.status!=='complete'))fail('CHALLONGE_ROUND_INCOMPLETE');
+ if(source.remote.state!=='complete'){onWriteAttempt();await provider.control(source.slug,'finalize');}
+ source.remote=await provider.read(source.slug);assertSource(source);if(source.remote.state!=='complete')fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ g.status='complete';return updateProjection(t);
+}

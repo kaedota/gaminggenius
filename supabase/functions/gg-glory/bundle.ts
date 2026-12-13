@@ -1,0 +1,2297 @@
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/index.ts
+import postgres from "npm:postgres@3.4.7";
+import webpush from "npm:web-push@3.6.7";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/postgres-repo.mjs
+function postgresRepository(sql2) {
+  return { transaction: (fn) => sql2.begin(async (connection) => {
+    await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp");
+    await connection.unsafe("SET LOCAL statement_timeout='15000'");
+    const tx = { query: async (text, values = []) => ({ rows: [...await connection.unsafe(text, values)] }) };
+    return fn(tx);
+  }), close: () => sql2.end({ timeout: 5 }) };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/edge-handler.mjs
+import { createHash as createHash8 } from "node:crypto";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/auth.mjs
+import { Buffer } from "node:buffer";
+var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
+var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
+async function authenticateGG(header, { fetchImpl = fetch } = {}) {
+  if (!header) return null;
+  if (!/^Bearer [A-Za-z0-9_.-]+$/.test(header) || header.length > 12e3) throw Error("AUTH_REQUIRED");
+  const headers = { Authorization: header, apikey: publicKey };
+  const response = await fetchImpl(base + "/auth/v1/user", { headers, redirect: "error", signal: AbortSignal.timeout(8e3) });
+  if (!response.ok) throw Error("AUTH_REQUIRED");
+  const user = await response.json();
+  if (!user.id || !user.email_confirmed_at) throw Error("VERIFIED_ACCOUNT_REQUIRED");
+  let aal = "aal1";
+  try {
+    aal = JSON.parse(Buffer.from(header.slice(7).split(".")[1], "base64url").toString()).aal || "aal1";
+  } catch {
+  }
+  let role = "player";
+  try {
+    const r = await fetchImpl(base + "/rest/v1/rpc/gg_session", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
+    if (r.ok) {
+      const account = await r.json();
+      if (account.user_id === user.id && ["owner", "admin"].includes(account.role)) role = account.role;
+    }
+  } catch {
+  }
+  let players = [], playersVerified = false;
+  try {
+    const r = await fetchImpl(base + "/rest/v1/rpc/gg_dashboard", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
+    if (r.ok) {
+      const data = await r.json();
+      if (Array.isArray(data.players)) {
+        players = data.players.slice(0, 128).filter((p) => typeof p?.player_id === "string" && p.player_id.length > 0 && p.player_id.length <= 100 && !/[\u0000-\u001f\u007f]/.test(p.player_id));
+        playersVerified = true;
+      }
+    }
+  } catch {
+  }
+  const playerProfiles = players.map((p) => ({ playerId: p.player_id, displayName: typeof p.display_name === "string" ? p.display_name.slice(0, 100) : "GG Player" }));
+  return { id: user.id, role, aal, emailVerified: true, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/push-runtime.mjs
+import { createHash as createHash3 } from "node:crypto";
+import { Buffer as Buffer2 } from "node:buffer";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/push-events.mjs
+import { createHash } from "node:crypto";
+var DEFAULT_CALL_PUSH_TTL_MS = 9e4;
+var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
+var fail = (code) => {
+  throw Error(code);
+};
+var opaque = (value) => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
+var sideEntry = (match, side2) => match[side2];
+var arrived = (match, side2) => match.battle?.arrivals?.[side2] === true || match.arrivals?.[side2] === true;
+var time = (value) => {
+  const n = typeof value === "number" ? value : Date.parse(value);
+  if (!Number.isFinite(n)) fail("INVALID_PUSH_TIME");
+  return n;
+};
+var iso = (value) => new Date(value).toISOString();
+function context(roomId, match, stadium) {
+  if (typeof roomId !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(roomId)) fail("INVALID_PUSH_ROOM");
+  if (!opaque(match?.id) || !opaque(match.a) || !opaque(match.b) || !opaque(stadium?.id) || match.stadiumId !== stadium.id) fail("INVALID_PUSH_MATCH");
+  if (!Number.isSafeInteger(match.callSequence) || match.callSequence < 1) fail("INVALID_PUSH_CALL_SEQUENCE");
+}
+function bindingFor(bindings2, entryId, accountId) {
+  return bindings2.some((binding) => binding.entryId === entryId && binding.accountId === accountId && binding.revoked !== true);
+}
+function planCallPush({ roomId, match, stadium, bindings: bindings2 = [], operation, now = Date.now(), ttlMs = DEFAULT_CALL_PUSH_TTL_MS }) {
+  context(roomId, match, stadium);
+  now = time(now);
+  if (!Number.isInteger(ttlMs) || ttlMs < 5e3 || ttlMs > 3e5) fail("INVALID_PUSH_TTL");
+  if (!Array.isArray(bindings2)) fail("INVALID_PUSH_BINDINGS");
+  if (!["open_match", "call", "call_player", "transfer"].includes(operation?.type)) fail("INVALID_PUSH_OPERATION");
+  if (operation.type === "call_player" && !["a", "b"].includes(operation.side)) fail("INVALID_PUSH_SIDE");
+  if (match.status !== "called" || stadium.active === false || stadium.available === false) return [];
+  const sides = operation.type === "call_player" ? [operation.side] : ["a", "b"];
+  const recipients = /* @__PURE__ */ new Map();
+  for (const side2 of sides) {
+    if (arrived(match, side2)) continue;
+    const entryId = sideEntry(match, side2);
+    for (const binding of bindings2) {
+      if (binding.entryId !== entryId || binding.revoked === true || !opaque(binding.accountId)) continue;
+      if (!recipients.has(binding.accountId)) recipients.set(binding.accountId, /* @__PURE__ */ new Set());
+      recipients.get(binding.accountId).add(entryId);
+    }
+  }
+  return [...recipients].map(([accountId, entries]) => ({
+    id: hash(["glory-call-v1", roomId, match.id, stadium.id, match.callSequence, accountId]),
+    kind: "match_call",
+    roomId,
+    matchId: match.id,
+    stadiumId: stadium.id,
+    callSequence: match.callSequence,
+    accountId,
+    entryIds: [...entries].sort(),
+    createdAt: iso(now),
+    expiresAt: iso(now + ttlMs)
+  }));
+}
+function prepareCallPush(intent, { roomId, match, stadium, bindings: bindings2 = [], now = Date.now() }) {
+  if (!match || !stadium) return null;
+  context(roomId, match, stadium);
+  now = time(now);
+  if (intent?.kind !== "match_call" || !opaque(intent.accountId) || !Array.isArray(intent.entryIds) || !opaque(intent.id)) return null;
+  if (intent.roomId !== roomId || intent.matchId !== match.id || intent.stadiumId !== stadium.id || intent.callSequence !== match.callSequence) return null;
+  if (now < time(intent.createdAt) || now >= time(intent.expiresAt) || match.status !== "called" || stadium.active === false || stadium.available === false) return null;
+  const waiting = intent.entryIds.some((entryId) => ["a", "b"].some((side2) => sideEntry(match, side2) === entryId && !arrived(match, side2)) && bindingFor(bindings2, entryId, intent.accountId));
+  if (!waiting) return null;
+  const label = String(stadium.label || stadium.number || "").trim();
+  if (!label || label.length > 12 || !/^[A-Za-z0-9 -]+$/.test(label)) fail("INVALID_PUSH_STADIUM_LABEL");
+  const url = "/glory/?room=" + encodeURIComponent(roomId) + "&match=" + encodeURIComponent(match.id);
+  const tag = "glory-call-" + hash([roomId, match.id, intent.accountId]).slice(0, 28);
+  return {
+    ttlSeconds: Math.max(1, Math.ceil((time(intent.expiresAt) - now) / 1e3)),
+    topic: hash([roomId, match.id, intent.accountId]).slice(0, 32),
+    payload: {
+      version: 1,
+      eventId: intent.id,
+      type: "match_call",
+      title: "Glory Go \xB7 Your match is called",
+      body: "Please proceed to Stadium " + label + ".",
+      roomId,
+      matchId: match.id,
+      stadiumId: stadium.id,
+      stadiumLabel: label,
+      url,
+      tag,
+      expiresAt: intent.expiresAt
+    }
+  };
+}
+function pushDeliveryKey(intent, deviceId) {
+  if (!opaque(intent?.id) || !opaque(deviceId)) fail("INVALID_PUSH_DELIVERY");
+  return hash(["glory-push-delivery-v1", intent.id, deviceId]);
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/group-plan.mjs
+function completeSeedOrder(entries, preferred = []) {
+  const remaining = new Set(entries.map((entry) => entry.id));
+  const ordered = [];
+  for (const id of preferred) if (remaining.delete(id)) ordered.push(id);
+  for (const entry of entries) if (remaining.delete(entry.id)) ordered.push(entry.id);
+  return ordered;
+}
+function groupLabels(count) {
+  return Array.from({ length: count }, (_, i) => i < 26 ? String.fromCharCode(65 + i) : "G" + (i + 1));
+}
+function planGroup(t, command) {
+  return planGroups(t, { ids: [command.id], group: command.group });
+}
+function planGroups(t, command) {
+  if (t.status !== "draft" || t.sourceSlug) throw Error("GROUP_PLAN_DRAFT_ONLY");
+  if (!Array.isArray(command.ids) || !command.ids.length || command.ids.length > 4096 || new Set(command.ids).size !== command.ids.length) throw Error("INVALID_GROUP_SELECTION");
+  const ids = new Set(command.ids);
+  if (t.entries.filter((e) => ids.has(e.id)).length !== ids.size) throw Error("ENTRY_NOT_FOUND");
+  if (command.group !== "" && !groupLabels(t.groupCount).includes(command.group)) throw Error("INVALID_GROUP");
+  for (const entry of t.entries) if (ids.has(entry.id)) entry.group = command.group;
+  t.manualGroupPlan = t.entries.some((e) => !!e.group);
+}
+function moveGroupPosition(t, command) {
+  if (t.status !== "draft" || t.sourceSlug) throw Error("GROUP_PLAN_DRAFT_ONLY");
+  if (![-1, 1].includes(command.direction)) throw Error("INVALID_GROUP_POSITION");
+  const ordered = completeSeedOrder(t.entries, t.seedOrder);
+  const entry = t.entries.find((e) => e.id === command.id);
+  if (!entry) throw Error("ENTRY_NOT_FOUND");
+  const peers = ordered.filter((id) => t.entries.find((e) => e.id === id)?.group === entry.group);
+  const index = peers.indexOf(entry.id), target = peers[index + command.direction];
+  if (!target) return;
+  const a = ordered.indexOf(entry.id), b = ordered.indexOf(target);
+  [ordered[a], ordered[b]] = [ordered[b], ordered[a]];
+  t.seedOrder = ordered;
+  t.manualGroupPlan = t.entries.some((e) => !!e.group);
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
+function organizerDraft(t) {
+  const reference = new Map((t.groupPlanReference || []).map((e) => [e.id, e]));
+  const stored = new Map((t.organizerPlan || []).map((e) => [e.id, e]));
+  const entries = t.entries.map((e) => ({ ...e, group: stored.get(e.id)?.group ?? reference.get(t.remote?.entries.find((p) => p.id === e.id)?.externalId)?.group ?? "", slot: e.slot || "" }));
+  return { ...t, sourceSlug: void 0, status: "draft", entries, seedOrder: completeSeedOrder(entries, t.organizerOrder) };
+}
+function editOrganizerPlan(t, command) {
+  if (!t.sourceSlug || t.remote?.state !== "pending" || t.remote.matches.some((m) => m.status === "complete")) throw Error("NATIVE_DRAFT_ONLY");
+  const draft = organizerDraft(t);
+  if (command.type === "group") planGroup(draft, command);
+  else if (command.type === "group_batch") planGroups(draft, command);
+  else if (command.type === "group_position") moveGroupPosition(draft, command);
+  else throw Error("INVALID_NATIVE_PLAN_COMMAND");
+  t.organizerPlan = draft.entries.map((e) => ({ id: e.id, group: e.group }));
+  t.organizerOrder = draft.seedOrder;
+  delete t.nativePrepared;
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/judges.mjs
+var fail2 = (c) => {
+  throw Error(c);
+};
+async function hydrateJudges(tx, config) {
+  const rows = (await tx.query("SELECT account_id,profile FROM br_judge_directory WHERE profile->>'active'='true'")).rows;
+  const judges = [...(config.judges || []).filter((j) => j.id.startsWith("demo-")), ...rows.filter((r) => config.previewOnly === true || !r.profile.synthetic).map((r) => ({ id: r.account_id, displayName: r.profile.displayName, active: true, headJudge: r.profile.headJudge === true }))];
+  return { ...config, judges };
+}
+async function source(tx, id) {
+  const t = await gloryState(tx, id);
+  if (t) return snapshot(t);
+  return null;
+}
+function judgeDirectory(repo2) {
+  return async (action, id, actor, input = {}) => {
+    if (!actor?.id || !actor.emailVerified) fail2("AUTH_REQUIRED");
+    return repo2.transaction(async (tx) => {
+      const admin = ["owner", "admin"].includes(actor.role) && actor.aal === "aal2", entry = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1", [actor.id])).rows[0]?.profile;
+      if (action === "directory") {
+        if (admin) {
+          return { canManage: true, judges: (await tx.query("SELECT account_id,profile FROM br_judge_directory ORDER BY account_id")).rows, candidates: (await tx.query("SELECT DISTINCT ON(account_id) account_id,profile FROM br_members ORDER BY account_id")).rows };
+        }
+        if (!entry?.active) fail2("JUDGE_NOT_IN_DIRECTORY");
+        return { canManage: false, judges: [{ account_id: actor.id, profile: entry }] };
+      }
+      if (action === "directory_update") {
+        if (!admin) fail2("OWNER_REQUIRED");
+        const accountId = input.accountId;
+        if (!/^[0-9a-f-]{36}$/i.test(accountId || "")) fail2("INVALID_ACCOUNT_ID");
+        const existing = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1 FOR UPDATE", [accountId])).rows[0]?.profile;
+        if (actor.preview === true && existing && !existing.synthetic) fail2("DEMO_CANNOT_CHANGE_REAL_DIRECTORY");
+        let profile = existing;
+        if (input.operation === "add") {
+          const member = (await tx.query("SELECT profile FROM br_members WHERE account_id=$1 LIMIT 1", [accountId])).rows[0]?.profile;
+          if (!member) fail2("ACCOUNT_MUST_LOGIN_FIRST");
+          if (typeof input.displayName !== "string" || !input.displayName.trim() || input.displayName.length > 80) fail2("INVALID_DISPLAY_NAME");
+          profile = { displayName: input.displayName.trim(), active: true, headJudge: input.headJudge === true, synthetic: actor.preview === true };
+        } else if (["activate", "deactivate", "head", "judge"].includes(input.operation)) {
+          if (!profile) fail2("JUDGE_NOT_IN_DIRECTORY");
+          profile = { ...profile };
+          if (input.operation === "deactivate") {
+            for (const r of (await tx.query("SELECT id,config FROM br_rooms ORDER BY id FOR UPDATE")).rows) {
+              const snap = await source(tx, r.id);
+              if (r.config.stadiums.some((s) => [s.assignedJudge, s.backupJudge].includes(accountId) && snap?.matches.some((m) => m.stadiumId === s.id && !["complete", "cancelled"].includes(m.status)))) fail2("JUDGE_HANDOVER_REQUIRED");
+            }
+            profile.active = false;
+          } else if (input.operation === "activate") profile.active = true;
+          else profile.headJudge = input.operation === "head";
+        } else fail2("INVALID_DIRECTORY_COMMAND");
+        await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [accountId, JSON.stringify(profile)]);
+        return { ok: true };
+      }
+      if (action === "claim") {
+        if (actor.aal !== "aal2" || entry?.active !== true || actor.preview !== true && entry.synthetic === true) fail2("JUDGE_DIRECTORY_AND_MFA_REQUIRED");
+        if (entry.headJudge === true) fail2("HEAD_JUDGE_CAN_CONTROL_ALL");
+        const row = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
+        if (!row?.config.enabled) fail2("ROOM_DISABLED");
+        if (String(row.revision) !== String(input.expected)) fail2("REVISION_CONFLICT");
+        if (actor.preview === true && row.config.previewOnly !== true) fail2("DEMO_CANNOT_CHANGE_REAL_ROOM");
+        const config = row.config, snap = await source(tx, id), busy = (s) => snap?.matches.some((m) => m.stadiumId === s.id && !["complete", "cancelled"].includes(m.status));
+        const target = input.stadiumId == null ? null : config.stadiums.find((s) => s.id === input.stadiumId);
+        if (input.stadiumId != null && (!target?.active || !target.available)) fail2("STADIUM_UNAVAILABLE");
+        if (target?.assignedJudge && target.assignedJudge !== actor.id) {
+          const current = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1", [target.assignedJudge])).rows[0]?.profile;
+          const active2 = current?.active === true && (row.config.previewOnly === true || current.synthetic !== true) || (config.judges || []).some((j) => j.id === target.assignedJudge && j.id.startsWith("demo-") && j.active && row.config.previewOnly === true);
+          if (active2) fail2("STADIUM_JUDGE_ALREADY_CLAIMED");
+        }
+        const old = config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id));
+        if (old.length === 1 && old[0] === target && target.assignedJudge === actor.id) return { ok: true };
+        if (old.some(busy) || target && busy(target)) fail2("JUDGE_HANDOVER_REQUIRED");
+        for (const s of old) {
+          if (s.assignedJudge === actor.id) s.assignedJudge = null;
+          if (s.backupJudge === actor.id) s.backupJudge = null;
+        }
+        if (target) target.assignedJudge = actor.id;
+        await tx.query("UPDATE br_rooms SET config=$1,revision=revision+1 WHERE id=$2", [JSON.stringify(config), id]);
+        await tx.query("INSERT INTO br_moderation(room_id,actor_id,action,target) VALUES($1,$2,$3,$4)", [id, actor.id, "judge_self_claim", target?.id || null]);
+        return { ok: true };
+      }
+      fail2("INVALID_JUDGE_ACTION");
+    });
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/stadiums.mjs
+var fail3 = (code) => {
+  throw Error(code);
+};
+function positive(value) {
+  if (!Number.isSafeInteger(value) || value < 1) fail3("POSITIVE_INTEGER_REQUIRED");
+  return value;
+}
+function stadiumConfig(id, number) {
+  positive(number);
+  return { id, number, active: true, available: true, assignedJudge: null, backupJudge: null };
+}
+function matchAt(snapshot2, stadiumId) {
+  return snapshot2.matches.find((m) => m.stadiumId === stadiumId && !["complete", "cancelled"].includes(m.status));
+}
+function configureStadiums(input, command, snapshot2, judges) {
+  const config = structuredClone(input), stadiums = config.stadiums, byId = (id) => stadiums.find((s) => s.id === id);
+  if (command.type === "quantity") {
+    positive(command.quantity);
+    if (Math.abs(command.quantity - stadiums.length) > 256) fail3("CONFIG_BATCH_TOO_LARGE");
+    if (command.quantity < stadiums.length) {
+      const removed = stadiums.slice(command.quantity);
+      if (removed.some((s) => matchAt(snapshot2, s.id))) fail3("STADIUM_BUSY");
+      config.stadiums = stadiums.slice(0, command.quantity);
+    } else for (let n = stadiums.length; n < command.quantity; n++) {
+      const number = Math.max(0, ...config.stadiums.map((s) => s.number)) + 1;
+      config.stadiums.push(stadiumConfig(crypto.randomUUID(), number));
+    }
+  } else {
+    const s = byId(command.stadiumId);
+    if (!s) fail3("STADIUM_NOT_FOUND");
+    if (command.type === "stadium_update") {
+      if (Object.keys(command.patch || {}).some((k) => !["number", "label", "active", "available", "assignedJudge", "backupJudge"].includes(k))) fail3("INVALID_CONFIG_FIELD");
+      const p = command.patch || {};
+      if (p.number !== void 0) {
+        positive(p.number);
+        if (stadiums.some((other) => other.id !== s.id && other.number === p.number)) fail3("DUPLICATE_STADIUM_NUMBER");
+      }
+      for (const field of ["active", "available"]) if (p[field] !== void 0 && typeof p[field] !== "boolean") fail3("INVALID_BOOLEAN");
+      if (p.label !== void 0 && (typeof p.label !== "string" || p.label.length > 12 || p.label && !/^[A-Za-z0-9 -]+$/.test(p.label))) fail3("INVALID_STADIUM_LABEL");
+      if (p.label && stadiums.some((other) => other.id !== s.id && other.label === p.label)) fail3("DUPLICATE_STADIUM_LABEL");
+      const match = matchAt(snapshot2, s.id);
+      if (match && (p.active === false || p.available === false)) fail3("STADIUM_BUSY");
+      if (match?.status === "in_progress" && p.number !== void 0 && p.number !== s.number) fail3("LIVE_STADIUM_RENUMBER_REQUIRED_TRANSFER");
+      for (const field of ["assignedJudge", "backupJudge"]) if (p[field] !== void 0 && p[field] !== null && !judges.some((j) => j.id === p[field] && j.active)) fail3("JUDGE_NOT_IN_ROSTER");
+      const next = { ...s, ...p };
+      if (next.assignedJudge && next.assignedJudge === next.backupJudge) fail3("SAME_PRIMARY_AND_BACKUP");
+      if (match?.status === "in_progress" && p.assignedJudge !== void 0 && p.assignedJudge !== s.assignedJudge && !command.handoverConfirmed) fail3("JUDGE_HANDOVER_REQUIRED");
+      Object.assign(s, next);
+    } else if (command.type === "stadium_remove") {
+      if (matchAt(snapshot2, s.id)) fail3("STADIUM_BUSY");
+      config.stadiums = stadiums.filter((x) => x.id !== s.id);
+      if (!config.stadiums.length) fail3("AT_LEAST_ONE_STADIUM");
+    } else fail3("INVALID_STADIUM_COMMAND");
+  }
+  return config;
+}
+function projectStadiums(config, snapshot2, myEntryIds = []) {
+  const mine = new Set(myEntryIds), names = new Map(snapshot2.entries.map((e) => [e.id, e.displayName]));
+  return config.stadiums.map((s) => {
+    const m = matchAt(snapshot2, s.id);
+    let colour = "grey";
+    if (["called", "in_progress"].includes(m?.status)) colour = mine.has(m.a) || mine.has(m.b) ? "gold" : m.status === "called" ? "red" : "blue";
+    const judge = config.judges?.find((j) => j.id === s.assignedJudge && j.active);
+    return {
+      id: s.id,
+      number: s.number,
+      label: s.label || null,
+      judgeName: judge?.displayName || null,
+      active: s.active,
+      available: s.available,
+      colour,
+      matchId: m?.id || null,
+      playerA: m ? names.get(m.a) || "TBC" : "\u2014",
+      playerB: m ? names.get(m.b) || "TBC" : "\u2014"
+    };
+  });
+}
+function personalCall(config, snapshot2, myEntryIds) {
+  const mine = new Set(myEntryIds), stadiums = new Map(config.stadiums.map((s) => [s.id, s]));
+  return snapshot2.matches.filter((m) => ["called", "in_progress"].includes(m.status) && stadiums.has(m.stadiumId) && (mine.has(m.a) || mine.has(m.b))).map((m) => ({ matchId: m.id, status: m.status, stadiumId: m.stadiumId, stadiumNumber: stadiums.get(m.stadiumId).number, stadiumLabel: stadiums.get(m.stadiumId).label || null, callSequence: m.callSequence || 1 }));
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/room-config.mjs
+function configFixture(count) {
+  return { previewOnly: false, enabled: true, archived: false, slowModeSeconds: 3, overlayEnabled: false, overlayPaused: false, strictMode: true, stadiums: Array.from({ length: count }, (_, i) => stadiumConfig("stadium-" + (i + 1), i + 1)), judges: [] };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/store.mjs
+import { createHash as createHash2 } from "node:crypto";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/settings.mjs
+var fail4 = (c) => {
+  throw Error(c);
+};
+function validateSettings(c) {
+  if (!c || typeof c.title !== "string" || !c.title.trim() || c.title.length > 120) fail4("\u8D5B\u4E8B\u540D\u79F0\u987B\u4E3A1\u2013120\u5B57");
+  if (!["swiss_cut", "swiss", "elimination"].includes(c.format)) fail4("\u65E0\u6548\u8D5B\u5236");
+  for (const [key, min, max] of [["groupCount", 1, 128], ["groupCapacity", 2, 4096], ["cut", 1, 4095], ["swissRounds", 1, 20], ["targetScore", 1, 100], ["finalTargetScore", 1, 100], ["placementThrough", 0, 16]]) if (!Number.isInteger(c[key]) || c[key] < min || c[key] > max) fail4(key + " \u8BBE\u7F6E\u4E0D\u5408\u6CD5");
+  if (c.format === "swiss_cut" && c.cut >= c.groupCapacity) fail4("\u664B\u7EA7\u4EBA\u6570\u987B\u5C0F\u4E8E\u6BCF\u7EC4\u4EBA\u6570");
+  if (c.format === "elimination" && c.groupCount !== 1) fail4("\u5355\u9636\u6BB5\u6DD8\u6C70\u8D5B\u4E0D\u8BBESwiss\u5206\u7EC4");
+  if (Object.keys(c.groupCuts || {}).length || Object.keys(c.groupCapacities || {}).length) fail4("Challonge\u7EDF\u4E00\u8BBE\u5B9A\u6BCF\u7EC4\u4EBA\u6570\u548C\u664B\u7EA7\u6570\uFF0C\u4E0D\u652F\u6301\u6BCF\u7EC4\u4E0D\u540C\u8BBE\u7F6E");
+  for (const k of ["win", "tie", "gameWin", "gameTie", "bye"]) if (!Number.isFinite(c.points?.[k]) || c.points[k] < 0 || c.points[k] > 1e4) fail4("\u79EF\u5206\u8BBE\u7F6E\u4E0D\u5408\u6CD5");
+  if (c.slug && !/^[A-Za-z0-9_-]{1,80}$/.test(c.slug)) fail4("URL\u6807\u8BC6\u53EA\u5141\u8BB8\u82F1\u6587\u3001\u6570\u5B57\u3001\u4E0B\u5212\u7EBF\u53CA\u77ED\u6A2A\u7EBF");
+  return structuredClone(c);
+}
+function providerSettings(c, count) {
+  validateSettings(c);
+  const two = c.format === "swiss_cut", size = count ? Math.ceil(count / c.groupCount) : c.groupCapacity;
+  if (count && two && (size > c.groupCapacity || Math.floor(count / c.groupCount) <= c.cut || Math.floor(count / c.groupCount) < c.swissRounds + 1)) fail4("\u5B9E\u9645\u7B7E\u5230\u4EBA\u6570\u4E0E\u5206\u7EC4\u3001\u664B\u7EA7\u6570\u6216\u8F6E\u6570\u4E0D\u7B26");
+  const p = c.points, points = { pts_for_match_win: p.win, pts_for_match_tie: p.tie, pts_for_game_win: p.gameWin, pts_for_game_tie: p.gameTie, pts_for_bye: p.bye };
+  return { name: c.title, url: c.slug, description: c.description || "", game_name: c.game || "Beyblade X", tournament_type: c.format === "swiss" ? "swiss" : "single elimination", private: true, notifications: { upon_matches_open: false, upon_tournament_ends: false }, registration_options: { open_signup: false }, ...c.placementThrough ? { match_options: { consolation_matches_target_rank: c.placementThrough } } : {}, group_stage_enabled: two, ...two ? { group_stage_options: { stage_type: "swiss", group_size: size, participant_count_to_advance_per_group: c.cut, swiss_rounds: c.swissRounds, ...points } } : c.format === "swiss" ? { swiss_options: { rounds: c.swissRounds, ...points } } : {} };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/battle-scoring.mjs
+import { randomUUID } from "node:crypto";
+var FINISH_POINTS = Object.freeze({ spin: 1, over: 2, burst: 2, xtreme: 3, draw: 0 });
+var fail5 = (code) => {
+  throw Error(code);
+};
+var side = (value) => value === "a" || value === "b";
+var validFinish = (finish, player) => Object.hasOwn(FINISH_POINTS, finish) && (finish === "draw" ? player == null : side(player));
+var clone = (value) => structuredClone(value);
+var safeID = (value) => typeof value === "string" && value.length > 0 && value.length <= 160;
+var administrativeTypes = /* @__PURE__ */ new Set(["no_show", "withdrawal", "disqualification"]);
+function validAdministrativeResult(value, target) {
+  return administrativeTypes.has(value?.rulingType) && side(value.winner) && [value.scoreA, value.scoreB].every((score) => Number.isInteger(score) && score >= 0 && score <= target + 2) && value.scoreA !== value.scoreB && Math.max(value.scoreA, value.scoreB) >= target && Math.min(value.scoreA, value.scoreB) < target && (value.winner === "a" ? value.scoreA > value.scoreB : value.scoreB > value.scoreA);
+}
+function timestamp(now) {
+  const value = new Date(now);
+  if (!Number.isFinite(value.getTime())) fail5("INVALID_BATTLE_TIME");
+  return value.toISOString();
+}
+function targetValue(value) {
+  if (!Number.isInteger(value) || value < 1 || value > 100) fail5("INVALID_BATTLE_TARGET");
+  return value;
+}
+function battle(live) {
+  const b = live?.battle;
+  if (!b || b.version !== 1 || !Array.isArray(b.events) || typeof b.arrivals?.a !== "boolean" || typeof b.arrivals?.b !== "boolean") fail5("BATTLE_NOT_OPEN");
+  return b;
+}
+function ledger(live) {
+  const b = battle(live), ids = /* @__PURE__ */ new Set(), finishes = /* @__PURE__ */ new Map(), voided = /* @__PURE__ */ new Set(), administrative = /* @__PURE__ */ new Map(), voidedAdministrative = /* @__PURE__ */ new Set(), rows = [];
+  let finishA = 0, finishB = 0, a = 0, c = 0, currentAdministrative = null;
+  for (const event of b.events) {
+    if (!safeID(event.id) || ids.has(event.id)) fail5("INVALID_BATTLE_HISTORY");
+    ids.add(event.id);
+    if (event.type === "finish") {
+      if (!validFinish(event.finish, event.side)) fail5("INVALID_BATTLE_HISTORY");
+      const points = FINISH_POINTS[event.finish];
+      if (event.side === "a") finishA += points;
+      if (event.side === "b") finishB += points;
+      finishes.set(event.id, { side: event.side, points });
+    } else if (event.type === "void_finish") {
+      const previous = finishes.get(event.targetEventId);
+      if (!previous || voided.has(event.targetEventId)) fail5("INVALID_BATTLE_HISTORY");
+      voided.add(event.targetEventId);
+      if (previous.side === "a") finishA -= previous.points;
+      if (previous.side === "b") finishB -= previous.points;
+    } else if (event.type === "administrative_result") {
+      if (!Number.isInteger(event.target) || event.target < 1 || event.target > 100 || !validAdministrativeResult(event, event.target) || currentAdministrative) fail5("INVALID_BATTLE_HISTORY");
+      administrative.set(event.id, event);
+      currentAdministrative = event;
+    } else if (event.type === "void_administrative_result") {
+      if (!administrative.has(event.targetEventId) || voidedAdministrative.has(event.targetEventId) || currentAdministrative?.id !== event.targetEventId) fail5("INVALID_BATTLE_HISTORY");
+      voidedAdministrative.add(event.targetEventId);
+      currentAdministrative = null;
+    } else if (!["open_match", "arrival", "call_player", "complete_match"].includes(event.type)) fail5("INVALID_BATTLE_HISTORY");
+    a = currentAdministrative ? currentAdministrative.scoreA : finishA;
+    c = currentAdministrative ? currentAdministrative.scoreB : finishB;
+    rows.push({ event, scoreAfterA: a, scoreAfterB: c });
+  }
+  return { a, b: c, rows, finishes, voided, administrativeResult: currentAdministrative, voidedAdministrative };
+}
+function battleScores(live) {
+  if (!live?.battle) return { a: 0, b: 0 };
+  const value = ledger(live);
+  return { a: value.a, b: value.b };
+}
+function hasAdministrativeResult(live) {
+  return !!live?.battle && !!ledger(live).administrativeResult;
+}
+function completion(live, target) {
+  const scores = battleScores(live), targetReached = scores.a >= target || scores.b >= target;
+  return { scores, targetReached, winner: targetReached ? scores.a > scores.b ? "a" : scores.b > scores.a ? "b" : null : null };
+}
+function publicReason(reason) {
+  if (typeof reason !== "string") return void 0;
+  const clean = reason.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
+  return /(?:https?:|www\.|\S+@\S+|\+?\d[\d ()-]{6,}\d)/i.test(clean) ? "Correction" : clean;
+}
+function publicBattle(live, { target = 4 } = {}) {
+  if (!live?.battle) return { enabled: false };
+  target = targetValue(target);
+  const b = battle(live), value = ledger(live), state2 = completion(live, target);
+  const completed = live.status === "complete" || b.syncState === "verified" || !!b.completedAt;
+  const events = value.rows.map(({ event: e, scoreAfterA, scoreAfterB }) => {
+    const out = { id: e.id, type: e.type, scoreAfterA, scoreAfterB, createdAt: e.createdAt };
+    for (const key of ["side", "finish", "present", "targetEventId"]) if (e[key] !== void 0) out[key] = e[key];
+    if (e.type === "finish") {
+      out.points = FINISH_POINTS[e.finish];
+      out.voided = value.voided.has(e.id);
+    }
+    if (e.type === "void_finish" || e.type === "void_administrative_result") out.reason = publicReason(e.reason);
+    if (e.type === "administrative_result") {
+      out.rulingType = e.rulingType;
+      out.winner = e.winner;
+      out.scoreA = e.scoreA;
+      out.scoreB = e.scoreB;
+      out.reason = publicReason(e.reason);
+      out.voided = value.voidedAdministrative.has(e.id);
+    }
+    return out;
+  });
+  const ruling = value.administrativeResult, administrativeResult = ruling ? { id: ruling.id, rulingType: ruling.rulingType, winner: ruling.winner, scoreA: ruling.scoreA, scoreB: ruling.scoreB, reason: publicReason(ruling.reason) } : null;
+  return { enabled: true, version: 1, arrivals: clone(b.arrivals), scores: state2.scores, scoreA: state2.scores.a, scoreB: state2.scores.b, target, targetReached: state2.targetReached, winner: state2.winner, administrativeResult, canComplete: state2.targetReached && (b.arrivals.a && b.arrivals.b || !!ruling) && !completed && !b.completionRequested, completed, syncState: completed ? "verified" : b.syncState || "draft", events };
+}
+function applyBattleCommand(match, live, command, { actorId, stadiumId, target = 4, now = Date.now(), eventId = randomUUID(), recallCooldownMs = 15e3, canAdjudicate = false } = {}) {
+  target = targetValue(target);
+  if (!safeID(actorId)) fail5("BATTLE_ACTOR_REQUIRED");
+  if (!safeID(eventId)) fail5("INVALID_BATTLE_EVENT_ID");
+  if (!match?.id || !match.a || !match.b || ["complete", "bye", "cancelled"].includes(match.status) || live?.status === "complete") fail5("MATCH_UNAVAILABLE");
+  if (!command || typeof command.type !== "string") fail5("INVALID_BATTLE_COMMAND");
+  const next = clone(live || {}), createdAt = timestamp(now);
+  let completionRequested = false;
+  if (command.type === "open_match") {
+    if (!safeID(stadiumId)) fail5("STADIUM_REQUIRED");
+    if ([next.stadiumId, match.stadiumId].some((id) => id != null && id !== stadiumId)) fail5("MATCH_ALREADY_ASSIGNED");
+    if (next.battle) {
+      const state2 = completion(next, target);
+      return { live: next, scores: state2.scores, canComplete: state2.targetReached && (next.battle.arrivals.a && next.battle.arrivals.b || hasAdministrativeResult(next)) && !next.battle.completionRequested && !next.battle.completedAt, completionRequested: false };
+    }
+    const called = next.status === "called", lastCall = called && Number.isFinite(Date.parse(next.lastCalledAt)) ? next.lastCalledAt : createdAt;
+    next.stadiumId = stadiumId;
+    next.status = "called";
+    if (!called) next.callSequence = (next.callSequence || 0) + 1;
+    next.lastCalledAt = lastCall;
+    next.lastCalledSide = null;
+    next.battle = { version: 1, arrivals: { a: false, b: false }, events: [{ id: eventId, type: "open_match", actorId, createdAt }], openedBy: actorId, openedAt: createdAt, lastCalls: {}, syncState: "draft" };
+  } else {
+    const b = battle(next);
+    if (b.completedAt || b.completionRequested || ["pending", "syncing", "verified", "needs_review"].includes(b.syncState)) fail5("BATTLE_COMPLETION_PENDING");
+    const derived = ledger(next);
+    if (derived.rows.some((row) => row.event.id === eventId)) fail5("DUPLICATE_BATTLE_EVENT");
+    const add = (event) => b.events.push({ id: eventId, ...event, actorId, createdAt });
+    if (derived.administrativeResult && !["complete_match", "void_administrative_result"].includes(command.type)) fail5("ADMINISTRATIVE_RESULT_LOCKED");
+    if (command.type === "administrative_result") {
+      if (canAdjudicate !== true) fail5("HEAD_JUDGE_REQUIRED");
+      if (command.confirmed !== true) fail5("ADMINISTRATIVE_CONFIRMATION_REQUIRED");
+      if (!validAdministrativeResult(command, target)) fail5("INVALID_ADMINISTRATIVE_RESULT");
+      if (typeof command.reason !== "string" || !command.reason.trim() || command.reason.length > 160) fail5("ADMINISTRATIVE_REASON_REQUIRED");
+      add({ type: "administrative_result", rulingType: command.rulingType, winner: command.winner, scoreA: command.scoreA, scoreB: command.scoreB, target, reason: command.reason.trim() });
+    } else if (command.type === "void_administrative_result") {
+      if (canAdjudicate !== true) fail5("HEAD_JUDGE_REQUIRED");
+      if (command.confirmed !== true) fail5("ADMINISTRATIVE_CONFIRMATION_REQUIRED");
+      if (!derived.administrativeResult || command.eventId !== derived.administrativeResult.id) fail5("ADMINISTRATIVE_RESULT_NOT_FOUND");
+      if (typeof command.reason !== "string" || !command.reason.trim() || command.reason.length > 160) fail5("ADMINISTRATIVE_REASON_REQUIRED");
+      add({ type: "void_administrative_result", targetEventId: command.eventId, reason: command.reason.trim() });
+    } else if (command.type === "arrival") {
+      if (!side(command.side) || typeof command.present !== "boolean") fail5("INVALID_PLAYER_ARRIVAL");
+      if (command.present === false && b.events.some((event) => event.type === "finish")) fail5("ARRIVAL_LOCKED");
+      if (b.arrivals[command.side] !== command.present) {
+        b.arrivals[command.side] = command.present;
+        add({ type: "arrival", side: command.side, present: command.present });
+      }
+      next.status = b.arrivals.a && b.arrivals.b ? "in_progress" : "called";
+    } else if (command.type === "call_player") {
+      if (!side(command.side)) fail5("INVALID_PLAYER_SIDE");
+      if (b.arrivals[command.side]) fail5("PLAYER_ALREADY_PRESENT");
+      if (!Number.isFinite(recallCooldownMs) || recallCooldownMs < 0) fail5("INVALID_RECALL_COOLDOWN");
+      const previous = b.lastCalls?.[command.side];
+      if (previous && Date.parse(createdAt) - Date.parse(previous) < recallCooldownMs) fail5("RECALL_COOLDOWN");
+      b.lastCalls ||= {};
+      b.lastCalls[command.side] = createdAt;
+      next.status = "called";
+      next.callSequence = (next.callSequence || 0) + 1;
+      next.lastCalledAt = createdAt;
+      next.lastCalledSide = command.side;
+      add({ type: "call_player", side: command.side });
+    } else if (command.type === "finish") {
+      if (!b.arrivals.a || !b.arrivals.b || next.status !== "in_progress") fail5("BOTH_PLAYERS_REQUIRED");
+      if (derived.a >= target || derived.b >= target) fail5("TARGET_ALREADY_REACHED");
+      if (!validFinish(command.finish, command.side)) fail5("INVALID_FINISH");
+      add({ type: "finish", side: command.finish === "draw" ? null : command.side, finish: command.finish, points: FINISH_POINTS[command.finish] });
+    } else if (command.type === "void_finish") {
+      if (!safeID(command.eventId) || !derived.finishes.has(command.eventId)) fail5("FINISH_NOT_FOUND");
+      if (derived.voided.has(command.eventId)) fail5("FINISH_ALREADY_VOIDED");
+      if (typeof command.reason !== "string" || !command.reason.trim() || command.reason.length > 160) fail5("CORRECTION_REASON_REQUIRED");
+      add({ type: "void_finish", targetEventId: command.eventId, reason: command.reason.trim() });
+    } else if (command.type === "complete_match") {
+      if (command.confirmed !== true) fail5("RESULT_CONFIRMATION_REQUIRED");
+      if (derived.administrativeResult) {
+        if (canAdjudicate !== true) fail5("HEAD_JUDGE_REQUIRED");
+      } else if (!b.arrivals.a || !b.arrivals.b || next.status !== "in_progress") fail5("BOTH_PLAYERS_REQUIRED");
+      if (derived.a < target && derived.b < target) fail5("TARGET_NOT_REACHED");
+      if (derived.a === derived.b) fail5("MATCH_WINNER_REQUIRED");
+      b.completionRequested = true;
+      b.completionRequestedAt = createdAt;
+      b.syncState = "pending";
+      completionRequested = true;
+      add({ type: "complete_match" });
+    } else fail5("INVALID_BATTLE_COMMAND");
+  }
+  const result = completion(next, target);
+  return { live: next, scores: result.scores, canComplete: result.targetReached && (next.battle.arrivals.a && next.battle.arrivals.b || hasAdministrativeResult(next)) && !next.battle.completionRequested, completionRequested };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/stadium-control.mjs
+var fail6 = (code) => {
+  throw Error(code);
+};
+var judgesStadium = (stadium, actor) => [stadium.assignedJudge, stadium.backupJudge].includes(actor.id);
+function resolveOpenStadium(source2, config, actor, match, requestedId) {
+  const admin = ["owner", "admin", "head_judge"].includes(actor.role);
+  if (actor.aal !== "aal2" || !admin && actor.role !== "judge") fail6("JUDGE_NOT_ASSIGNED");
+  if (actor.role === "judge" && !config.judges.some((j) => j.id === actor.id && j.active)) fail6("JUDGE_NOT_ASSIGNED");
+  const existing = match.stadiumId;
+  if (existing && requestedId && requestedId !== existing) fail6("STADIUM_BUSY");
+  let stadium = config.stadiums.find((s) => s.id === (requestedId || existing));
+  if (!stadium && !requestedId && !existing && !admin) {
+    const own = config.stadiums.filter((s) => s.active && s.available && judgesStadium(s, actor));
+    if (own.length !== 1) fail6(own.length ? "STADIUM_SELECTION_REQUIRED" : "JUDGE_NOT_ASSIGNED");
+    stadium = own[0];
+  }
+  if (!stadium?.active || !stadium.available) fail6(admin && !requestedId && !existing ? "STADIUM_SELECTION_REQUIRED" : "STADIUM_UNAVAILABLE");
+  if (!admin && !judgesStadium(stadium, actor)) fail6("JUDGE_NOT_ASSIGNED");
+  if (source2.matches.some((other) => other.id !== match.id && other.stadiumId === stadium.id && !["complete", "cancelled", "bye"].includes(other.status))) fail6("STADIUM_BUSY");
+  const identities = [match.a, match.b].map((id) => source2.entries.find((e) => e.id === id)?.playerId).filter(Boolean);
+  if (match.a === match.b || identities.length === 2 && identities[0] === identities[1]) fail6("SELF_SLOT_RULING_REQUIRED");
+  if (source2.matches.some((other) => other.id !== match.id && other.stadiumId && !["complete", "cancelled", "bye"].includes(other.status) && [other.a, other.b].some((id) => identities.includes(source2.entries.find((e) => e.id === id)?.playerId)))) fail6("PLAYER_BUSY");
+  return stadium;
+}
+function requireBattleJudge(config, actor, stadiumId) {
+  const stadium = config.stadiums.find((s) => s.id === stadiumId);
+  if (!stadium?.active || !stadium.available) fail6("STADIUM_UNAVAILABLE");
+  if (actor.aal !== "aal2" || !["owner", "admin", "head_judge"].includes(actor.role) && !(actor.role === "judge" && config.judges.some((j) => j.id === actor.id && j.active) && judgesStadium(stadium, actor))) fail6("JUDGE_NOT_ASSIGNED");
+  return stadium;
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/player-bindings.mjs
+var fail7 = (code) => {
+  throw Error(code);
+};
+var uuid = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+var playerId = (value) => typeof value === "string" && value.length > 0 && value.length <= 100 && !/[\u0000-\u001f\u007f]/.test(value);
+var cleanName = (value) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 100) : "";
+var liveStatuses = /* @__PURE__ */ new Set(["assigned", "called", "in_progress"]);
+function canManagePlayerBindings(actor) {
+  return !!actor && actor.preview !== true && actor.emailVerified === true && actor.aal === "aal2" && ["owner", "admin", "head_judge"].includes(actor.role);
+}
+function requireManager(actor) {
+  if (!canManagePlayerBindings(actor)) fail7("PLAYER_BINDING_STAFF_REQUIRED");
+}
+async function observeVerifiedPlayers(tx, id, actor) {
+  if (!actor || actor.preview === true || actor.emailVerified !== true || actor.playersVerified !== true || !uuid(actor.id)) return;
+  const values = /* @__PURE__ */ new Map();
+  for (const profile of (Array.isArray(actor.playerProfiles) ? actor.playerProfiles : []).slice(0, 128)) if (playerId(profile?.playerId) && actor.playerIds?.includes(profile.playerId)) values.set(profile.playerId, cleanName(profile.displayName) || "GG Player");
+  await tx.query("DELETE FROM br_player_presence WHERE room_id=$1 AND account_id=$2", [id, actor.id]);
+  for (const [key, name] of values) await tx.query("INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name) VALUES($1,$2,$3,$4,$5)", [id, actor.id, key, name, cleanName(actor.displayName) || "GG Member"]);
+}
+async function loadPlayerBindings(tx, id) {
+  return (await tx.query("SELECT entry_id,account_id,player_id,assigned_by,assigned_at FROM br_entry_bindings WHERE room_id=$1 ORDER BY entry_id", [id])).rows;
+}
+function applyPlayerBindings(source2, bindings2 = []) {
+  const copy = structuredClone(source2), map = new Map(bindings2.map((binding) => [binding.entry_id, binding]));
+  for (const entry of copy.entries || []) {
+    const binding = map.get(entry.id);
+    if (binding) entry.playerId = binding.player_id;
+  }
+  return copy;
+}
+function personalEntryIds(source2, actor, bindings2 = []) {
+  if (!actor?.id) return [];
+  const map = new Map(bindings2.map((binding) => [binding.entry_id, binding])), owned = new Set(actor.playerIds || []);
+  return (source2.entries || []).filter((entry) => {
+    const binding = map.get(entry.id);
+    return binding ? binding.account_id === actor.id && owned.has(binding.player_id) : !!entry.playerId && owned.has(entry.playerId);
+  }).map((entry) => entry.id);
+}
+function entryBusy(source2, id) {
+  return (source2.matches || []).some((match) => [match.a, match.b].includes(id) && !!match.stadiumId && liveStatuses.has(match.status));
+}
+async function listPlayerBindings(tx, id, source2, actor, config) {
+  if (!canManagePlayerBindings(actor)) return null;
+  const candidates = (await tx.query("SELECT account_id,player_id,display_name,account_name FROM br_player_presence WHERE room_id=$1 AND verified_at>=now()-interval '30 minutes' ORDER BY display_name,account_id,player_id LIMIT 1000", [id])).rows;
+  const bindings2 = await loadPlayerBindings(tx, id), byEntry = new Map(bindings2.map((binding) => [binding.entry_id, binding]));
+  const known = new Map(candidates.map((candidate) => [candidate.account_id + "\0" + candidate.player_id, candidate]));
+  return { candidates: candidates.map((candidate) => ({ accountId: candidate.account_id, playerId: candidate.player_id, displayName: candidate.display_name, accountName: candidate.account_name })), entries: (source2.entries || []).map((entry) => {
+    const binding = byEntry.get(entry.id), candidate = binding && known.get(binding.account_id + "\0" + binding.player_id);
+    return { id: entry.id, displayName: entry.displayName || entry.name || "GG Player", personKey: entry.playerId || entry.id, bound: !!binding, boundName: binding ? candidate?.display_name || "\u5DF2\u7ED1\u5B9A GG \u73A9\u5BB6" : null, locked: entryBusy(source2, entry.id) };
+  }) };
+}
+async function bindPlayerEntries(tx, id, source2, actor, config, command) {
+  requireManager(actor);
+  if (command?.type !== "player_binding" || !["bind", "unbind"].includes(command.action) || command.confirmed !== true) fail7("PLAYER_BINDING_CONFIRM_REQUIRED");
+  if (!Array.isArray(command.entryIds) || !command.entryIds.length || command.entryIds.length > 128 || new Set(command.entryIds).size !== command.entryIds.length || command.entryIds.some((value) => typeof value !== "string" || value.length > 200)) fail7("INVALID_PLAYER_BINDING_ENTRIES");
+  const entries = command.entryIds.map((key) => (source2.entries || []).find((entry) => entry.id === key));
+  if (entries.some((entry) => !entry)) fail7("PLAYER_BINDING_ENTRY_NOT_FOUND");
+  const previous = await loadPlayerBindings(tx, id), selected = new Set(command.entryIds), oldById = new Map(previous.map((binding) => [binding.entry_id, binding]));
+  let target = null;
+  if (command.action === "bind") {
+    if (!uuid(command.accountId) || !playerId(command.playerId)) fail7("INVALID_PLAYER_BINDING_TARGET");
+    target = (await tx.query("SELECT account_id,player_id FROM br_player_presence WHERE room_id=$1 AND account_id=$2 AND player_id=$3 AND verified_at>=now()-interval '30 minutes'", [id, command.accountId, command.playerId])).rows[0];
+    if (!target) fail7("PLAYER_MUST_LOGIN_THIS_ROOM");
+    const people = new Set(entries.map((entry) => entry.playerId).filter(Boolean));
+    for (const entry of source2.entries || []) if (!selected.has(entry.id) && entry.playerId && people.has(entry.playerId)) {
+      const bound = oldById.get(entry.id);
+      if (bound && (bound.account_id !== target.account_id || bound.player_id !== target.player_id)) fail7("PLAYER_SLOTS_BINDING_CONFLICT");
+    }
+  }
+  const same = (old) => target ? old?.account_id === target.account_id && old?.player_id === target.player_id : !old;
+  const changed = entries.filter((entry) => !same(oldById.get(entry.id)));
+  if (changed.some((entry) => entryBusy(source2, entry.id))) fail7("PLAYER_BINDING_MATCH_ACTIVE");
+  if (!changed.length) return { changed: 0 };
+  for (const entry of changed) {
+    if (target) await tx.query("INSERT INTO br_entry_bindings(room_id,entry_id,account_id,player_id,assigned_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(room_id,entry_id) DO UPDATE SET account_id=excluded.account_id,player_id=excluded.player_id,assigned_by=excluded.assigned_by,assigned_at=now()", [id, entry.id, target.account_id, target.player_id, actor.id]);
+    else await tx.query("DELETE FROM br_entry_bindings WHERE room_id=$1 AND entry_id=$2", [id, entry.id]);
+  }
+  await tx.query("INSERT INTO br_player_binding_audit(room_id,actor_id,action,entry_ids,before_bindings,after_binding) VALUES($1,$2,$3,$4,$5,$6)", [id, actor.id, command.action, JSON.stringify(changed.map((entry) => entry.id)), JSON.stringify(previous.filter((binding) => selected.has(binding.entry_id))), target ? JSON.stringify(target) : null]);
+  return { changed: changed.length };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/store.mjs
+var fail8 = (c) => {
+  throw Error(c);
+};
+async function gloryState(tx, id) {
+  return (await tx.query("SELECT state FROM glory_events WHERE id=$1", [id])).rows[0]?.state;
+}
+function matches(t) {
+  return t.remote?.matches || [];
+}
+function tournamentControlReady(t) {
+  if (t.status !== "live") return false;
+  if (t.apiGroups?.mode !== "challonge-api-groups") return true;
+  return ["live", "final_live"].includes(t.apiGroups.status) && !t.apiGroups.dirty && !t.apiGroups.pendingSources?.length;
+}
+function snapshot(t) {
+  const remote = t.remote;
+  return { id: t.id, title: remote?.title || t.title, status: t.status, phase: t.apiGroups?.status || t.stage, controlReady: tournamentControlReady(t), round: Math.max(0, ...matches(t).filter((m) => m.stage === "swiss").map((m) => m.round)), rounds: t.swissRounds, revision: t.revision || 1, entries: t.entries.map((e) => ({ id: e.id, playerId: e.playerId, displayName: e.name + (e.slot ? " \xB7 " + e.slot : "") })), matches: matches(t).map((m) => {
+    const live = t.liveMatches?.[m.id], battle2 = t.battleHistory?.[m.id] || live?.battle || m.battle;
+    const held = m.status === "complete" && live?.stadiumId && battle2 && battle2.syncState !== "verified" && !battle2.completedAt;
+    return { ...m, ...live || {}, target: m.stage === "elimination" ? t.finalTargetScore || 4 : t.targetScore || 4, battle: battle2, status: held ? live.status || "in_progress" : ["complete", "bye"].includes(m.status) ? "complete" : live?.status || m.status, ...held ? { resultReviewPending: true, scoreA: null, scoreB: null, winner: null } : {} };
+  }) };
+}
+async function save(tx, t, actor, command, before) {
+  t.revision = (t.revision || 0) + 1;
+  await tx.query("UPDATE glory_events SET state=$1 WHERE id=$2", [JSON.stringify(t), t.id]);
+  await tx.query("INSERT INTO glory_audit(event_id,actor_id,command,before_state) VALUES($1,$2,$3,$4)", [t.id, actor.id, JSON.stringify(command), JSON.stringify(before)]);
+}
+async function gloryTournamentCommand(tx, id, actor, op, config) {
+  const before = await gloryState(tx, id);
+  if (!before) fail8("SOURCE_NOT_CONFIGURED");
+  if (!tournamentControlReady(before)) fail8("TOURNAMENT_NOT_LIVE");
+  if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id])).rows.length) fail8("CHALLONGE_SYNC_BUSY");
+  const t = structuredClone(before);
+  t.liveMatches ||= {};
+  const m = matches(t).find((m2) => m2.id === op.matchId), admin = ["admin", "owner", "head_judge"].includes(actor.role);
+  if (!m?.a || !m.b || m.status !== "pending") fail8("MATCH_UNAVAILABLE");
+  if (t.apiGroups?.mode === "challonge-api-groups" && m.stage !== (t.apiGroups.status === "final_live" || t.format === "elimination" ? "elimination" : "swiss")) fail8("MATCH_UNAVAILABLE");
+  const current = t.liveMatches[m.id], stadium = config.stadiums.find((s) => s.id === (op.stadiumId || current?.stadiumId)), identitySource = applyPlayerBindings(snapshot(t), await loadPlayerBindings(tx, id));
+  if (op.type === "assign") {
+    if (!admin && actor.role !== "mc") fail8("MC_REQUIRED");
+    if (!stadium?.active || !stadium.available) fail8("STADIUM_UNAVAILABLE");
+    if (current?.stadiumId || Object.entries(t.liveMatches).some(([key, v]) => key !== m.id && v.stadiumId === stadium.id && matches(t).some((x) => x.id === key && x.status === "pending"))) fail8("STADIUM_BUSY");
+    const identities = [m.a, m.b].map((id2) => identitySource.entries.find((e) => e.id === id2)?.playerId).filter(Boolean);
+    if (identities.length === 2 && identities[0] === identities[1]) fail8("SELF_SLOT_RULING_REQUIRED");
+    if (matches(t).some((x) => x.id !== m.id && x.status === "pending" && t.liveMatches[x.id]?.stadiumId && [x.a, x.b].some((id2) => identities.includes(identitySource.entries.find((e) => e.id === id2)?.playerId)))) fail8("PLAYER_BUSY");
+    t.liveMatches[m.id] = { stadiumId: stadium.id, status: "assigned", callSequence: 0 };
+  } else if (["open_match", "arrival", "call_player", "finish", "void_finish", "administrative_result", "void_administrative_result", "complete_match"].includes(op.type)) {
+    const projected = identitySource, view = projected.matches.find((x) => x.id === m.id), target = view.target;
+    const own = op.type === "open_match" ? resolveOpenStadium(projected, config, actor, view, op.stadiumId) : requireBattleJudge(config, actor, current?.stadiumId);
+    const live = current ? { ...current, battle: current.battle || t.battleHistory?.[m.id] } : void 0;
+    const result = applyBattleCommand(m, live, op, { actorId: actor.id, stadiumId: own.id, target, canAdjudicate: admin });
+    if (op.type === "complete_match") fail8("CHALLONGE_SYNC_REQUIRED");
+    t.liveMatches[m.id] = result.live;
+    t.battleHistory ||= {};
+    t.battleHistory[m.id] = structuredClone(result.live.battle);
+  } else {
+    if (!current?.stadiumId) fail8("ASSIGN_REQUIRED");
+    const own = config.stadiums.find((s) => s.id === current.stadiumId);
+    if (!own?.active || !own.available) fail8("STADIUM_UNAVAILABLE");
+    if (actor.role === "judge" && ![own?.assignedJudge, own?.backupJudge].includes(actor.id)) fail8("JUDGE_NOT_ASSIGNED");
+    if (op.type === "call") {
+      if (!admin && !["mc", "judge"].includes(actor.role)) fail8("STAFF_REQUIRED");
+      if (!["assigned", "called"].includes(current.status)) fail8("MATCH_NOT_WAITING");
+      if (current.lastCalledAt && Date.now() - Date.parse(current.lastCalledAt) < 15e3) fail8("RECALL_COOLDOWN");
+      Object.assign(current, { status: "called", callSequence: (current.callSequence || 0) + 1, lastCalledAt: (/* @__PURE__ */ new Date()).toISOString() });
+    } else if (op.type === "start") {
+      if (current.battle || t.battleHistory?.[m.id]) fail8("INDIVIDUAL_ARRIVALS_REQUIRED");
+      if (!admin && actor.role !== "judge") fail8("JUDGE_NOT_ASSIGNED");
+      if (current.status !== "called" || op.arrivalConfirmed !== true) fail8("ARRIVAL_CONFIRMATION_REQUIRED");
+      current.status = "in_progress";
+    } else if (op.type === "confirm_result") {
+      if (current.battle || t.battleHistory?.[m.id]) fail8("DERIVED_BATTLE_SCORE_REQUIRED");
+      fail8("CHALLONGE_SYNC_REQUIRED");
+    } else if (op.type === "transfer") {
+      if (!admin || op.confirmed !== true || typeof op.reason !== "string" || !op.reason.trim()) fail8("AUTHORIZED_TRANSFER_REQUIRED");
+      if (!stadium?.active || !stadium.available || stadium.id === current.stadiumId || Object.entries(t.liveMatches).some(([key, v]) => key !== m.id && v.stadiumId === stadium.id && matches(t).some((x) => x.id === key && x.status === "pending"))) fail8("TRANSFER_TARGET_UNAVAILABLE");
+      current.stadiumId = stadium.id;
+    } else fail8("INVALID_SOURCE_COMMAND");
+  }
+  await save(tx, t, actor, op, before);
+  const source2 = snapshot(t);
+  return { source: source2, match: source2.matches.find((x) => x.id === m.id) };
+}
+function gloryService(repo2, { sync = null } = {}) {
+  return async (action, id, actor, input) => {
+    if (["directory", "directory_update", "claim"].includes(action)) return judgeDirectory(repo2)(action, id, actor, input);
+    if (!actor?.id || !["owner", "admin"].includes(actor.role) || actor.aal !== "aal2") fail8("STAFF_MFA_REQUIRED");
+    if (["sync", "remote", "configure", "connection", "native_auth", "restore"].includes(action)) {
+      if (!sync) fail8("CHALLONGE_NOT_CONFIGURED");
+      return sync(action, id, actor, input);
+    }
+    return repo2.transaction(async (tx) => {
+      if (action === "list") return { events: (await tx.query("SELECT id,state FROM glory_events ORDER BY id")).rows.map((x) => ({ id: x.id, title: x.state.title, status: x.state.status, entries: x.state.entries.length })) };
+      if (!/^[0-9a-f-]{36}$/i.test(id || "")) fail8("INVALID_EVENT_ID");
+      const before = await gloryState(tx, id), r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (action === "read") {
+        if (!before) fail8("EVENT_NOT_FOUND");
+        return { matchBattles: Object.fromEntries(snapshot(before).matches.filter((m) => m.battle).map((m) => [m.id, publicBattle({ battle: m.battle, status: m.status }, { target: m.target || 4 })])), state: before, revision: String(r.revision), standings: before.remote?.entries.map((e) => ({ id: e.id, rank: e.rank, group: e.groupId, ...e.statistics })) || [], results: before.remote?.entries.filter((e) => e.rank).map((e) => ({ id: e.id, rank: e.rank })) || [], groups: [...new Set(before.entries.map((e) => e.group).filter(Boolean))] };
+      }
+      if (actor.preview === true && r && r.config.previewOnly !== true) fail8("DEMO_CANNOT_CHANGE_REAL_ROOM");
+      if (action !== "command") fail8("INVALID_ACTION");
+      if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail8("INVALID_REQUEST_ID");
+      const c = input.command, hash4 = createHash2("sha256").update(JSON.stringify(c)).digest("hex");
+      const old = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id, actor.id, input.requestId])).rows[0];
+      if (old) {
+        if (old.fingerprint !== hash4) fail8("REQUEST_ID_REUSED");
+        return old.result;
+      }
+      if (c?.type === "create") {
+        if (before) fail8("EVENT_ALREADY_EXISTS");
+        const settings = validateSettings(c.config);
+        if (!Number.isInteger(c.stadiumQuantity) || c.stadiumQuantity < 1 || c.stadiumQuantity > 12) fail8("INVALID_STADIUM_QUANTITY");
+        const t = { ...settings, id, status: "draft", stage: "registration", entries: [], rounds: [], warnings: [], seedOrder: [], placementRounds: [], liveMatches: {}, engine: "challonge-v2.1" };
+        const cfg = configFixture(c.stadiumQuantity);
+        cfg.judges = [];
+        cfg.previewOnly = actor.preview === true;
+        await tx.query("INSERT INTO glory_events VALUES($1,$2)", [id, JSON.stringify(t)]);
+        await tx.query("INSERT INTO br_rooms(id,config) VALUES($1,$2)", [id, JSON.stringify(cfg)]);
+      } else {
+        if (!before) fail8("EVENT_NOT_FOUND");
+        if (String(r.revision) !== String(input.expected)) fail8("REVISION_CONFLICT");
+        if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id])).rows.length) fail8("CHALLONGE_SYNC_BUSY");
+        if (before.sourceSlug && c.type !== "organizer_plan") fail8("CHALLONGE_IS_AUTHORITATIVE");
+        if (before.status !== "draft") fail8("DRAFT_REQUIRED");
+        let t = structuredClone(before);
+        if (c.type === "organizer_plan") {
+          if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id])).rows.length) fail8("CHALLONGE_SYNC_BUSY");
+          editOrganizerPlan(t, c.command);
+        } else if (c.type === "edit") {
+          const settings = validateSettings(c.config);
+          if (t.entries.some((e) => e.group && !groupLabels(settings.groupCount).includes(e.group))) fail8("GROUP_STILL_HAS_ENTRIES");
+          t = { ...t, ...settings };
+        } else if (c.type === "add") {
+          if (!Array.isArray(c.entries) || !c.entries.length || t.entries.length + c.entries.length > 4096) fail8("INVALID_ROSTER");
+          for (const e of c.entries) {
+            if (!/^[a-f0-9-]{36}$/i.test(e.id) || t.entries.some((x) => x.id === e.id) || typeof e.name !== "string" || !e.name.trim() || e.name.length > 80 || String(e.playerId || "").length > 100 || String(e.slot || "").length > 40 || e.group && !/^(?:[A-Z]|G\d+)$/.test(e.group)) fail8("INVALID_ENTRY");
+            t.entries.push({ id: e.id, name: e.name.trim(), playerId: e.playerId || null, slot: e.slot || "", group: e.group || "", checkedIn: false, withdrawn: false });
+          }
+        } else if (c.type === "group") planGroup(t, c);
+        else if (c.type === "group_batch") planGroups(t, c);
+        else if (c.type === "group_position") moveGroupPosition(t, c);
+        else if (c.type === "checkin_all") {
+          for (const e of t.entries) e.checkedIn = true;
+        } else if (c.type === "checkin") {
+          const e = t.entries.find((e2) => e2.id === c.id);
+          if (!e) fail8("ENTRY_NOT_FOUND");
+          e.checkedIn = c.value === true;
+        } else if (c.type === "seeds") {
+          if (!Array.isArray(c.ids) || new Set(c.ids).size !== t.entries.length || c.ids.length !== t.entries.length || c.ids.some((id2) => !t.entries.some((e) => e.id === id2))) fail8("INVALID_SEED");
+          t.seedOrder = c.ids;
+        } else fail8("USE_CHALLONGE_CONTROL");
+        if (t.apiGroups?.mode === "challonge-api-groups") {
+          t.apiGroups.dirty = true;
+          delete t.apiGroups.previewFingerprint;
+        }
+        await save(tx, t, actor, c, before);
+        await tx.query("UPDATE br_rooms SET revision=revision+1 WHERE id=$1", [id]);
+      }
+      const result = { ok: true, id };
+      await tx.query("INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)", [id, actor.id, input.requestId, hash4, JSON.stringify(result)]);
+      return result;
+    });
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/push-runtime.mjs
+var fail9 = (code) => {
+  throw Error(code);
+};
+var hash2 = (value) => createHash3("sha256").update(value).digest("hex");
+var bindings = (rows) => rows.map((r) => ({ entryId: r.entry_id, accountId: r.account_id }));
+var uuid2 = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+function validateSubscription(subscription) {
+  if (!subscription || typeof subscription.endpoint !== "string" || subscription.endpoint.length > 2048) fail9("INVALID_PUSH_SUBSCRIPTION");
+  let u;
+  try {
+    u = new URL(subscription.endpoint);
+  } catch {
+    fail9("INVALID_PUSH_SUBSCRIPTION");
+  }
+  const host = u.hostname.toLowerCase();
+  const safe = ["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"].includes(host) || host.endsWith(".push.apple.com") || host.endsWith(".notify.windows.com") || host.endsWith(".notify.live.net");
+  if (u.protocol !== "https:" || !safe || u.username || u.password || u.hash || u.port && u.port !== "443") fail9("INVALID_PUSH_ENDPOINT");
+  const { p256dh, auth } = subscription.keys || {};
+  if (typeof p256dh !== "string" || typeof auth !== "string" || !/^[-_A-Za-z0-9]{86,88}={0,2}$/.test(p256dh) || !/^[-_A-Za-z0-9]{22,24}={0,2}$/.test(auth)) fail9("INVALID_PUSH_KEYS");
+  const p = Buffer2.from(p256dh, "base64url"), a = Buffer2.from(auth, "base64url");
+  if (p.length !== 65 || p[0] !== 4 || a.length !== 16) fail9("INVALID_PUSH_KEYS");
+  return { endpoint: u.href, keys: { p256dh, auth } };
+}
+async function queueCallPush(tx, roomId, source2, match, stadium, operation) {
+  if (match?.status !== "called" || !stadium) return;
+  const intents = planCallPush({ roomId, match, stadium, operation, bindings: bindings(await loadPlayerBindings(tx, roomId)) });
+  for (const intent of intents) {
+    await tx.query("INSERT INTO br_push_events(id,room_id,intent,expires_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [intent.id, roomId, JSON.stringify(intent), intent.expiresAt]);
+    const devices = (await tx.query("SELECT d.endpoint_hash,d.device_id FROM br_push_devices d JOIN br_push_room_subscriptions s ON s.endpoint_hash=d.endpoint_hash WHERE d.account_id=$1 AND s.account_id=$1 AND s.room_id=$2 AND d.active AND s.enabled", [intent.accountId, roomId])).rows;
+    for (const device of devices) await tx.query("INSERT INTO br_push_deliveries(id,event_id,endpoint_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [pushDeliveryKey(intent, String(device.device_id)), intent.id, device.endpoint_hash]);
+  }
+}
+function pushRuntime(repo2, { publicKey: publicKey2 = "", privateKey = "", subject = "", send = null } = {}) {
+  const enabled = !!(publicKey2 && privateKey && subject && send);
+  async function action(name, roomId, actor, input = {}) {
+    if (!actor?.id || actor.preview || !actor.emailVerified) fail9("AUTH_REQUIRED");
+    if (name === "push_unsubscribe") {
+      if (!uuid2(input.deviceId)) fail9("INVALID_PUSH_DEVICE");
+      await repo2.transaction(async (tx) => {
+        if (input.allRooms === true) await tx.query("UPDATE br_push_room_subscriptions SET enabled=false WHERE account_id=$1 AND endpoint_hash IN (SELECT endpoint_hash FROM br_push_devices WHERE account_id=$1 AND device_id=$2)", [actor.id, input.deviceId]);
+        else await tx.query("UPDATE br_push_room_subscriptions SET enabled=false WHERE room_id=$1 AND account_id=$2 AND endpoint_hash IN (SELECT endpoint_hash FROM br_push_devices WHERE account_id=$2 AND device_id=$3)", [roomId, actor.id, input.deviceId]);
+      });
+      return { ok: true, subscribed: false };
+    }
+    return repo2.transaction(async (tx) => {
+      const state2 = await gloryState(tx, roomId);
+      if (!state2) fail9("EVENT_NOT_FOUND");
+      const current = await loadPlayerBindings(tx, roomId), known = new Set(state2.entries.map((e) => e.id));
+      const mine = current.filter((b) => b.account_id === actor.id && actor.playerIds?.includes(b.player_id) && known.has(b.entry_id)).map((b) => b.entry_id);
+      const subscribed = uuid2(input.deviceId) && (await tx.query("SELECT 1 FROM br_push_devices d JOIN br_push_room_subscriptions s ON s.endpoint_hash=d.endpoint_hash WHERE d.account_id=$1 AND d.device_id=$2 AND d.active AND s.room_id=$3 AND s.account_id=$1 AND s.enabled LIMIT 1", [actor.id, input.deviceId, roomId])).rows.length > 0;
+      if (name === "push_config") return { enabled: enabled && mine.length > 0, publicKey: enabled ? publicKey2 : null, subscribed: !!subscribed, ...!enabled ? { reason: "SERVER_PUSH_NOT_CONFIGURED" } : !mine.length ? { reason: "PLAYER_BINDING_REQUIRED" } : {} };
+      if (name !== "push_subscribe") fail9("INVALID_PUSH_ACTION");
+      if (!enabled) fail9("SERVER_PUSH_NOT_CONFIGURED");
+      if (!mine.length) fail9("PLAYER_BINDING_REQUIRED");
+      if (!uuid2(input.deviceId)) fail9("INVALID_PUSH_DEVICE");
+      const s = validateSubscription(input.subscription), endpointHash = hash2(s.endpoint);
+      const old = (await tx.query("SELECT account_id FROM br_push_devices WHERE endpoint_hash=$1 FOR UPDATE", [endpointHash])).rows[0];
+      if (old && old.account_id !== actor.id) await tx.query("UPDATE br_push_room_subscriptions SET enabled=false WHERE endpoint_hash=$1", [endpointHash]);
+      await tx.query("INSERT INTO br_push_devices(endpoint_hash,device_id,account_id,endpoint,p256dh,auth) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(endpoint_hash) DO UPDATE SET device_id=excluded.device_id,account_id=excluded.account_id,endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,active=true,updated_at=now()", [endpointHash, input.deviceId, actor.id, s.endpoint, s.keys.p256dh, s.keys.auth]);
+      await tx.query("INSERT INTO br_push_room_subscriptions(room_id,endpoint_hash,account_id) VALUES($1,$2,$3) ON CONFLICT(room_id,endpoint_hash) DO UPDATE SET account_id=excluded.account_id,enabled=true", [roomId, endpointHash, actor.id]);
+      return { ok: true, subscribed: true };
+    });
+  }
+  async function flush(limit = 8) {
+    if (!enabled) return { configured: false, attempted: 0 };
+    let attempted = 0;
+    for (let i = 0; i < limit; i++) {
+      const job = await repo2.transaction(async (tx) => {
+        await tx.query("UPDATE br_push_deliveries d SET state='expired' FROM br_push_events e WHERE d.event_id=e.id AND e.expires_at<=now() AND d.state IN ('pending','sending')");
+        const row = (await tx.query("SELECT d.id,d.endpoint_hash,e.intent,p.endpoint,p.p256dh,p.auth,p.account_id,p.active,s.enabled FROM br_push_deliveries d JOIN br_push_events e ON e.id=d.event_id JOIN br_push_devices p ON p.endpoint_hash=d.endpoint_hash LEFT JOIN br_push_room_subscriptions s ON s.endpoint_hash=p.endpoint_hash AND s.room_id=e.room_id AND s.account_id=p.account_id WHERE d.state IN ('pending','sending') AND d.next_attempt_at<=now() AND (d.lease_until IS NULL OR d.lease_until<now()) AND e.expires_at>now() ORDER BY e.created_at LIMIT 1 FOR UPDATE OF d SKIP LOCKED")).rows[0];
+        if (!row) return null;
+        const t = await gloryState(tx, row.intent.roomId), config = (await tx.query("SELECT config FROM br_rooms WHERE id=$1", [row.intent.roomId])).rows[0]?.config, source2 = t ? snapshot(t) : null, match = source2?.matches.find((m) => m.id === row.intent.matchId), stadium = config?.stadiums.find((s) => s.id === row.intent.stadiumId);
+        const message = row.active && row.enabled && row.account_id === row.intent.accountId ? prepareCallPush(row.intent, { roomId: row.intent.roomId, match, stadium, bindings: bindings(await loadPlayerBindings(tx, row.intent.roomId)) }) : null;
+        if (!message) {
+          await tx.query("UPDATE br_push_deliveries SET state='cancelled' WHERE id=$1", [row.id]);
+          return { cancelled: true };
+        }
+        await tx.query("UPDATE br_push_deliveries SET state='sending',attempts=attempts+1,lease_until=now()+interval '20 seconds' WHERE id=$1", [row.id]);
+        return { ...row, message };
+      });
+      if (!job) break;
+      if (job.cancelled) continue;
+      attempted++;
+      let status = 0;
+      try {
+        const result = await send({ endpoint: job.endpoint, keys: { p256dh: job.p256dh, auth: job.auth } }, JSON.stringify(job.message.payload), { TTL: job.message.ttlSeconds, topic: job.message.topic, timeout: 8e3, vapidDetails: { subject, publicKey: publicKey2, privateKey } });
+        status = result?.statusCode || 201;
+      } catch (error) {
+        status = Number(error?.statusCode) || 0;
+      }
+      await repo2.transaction(async (tx) => {
+        if ([404, 410].includes(status)) {
+          await tx.query("UPDATE br_push_devices SET active=false WHERE endpoint_hash=$1", [job.endpoint_hash]);
+          await tx.query("UPDATE br_push_deliveries SET state='expired',provider_status=$1,lease_until=NULL WHERE id=$2", [status, job.id]);
+        } else if (status >= 200 && status < 300) await tx.query("UPDATE br_push_deliveries SET state='accepted',provider_status=$1,accepted_at=now(),lease_until=NULL WHERE id=$2", [status, job.id]);
+        else if (status === 0 || status === 429 || status >= 500) await tx.query("UPDATE br_push_deliveries SET state='pending',provider_status=$1,next_attempt_at=now()+interval '10 seconds',lease_until=NULL WHERE id=$2", [status, job.id]);
+        else await tx.query("UPDATE br_push_deliveries SET state='rejected',provider_status=$1,lease_until=NULL WHERE id=$2", [status, job.id]);
+      });
+    }
+    return { configured: true, attempted };
+  }
+  return { action, flush, enabled };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/service.mjs
+import { createHash as createHash4 } from "node:crypto";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/chat.mjs
+var fail10 = (code) => {
+  throw Error(code);
+};
+var OFFICIAL_EMOTES = Object.freeze([{ id: "gg-fire", name: "On Fire", shortcode: ":ggfire:", category: "GG", glyph: "\u{1F525}", obsSafe: true }, { id: "gg-rip", name: "Let It Rip", shortcode: ":letrip:", category: "Battle", glyph: "\u2694\uFE0F", obsSafe: true }, { id: "gg-wow", name: "Walao", shortcode: ":walao:", category: "GG", glyph: "\u{1F632}", obsSafe: true }]);
+function safeText(value) {
+  if (typeof value !== "string") fail10("TEXT_REQUIRED");
+  const text = value.normalize("NFC").trim(), scan = text.normalize("NFKC").replace(/[\u200b-\u200d\ufeff]/g, "");
+  if (!text || [...text].length > 500) fail10("MESSAGE_1_TO_500");
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(text)) fail10("INVALID_CONTROL_CHARACTER");
+  if (/(?:https?:|www\.|[a-z0-9-]+\s*(?:\.|\[dot\])\s*(?:com|net|org|my|io|gg|xyz)\b|(?:mailto|javascript|data):)/i.test(scan)) fail10("EXTERNAL_LINK_BLOCKED");
+  if (/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(scan) || /(?:\+?60|0)\d[\d -]{7,12}\d/.test(scan)) fail10("PRIVATE_CONTACT_BLOCKED");
+  if (/\b(?:fuck|nigger|porn|casino)\b/i.test(scan)) fail10("MODERATION_REVIEW_REQUIRED");
+  return text;
+}
+function requireChat(actor, member, now) {
+  if (!actor?.id) fail10("AUTH_REQUIRED");
+  if (!actor.emailVerified) fail10("VERIFIED_ACCOUNT_REQUIRED");
+  if (!member?.canChat || !["adult_verified", "guardian_approved"].includes(member.ageApproval)) fail10("CHAT_APPROVAL_REQUIRED");
+  if (member.bannedUntil === "permanent" || Date.parse(member.bannedUntil || 0) > now) fail10("USER_BANNED");
+  if (Date.parse(member.mutedUntil || 0) > now) fail10("USER_MUTED");
+}
+function validateMessage(input, emotes = OFFICIAL_EMOTES) {
+  if (input.kind === "emote") {
+    const e = emotes.find((e2) => e2.id === input.emoteId && e2.disabled !== true);
+    if (!e) fail10("EMOTE_UNAVAILABLE");
+    return { kind: "emote", emoteId: e.id, text: "" };
+  }
+  if (input.kind !== "text") fail10("INVALID_MESSAGE_KIND");
+  return { kind: "text", text: safeText(input.text), emoteId: null };
+}
+function publicMessage(row) {
+  return {
+    id: String(row.id),
+    kind: row.kind,
+    text: row.deleted ? "[Message removed]" : row.text,
+    emoteId: row.deleted ? null : row.emoteId,
+    displayName: row.displayName,
+    badges: row.badges || [],
+    createdAt: row.createdAt,
+    replyTo: row.replyTo || null,
+    deleted: !!row.deleted,
+    systemKey: row.systemKey || null
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/source-adapter.mjs
+async function readRawSource(tx, id) {
+  const t = await gloryState(tx, id);
+  if (!t) throw Error("EVENT_NOT_FOUND");
+  return snapshot(t);
+}
+async function readSource(tx, id) {
+  return applyPlayerBindings(await readRawSource(tx, id), await loadPlayerBindings(tx, id));
+}
+async function tournamentCommand(tx, id, actor, command, config) {
+  if (!await gloryState(tx, id)) throw Error("EVENT_NOT_FOUND");
+  return gloryTournamentCommand(tx, id, actor, command, config);
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/service.mjs
+var fail11 = (code) => {
+  throw Error(code);
+};
+function staff(actor, roles = ["owner", "admin", "mc"]) {
+  if (!actor?.id) fail11("AUTH_REQUIRED");
+  if (actor.aal !== "aal2" || !roles.includes(actor.role)) fail11("STAFF_MFA_REQUIRED");
+}
+var cleanId = (id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+function roomActor(actor, config) {
+  if (!actor) return null;
+  if (["owner", "admin", "mc"].includes(actor.role)) return actor;
+  const judge = config.judges.find((j) => j.id === actor.id && j.active);
+  return { ...actor, role: actor.emailVerified && judge ? judge.headJudge ? "head_judge" : "judge" : "player" };
+}
+function sourcePermission(actor, operation) {
+  if (!operation || !["assign", "call", "start", "transfer", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "administrative_result", "void_administrative_result", "complete_match"].includes(operation.type)) fail11("INVALID_SOURCE_COMMAND");
+  const admin = ["owner", "admin", "head_judge"].includes(actor.role);
+  if (operation.type === "assign" && !admin && actor.role !== "mc") fail11("MC_REQUIRED");
+  if (operation.type === "transfer" && !admin) fail11("AUTHORIZED_TRANSFER_REQUIRED");
+  if (["administrative_result", "void_administrative_result"].includes(operation.type) && !admin) fail11("HEAD_JUDGE_REQUIRED");
+  if (["start", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "complete_match"].includes(operation.type) && !admin && actor.role !== "judge") fail11("JUDGE_NOT_ASSIGNED");
+}
+function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = null } = {}) {
+  async function room(tx, id) {
+    const { rows } = await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id]);
+    if (!rows[0]?.config.enabled) fail11("ROOM_DISABLED");
+    return rows[0];
+  }
+  async function member(tx, id, actor) {
+    if (!actor?.id) return null;
+    return (await tx.query("SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2", [id, actor.id])).rows[0]?.profile || null;
+  }
+  async function system(tx, id, key, text) {
+    const old = await tx.query("SELECT message_id FROM br_system_events WHERE room_id=$1 AND event_id=$2", [id, key]);
+    if (old.rows.length) return;
+    const record = { kind: "system", text, displayName: "GG SYSTEM", badges: ["SYSTEM"], createdAt: (/* @__PURE__ */ new Date()).toISOString(), systemKey: key, obsApproved: true };
+    const r = await tx.query("INSERT INTO br_messages(room_id,record) VALUES($1,$2) RETURNING id", [id, JSON.stringify(record)]);
+    await tx.query("INSERT INTO br_system_events VALUES($1,$2,$3)", [id, key, r.rows[0].id]);
+  }
+  async function flushOutbox(id) {
+    return repo2.transaction(async (tx) => {
+      const pending = (await tx.query("SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100", [id])).rows;
+      for (const e of pending) {
+        await system(tx, id, e.event_id, e.text);
+        await tx.query("UPDATE br_room_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2", [id, e.event_id]);
+      }
+    });
+  }
+  async function control(id, actor, input) {
+    if (!cleanId(id)) fail11("INVALID_ROOM");
+    if (!actor?.id) fail11("AUTH_REQUIRED");
+    if (actor.preview !== true && !allowAuthenticatedPreview) fail11("SOURCE_MUTATION_NOT_CONFIGURED");
+    if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail11("INVALID_REQUEST_ID");
+    if (synchronizer && ["confirm_result", "complete_match"].includes(input.command?.operation?.type)) {
+      const remote = await repo2.transaction((tx) => gloryState(tx, id));
+      if (remote?.sourceSlug || remote?.apiGroups?.mode === "challonge-api-groups") {
+        const op = input.command.operation;
+        let a = op.a, b = op.b;
+        if (op.type === "complete_match") {
+          if (op.confirmed !== true) fail11("MATCH_COMPLETION_CONFIRM_REQUIRED");
+          const match = remote.remote?.matches.find((m) => m.id === op.matchId), live = remote.liveMatches?.[op.matchId], ledger2 = live?.battle || remote.battleHistory?.[op.matchId];
+          if (!match || !ledger2) fail11("BATTLE_NOT_OPEN");
+          const target = match.stage === "elimination" ? remote.finalTargetScore || 4 : remote.targetScore || 4;
+          let canAdjudicate = false;
+          if (hasAdministrativeResult({ battle: ledger2 })) {
+            canAdjudicate = await repo2.transaction(async (tx) => {
+              const current = await room(tx, id);
+              current.config = await hydrateJudges(tx, current.config);
+              const resolved = roomActor(actor, current.config);
+              if (!["owner", "admin", "head_judge"].includes(resolved?.role)) fail11("HEAD_JUDGE_REQUIRED");
+              staff(resolved, ["owner", "admin", "head_judge"]);
+              return true;
+            });
+          }
+          const scores = match.status === "complete" ? battleScores({ battle: ledger2 }) : applyBattleCommand(match, { ...live, battle: ledger2 }, op, { actorId: actor.id, stadiumId: live?.stadiumId, target, canAdjudicate }).scores;
+          a = scores.a;
+          b = scores.b;
+        }
+        return synchronizer("remote", id, actor, { operation: remote.apiGroups ? "api_score" : "score", matchId: op.matchId, a, b, completeBattle: op.type === "complete_match" || void 0, expected: input.expected, requestId: input.requestId });
+      }
+    }
+    const result = await repo2.transaction(async (tx) => {
+      const r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (!r?.config.enabled) fail11("ROOM_DISABLED");
+      if (actor.preview === true && r.config.previewOnly !== true) fail11("DEMO_CANNOT_CHANGE_REAL_ROOM");
+      r.config = await hydrateJudges(tx, r.config);
+      actor = roomActor(actor, r.config);
+      staff(actor, ["owner", "admin", "mc", "judge", "head_judge"]);
+      const command = input.command;
+      sourcePermission(actor, command?.operation);
+      const hash4 = createHash4("sha256").update(JSON.stringify(command)).digest("hex");
+      const receipt = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id, actor.id, input.requestId])).rows[0];
+      if (actor.role === "judge") {
+        const match2 = (await readSource(tx, id)).matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
+        if (command.operation?.type === "complete_match" && hasAdministrativeResult(match2)) fail11("HEAD_JUDGE_REQUIRED");
+        const own = r.config.stadiums.filter((s2) => s2.active && s2.available && [s2.assignedJudge, s2.backupJudge].includes(actor.id));
+        const stadium = r.config.stadiums.find((s2) => s2.id === (match2?.stadiumId || (opening ? command.operation.stadiumId || own.length === 1 && own[0].id : null)));
+        if (!stadium || ![stadium.assignedJudge, stadium.backupJudge].includes(actor.id)) fail11("JUDGE_NOT_ASSIGNED");
+      }
+      if (receipt) {
+        if (receipt.fingerprint !== hash4) fail11("REQUEST_ID_REUSED");
+        return receipt.result;
+      }
+      if (input.expected !== String(r.revision)) fail11("REVISION_CONFLICT");
+      const beforeSource = await readSource(tx, id), beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
+      const { source: source2, match } = await tournamentCommand(tx, id, actor, command.operation, r.config), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
+      let event;
+      const stadiumNumber = s.label || s.number;
+      if (["call", "open_match"].includes(command.operation.type)) event = { id: `call:${match.id}:${match.callSequence}`, text: `${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${stadiumNumber}.` };
+      if (command.operation.type === "call_player") event = { id: `call-player:${match.id}:${match.callSequence}`, text: `${names.get(command.operation.side === "a" ? match.a : match.b)}, please proceed to Stadium ${stadiumNumber}.` };
+      if (command.operation.type === "arrival" && beforeMatch?.status !== "in_progress" && match.status === "in_progress") event = { id: `start:${match.id}:${source2.revision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
+      if (command.operation.type === "start") event = { id: `start:${match.id}:${source2.revision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
+      if (command.operation.type === "transfer") event = { id: `transfer:${match.id}:${source2.revision}`, text: `${names.get(match.a)} VS ${names.get(match.b)} \u2014 moved to Stadium ${stadiumNumber}.` };
+      if (["confirm_result", "complete_match"].includes(command.operation.type)) event = { id: `result:${match.id}:${match.resultRevision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.scoreA > match.scoreB ? match.a : match.b)} WINS ${Math.max(match.scoreA, match.scoreB)}\u2013${Math.min(match.scoreA, match.scoreB)} (PREVIEW).` };
+      if (event) await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id, event.id, event.text]);
+      if (["call", "open_match", "call_player", "transfer"].includes(command.operation.type)) await queueCallPush(tx, id, source2, match, s, command.operation);
+      await tx.query("UPDATE br_rooms SET revision=revision+1 WHERE id=$1", [id]);
+      const out = { ok: true };
+      await tx.query("INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)", [id, actor.id, input.requestId, hash4, JSON.stringify(out)]);
+      return out;
+    });
+    await flushOutbox(id).catch(() => {
+    });
+    return result;
+  }
+  async function read(id, actor, input = {}) {
+    if (!cleanId(id)) fail11("INVALID_ROOM");
+    return repo2.transaction(async (tx) => {
+      const r = await room(tx, id), rawSource = await readRawSource(tx, id), bindings2 = await loadPlayerBindings(tx, id), source2 = applyPlayerBindings(rawSource, bindings2);
+      r.config = await hydrateJudges(tx, r.config);
+      actor = roomActor(actor, r.config);
+      let m = await member(tx, id, actor);
+      await observeVerifiedPlayers(tx, id, actor);
+      if (actor?.id && !m) {
+        m = { displayName: actor.displayName, synthetic: actor.preview === true, entryIds: source2.entries.filter((e) => actor.playerIds?.includes(e.playerId)).map((e) => e.id), canChat: false, ageApproval: "unknown" };
+        await tx.query("INSERT INTO br_members VALUES($1,$2,$3)", [id, actor.id, JSON.stringify(m)]);
+      }
+      if (actor?.id && actor.preview !== true && m) {
+        const fresh = personalEntryIds(rawSource, actor, bindings2);
+        if (JSON.stringify(fresh) !== JSON.stringify(m.entryIds)) {
+          m.entryIds = fresh;
+          await tx.query("UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3", [JSON.stringify(m), id, actor.id]);
+        }
+      }
+      const entryIds = m?.entryIds || [];
+      const limit = 60, before = String(input.before || "0"), after = String(input.after || "0");
+      if (!/^\d{1,18}$/.test(before) || !/^\d{1,18}$/.test(after)) fail11("INVALID_CURSOR");
+      const query = before !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3" : after !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id>$2 ORDER BY id ASC LIMIT $3" : "SELECT id,record FROM br_messages WHERE room_id=$1 ORDER BY id DESC LIMIT $2";
+      const args = before !== "0" || after !== "0" ? [id, before !== "0" ? before : after, limit] : [id, limit];
+      let messages = (await tx.query(query, args)).rows;
+      if (before !== "0" || after === "0") messages.reverse();
+      const online = Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'", [id])).rows[0].n);
+      const ready = source2.status === "live" && source2.controlReady !== false && !(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id])).rows.length;
+      const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
+      const matchGroup = (match) => match.stage === "elimination" ? "final" : match.groupId == null ? "A" : String(match.groupId);
+      const projectMatch = (match, details = false) => {
+        const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4 }) : null;
+        if (battle2) {
+          battle2.historyAvailable = true;
+          if (!details) battle2.events = [];
+          if (!ready && !battle2.completed) {
+            battle2.canComplete = false;
+            if (battle2.targetReached) battle2.syncState = "needs_review";
+          }
+          if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
+        }
+        return { id: match.id, a: match.a, b: match.b, playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2 };
+      };
+      const groups = [...new Set(source2.matches.map(matchGroup))], selectedGroup = groups.includes(String(input.competitionGroup)) ? String(input.competitionGroup) : source2.phase?.startsWith("final") && groups.includes("final") ? "final" : groups[0] || "A";
+      const competitionOffset = Number(input.competitionOffset || 0);
+      if (!Number.isSafeInteger(competitionOffset) || competitionOffset < 0) fail11("INVALID_CURSOR");
+      const groupMatches = source2.matches.filter((match) => matchGroup(match) === selectedGroup);
+      const out = {
+        id,
+        title: source2.title,
+        live: ready,
+        archived: r.config.archived === true,
+        phase: source2.phase || source2.status,
+        round: source2.round,
+        rounds: source2.rounds,
+        online,
+        onlineMetric: "active room identities in last 75 seconds",
+        revision: String(r.revision),
+        sourceRevision: source2.revision,
+        stadiums: projectStadiums(r.config, source2, entryIds),
+        myCalls: personalCall(r.config, source2, entryIds),
+        messages: messages.map((x) => publicMessage({ id: x.id, ...x.record })),
+        emotes: OFFICIAL_EMOTES,
+        viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: actor.aal === "aal2" && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
+      };
+      out.competition = { groups, selectedGroup, phase: source2.phase || source2.status, format: source2.format || "swiss", swissRounds: source2.rounds, matches: groupMatches.slice(competitionOffset, competitionOffset + 256).map((match) => projectMatch(match)), totalMatches: groupMatches.length, offset: competitionOffset, hasMore: competitionOffset + 256 < groupMatches.length };
+      if (input.detailMatchId != null) {
+        if (typeof input.detailMatchId !== "string" || input.detailMatchId.length > 200) fail11("INVALID_MATCH_ID");
+        const match = source2.matches.find((match2) => match2.id === input.detailMatchId);
+        out.matchDetail = match ? projectMatch(match, true) : null;
+      }
+      out.judgeClaim = actor?.aal === "aal2" && r.config.judges.some((j) => j.id === actor.id && j.active && !j.headJudge) ? r.config.stadiums.map((s) => ({ id: s.id, number: s.number, label: s.label || null, active: s.active, available: s.available, mine: s.assignedJudge === actor.id, claimed: !!s.assignedJudge })) : null;
+      out.removedMessageIds = (await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200", [id])).rows.map((r2) => String(r2.id));
+      const matchOffset = Number(input.matchOffset || 0), memberOffset = Number(input.memberOffset || 0);
+      if (!Number.isSafeInteger(matchOffset) || matchOffset < 0 || !Number.isSafeInteger(memberOffset) || memberOffset < 0) fail11("INVALID_CURSOR");
+      if (actor?.aal === "aal2" && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
+        const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
+        out.control = { ready, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role) }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ id: m2.id, a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName, status: m2.status, stadiumId: m2.stadiumId, ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id, memberOffset])).rows : [] };
+      }
+      if (out.control) {
+        const privateBindings = await listPlayerBindings(tx, id, rawSource, actor, r.config);
+        if (privateBindings) out.control.playerBindings = privateBindings;
+      }
+      return out;
+    });
+  }
+  async function mutate(id, actor, input) {
+    if (input.command?.type === "source") return control(id, actor, input);
+    if (!cleanId(id) || !actor?.id) fail11("AUTH_REQUIRED");
+    return repo2.transaction(async (tx) => {
+      const r = await room(tx, id);
+      if (actor.preview === true && r.config.previewOnly !== true) fail11("DEMO_CANNOT_CHANGE_REAL_ROOM");
+      r.config = await hydrateJudges(tx, r.config);
+      actor = roomActor(actor, r.config);
+      const config = r.config, command = input.command || {}, source2 = await readSource(tx, id), m = await member(tx, id, actor), now = Date.now();
+      if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail11("INVALID_REQUEST_ID");
+      const hash4 = createHash4("sha256").update(JSON.stringify(command)).digest("hex");
+      if (command.type === "send") requireChat(actor, m, now);
+      else if (command.type === "report") {
+        if (!actor.emailVerified) fail11("VERIFIED_ACCOUNT_REQUIRED");
+      } else staff(actor, command.type === "player_binding" ? ["owner", "admin", "head_judge"] : command.type === "source" ? ["owner", "admin", "mc", "judge", "head_judge"] : ["owner", "admin", "mc"]);
+      if (command.type === "player_binding" && !canManagePlayerBindings(actor)) fail11("PLAYER_BINDING_STAFF_REQUIRED");
+      const previous = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id, actor.id, input.requestId])).rows[0];
+      if (previous) {
+        if (previous.fingerprint !== hash4) fail11("REQUEST_ID_REUSED");
+        return previous.result;
+      }
+      if (command.type === "send") {
+        if (config.archived) fail11("ROOM_ARCHIVED");
+        const data = validateMessage(command), last = (await tx.query("SELECT record,created_at FROM br_messages WHERE room_id=$1 AND author_id=$2 ORDER BY id DESC LIMIT 1", [id, actor.id])).rows[0];
+        if (last) {
+          if (now - Date.parse(last.created_at) < Math.max(1, config.slowModeSeconds) * 1e3) fail11("SLOW_MODE");
+          if (now - Date.parse(last.created_at) < 6e4 && last.record.text === data.text && last.record.emoteId === data.emoteId) fail11("DUPLICATE_MESSAGE");
+        }
+        let replyTo = null;
+        if (command.replyTo) {
+          if (!/^\d{1,18}$/.test(command.replyTo)) fail11("INVALID_REPLY");
+          if (!(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND id=$2", [id, command.replyTo])).rows.length) fail11("REPLY_NOT_FOUND");
+          replyTo = command.replyTo;
+        }
+        const record = { ...data, displayName: m.displayName, badges: m.staffBadge ? [m.staffBadge] : [], createdAt: (/* @__PURE__ */ new Date()).toISOString(), replyTo, obsApproved: data.kind === "emote" && OFFICIAL_EMOTES.find((e) => e.id === data.emoteId)?.obsSafe === true };
+        await tx.query("INSERT INTO br_messages(room_id,author_id,client_id,record) VALUES($1,$2,$3,$4)", [id, actor.id, input.requestId, JSON.stringify(record)]);
+      } else if (command.type === "report") {
+        if (!/^\d{1,18}$/.test(String(command.messageId))) fail11("INVALID_MESSAGE");
+        if (!(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND id=$2", [id, command.messageId])).rows.length) fail11("MESSAGE_NOT_FOUND");
+        await tx.query("INSERT INTO br_reports VALUES($1,$2,$3,now()) ON CONFLICT DO NOTHING", [id, actor.id, command.messageId]);
+      } else {
+        if (input.expected !== String(r.revision)) fail11("REVISION_CONFLICT");
+        if (command.type === "player_binding") {
+          if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id])).rows.length) fail11("CHALLONGE_SYNC_BUSY");
+          await bindPlayerEntries(tx, id, await readRawSource(tx, id), actor, config, command);
+        } else if (["quantity", "stadium_update", "stadium_remove"].includes(command.type)) {
+          staff(actor, ["owner", "admin"]);
+          r.config = configureStadiums(config, command, source2, config.judges);
+        } else if (command.type === "judge_roster") {
+          staff(actor, ["owner", "admin"]);
+          if (command.action === "bind_account") {
+            if (!/^[0-9a-f-]{36}$/i.test(command.accountId || "")) fail11("INVALID_ACCOUNT_ID");
+            const profile = await member(tx, id, { id: command.accountId });
+            if (!profile?.displayName) fail11("ACCOUNT_MUST_LOGIN_FIRST");
+            if (config.judges.some((j) => j.id === command.accountId)) fail11("JUDGE_ALREADY_EXISTS");
+            config.judges.push({ id: command.accountId, displayName: profile.displayName, active: true });
+            await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [command.accountId, JSON.stringify({ displayName: profile.displayName, active: true, headJudge: false, synthetic: actor.preview === true })]);
+          } else {
+            if (command.action === "add" && actor.preview !== true) fail11("JUDGE_DIRECTORY_NOT_CONFIGURED");
+            if (!/^demo-judge-[1-9]\d*$/.test(command.judgeId || "") && !/^[0-9a-f-]{36}$/i.test(command.judgeId || "")) fail11("INVALID_JUDGE_ID");
+            if (command.action === "add" && !/^demo-judge-[1-9]\d*$/.test(command.judgeId || "")) fail11("INVALID_PREVIEW_JUDGE");
+            const judge = config.judges.find((j) => j.id === command.judgeId);
+            if (command.action === "add") {
+              if (judge) fail11("JUDGE_ALREADY_EXISTS");
+              config.judges.push({ id: command.judgeId, displayName: "DEMO JUDGE " + command.judgeId.split("-").at(-1), active: true });
+            } else if (command.action === "activate" || command.action === "deactivate") {
+              if (!judge) fail11("JUDGE_NOT_IN_ROSTER");
+              if (command.action === "deactivate" && source2.matches.some((m2) => m2.status === "in_progress" && config.stadiums.some((s) => s.id === m2.stadiumId && s.assignedJudge === judge.id))) fail11("JUDGE_HANDOVER_REQUIRED");
+              judge.active = command.action === "activate";
+            } else fail11("INVALID_JUDGE_ACTION");
+          }
+        } else if (command.type === "moderate") {
+          if (!["delete", "approve_obs", "feature", "reject_obs"].includes(command.action)) fail11("INVALID_MODERATION");
+          const target = (await tx.query("SELECT record FROM br_messages WHERE room_id=$1 AND id=$2", [id, String(command.messageId)])).rows[0];
+          if (!target) fail11("MESSAGE_NOT_FOUND");
+          if (command.action === "delete") {
+            target.record.deleted = true;
+            target.record.obsApproved = false;
+            target.record.featured = false;
+          } else if (command.action === "reject_obs") {
+            target.record.obsApproved = false;
+            target.record.featured = false;
+          } else {
+            target.record.obsApproved = true;
+            target.record.featured = command.action === "feature";
+          }
+          await tx.query("UPDATE br_messages SET record=$1 WHERE room_id=$2 AND id=$3", [JSON.stringify(target.record), id, String(command.messageId)]);
+        } else if (command.type === "member") {
+          staff(actor, ["owner", "admin"]);
+          const target = (await tx.query("SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2", [id, command.accountId])).rows[0];
+          if (!target) fail11("MEMBER_NOT_FOUND");
+          if (command.action === "approve_chat") {
+            if (!["adult_verified", "guardian_approved"].includes(command.ageApproval) || command.confirmed !== true) fail11("AGE_APPROVAL_CONFIRMATION_REQUIRED");
+            target.profile.canChat = true;
+            target.profile.ageApproval = command.ageApproval;
+            target.profile.approvedBy = actor.id;
+            target.profile.approvedAt = (/* @__PURE__ */ new Date()).toISOString();
+          } else if (command.action === "mute") target.profile.mutedUntil = new Date(now + 10 * 6e4).toISOString();
+          else if (command.action === "ban") target.profile.bannedUntil = command.permanent ? "permanent" : new Date(now + 60 * 6e4).toISOString();
+          else if (command.action === "unmute") {
+            target.profile.mutedUntil = null;
+            target.profile.bannedUntil = null;
+          } else fail11("INVALID_MEMBER_ACTION");
+          await tx.query("UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3", [JSON.stringify(target.profile), id, command.accountId]);
+        } else if (command.type === "settings") {
+          staff(actor, ["owner", "admin"]);
+          if (command.slowModeSeconds !== void 0) {
+            if (!Number.isInteger(command.slowModeSeconds) || command.slowModeSeconds < 1 || command.slowModeSeconds > 300) fail11("INVALID_SLOW_MODE");
+            config.slowModeSeconds = command.slowModeSeconds;
+          }
+          for (const key of ["archived", "overlayEnabled", "overlayPaused"]) if (command[key] !== void 0) {
+            if (typeof command[key] !== "boolean") fail11("INVALID_BOOLEAN");
+            config[key] = command[key];
+          }
+        } else fail11("INVALID_COMMAND");
+        await tx.query("UPDATE br_rooms SET config=$1,revision=revision+1 WHERE id=$2", [JSON.stringify(r.config), id]);
+        await tx.query("INSERT INTO br_moderation(room_id,actor_id,action,target) VALUES($1,$2,$3,$4)", [id, actor.id, command.type, command.messageId ? String(command.messageId) : command.stadiumId || null]);
+      }
+      const result = { ok: true };
+      await tx.query("INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)", [id, actor.id, input.requestId, hash4, JSON.stringify(result)]);
+      return result;
+    });
+  }
+  async function heartbeat(id, actor, sessionId) {
+    if (!cleanId(id) || !/^[0-9a-f-]{36}$/i.test(sessionId || "")) fail11("INVALID_SESSION");
+    return repo2.transaction(async (tx) => {
+      await room(tx, id);
+      const identity = actor?.id ? "account:" + actor.id : "guest:" + sessionId;
+      await tx.query("INSERT INTO br_presence VALUES($1,$2,now()) ON CONFLICT(room_id,identity) DO UPDATE SET seen_at=now()", [id, identity]);
+      await tx.query("DELETE FROM br_presence WHERE room_id=$1 AND seen_at<now()-interval '75 seconds'", [id]);
+      return { ok: true };
+    });
+  }
+  return { read, mutate, heartbeat, control, flushOutbox };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/challonge.mjs
+import { createHash as createHash5 } from "node:crypto";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/standings.mjs
+var fail12 = () => {
+  throw Error("CHALLONGE_INVALID_STANDINGS");
+};
+var stageKey = (stage, groupId) => stage + ":" + (groupId ?? "");
+function normalizeStandings(response, entries, { now = () => (/* @__PURE__ */ new Date()).toISOString() } = {}) {
+  if (!Array.isArray(response?.data) || response.data.length > 5e4 || !Array.isArray(response.meta?.stages) || response.meta.stages.length > 129 || typeof response.meta.final_stage_ready !== "boolean") fail12();
+  const known = new Set(entries.map((e) => String(e.id))), keys = /* @__PURE__ */ new Set();
+  const stages = response.meta.stages.map((s) => {
+    if (!["group", "final"].includes(s.stage) || s.stage === "group" && !/^\d+$/.test(String(s.group_id)) || s.stage === "final" && s.group_id != null || typeof s.name !== "string" || s.name.length > 160 || !Array.isArray(s.columns) || s.columns.length > 64) fail12();
+    const groupId = s.group_id == null ? null : String(s.group_id), key = stageKey(s.stage, groupId), columns = /* @__PURE__ */ new Set();
+    if (keys.has(key)) fail12();
+    keys.add(key);
+    return { stage: s.stage, groupId, name: s.name, columns: s.columns.map((c) => {
+      if (typeof c.key !== "string" || !c.key.length || c.key.length > 100 || typeof c.label !== "string" || c.label.length > 160 || columns.has(c.key)) fail12();
+      columns.add(c.key);
+      return { key: c.key, label: c.label };
+    }) };
+  });
+  const seen = /* @__PURE__ */ new Set();
+  const rows = response.data.map((item) => {
+    const a = item?.attributes, id = String(item?.relationships?.participant?.data?.id ?? "");
+    if (item?.type !== "standing" || !a || !known.has(id) || !["group", "final"].includes(a.stage) || a.stage === "final" && a.group_id != null || a.stage === "group" && !/^\d+$/.test(String(a.group_id)) || a.rank != null && (!Number.isInteger(a.rank) || a.rank < 1) || !a.stats || typeof a.stats !== "object" || Array.isArray(a.stats)) fail12();
+    const groupId = a.group_id == null ? null : String(a.group_id), key = stageKey(a.stage, groupId), unique = key + ":" + id, stage = stages.find((s) => stageKey(s.stage, s.groupId) === key);
+    if (!stage || seen.has(unique) || a.stage === "final" && !response.meta.final_stage_ready) fail12();
+    seen.add(unique);
+    const stats = Object.fromEntries(Object.entries(a.stats).map(([key2, value]) => {
+      if (typeof value !== "number" || !Number.isFinite(value)) fail12();
+      return [key2, value];
+    }));
+    if (stage.columns.some((c) => !Object.hasOwn(stats, c.key))) fail12();
+    return { participantId: id, stage: a.stage, groupId, rank: a.rank ?? null, stats };
+  });
+  return { available: true, source: "challonge-v2.1", fetchedAt: now(), finalStageReady: response.meta.final_stage_ready, stages, rows, stale: false };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/challonge.mjs
+var fail13 = (c) => {
+  throw Error(c);
+};
+var BASE = "https://api.challonge.com/v2.1/";
+function makeChallonge({ key, allowed = [], fetchImpl = fetch }) {
+  const allow = new Set(allowed);
+  let last = 0, startQueue = Promise.resolve();
+  const check = (slug) => {
+    if (!key) fail13("CHALLONGE_SERVER_KEY_REQUIRED");
+    if (!allow.has(slug) && !/^gg_glory_[a-z0-9_]+$/.test(slug)) fail13("CHALLONGE_EVENT_NOT_ALLOWED");
+  };
+  async function call(slug, suffix = "", method = "GET", attributes, type) {
+    if (slug) check(slug);
+    else if (!key) fail13("CHALLONGE_SERVER_KEY_REQUIRED");
+    const turn = startQueue.then(async () => {
+      const wait = Math.max(0, last + 250 - Date.now());
+      if (wait) await new Promise((r2) => setTimeout(r2, wait));
+      last = Date.now();
+    });
+    startQueue = turn.catch(() => {
+    });
+    await turn;
+    let r;
+    try {
+      r = await fetchImpl(BASE + "tournaments" + (slug ? "/" + encodeURIComponent(slug) : "") + suffix, { method, headers: { Accept: "application/json", "Content-Type": "application/vnd.api+json", "Authorization-Type": "v1", Authorization: key }, ...attributes ? { body: JSON.stringify({ data: { type, attributes } }) } : {}, redirect: "error", signal: AbortSignal.timeout(12e3) });
+    } catch {
+      fail13("CHALLONGE_NETWORK_UNCERTAIN");
+    }
+    if (!r.ok) {
+      const error = Error(r.status === 429 ? "CHALLONGE_RATE_LIMITED" : r.status === 401 || r.status === 403 ? "CHALLONGE_ACCESS_DENIED" : "CHALLONGE_REQUEST_FAILED");
+      error.providerStatus = r.status;
+      error.retryAfter = r.headers.get("retry-after")?.slice(0, 80) || null;
+      error.rateLimitRemaining = r.headers.get("x-ratelimit-remaining")?.slice(0, 40) || null;
+      error.rateLimitReset = r.headers.get("x-ratelimit-reset")?.slice(0, 80) || null;
+      try {
+        const body = await r.json();
+        const parts = Array.isArray(body.errors) ? body.errors.map((e) => typeof e === "string" ? e : e.detail || e.title || e.message || JSON.stringify(e)) : [typeof body.errors === "object" ? JSON.stringify(body.errors) : typeof (body.error_description || body.message || body.error) === "object" ? JSON.stringify(body.error_description || body.message || body.error) : body.error_description || body.message || body.error || JSON.stringify(body)];
+        error.providerDetail = JSON.stringify(body).split(key).join("[redacted]").replace(/https?:\/\/\S+/g, "[provider URL]").slice(0, 500);
+      } catch {
+      }
+      throw error;
+    }
+    const text = await r.text();
+    if (text.length > 5e6) fail13("CHALLONGE_RESPONSE_TOO_LARGE");
+    return JSON.parse(text);
+  }
+  async function list(slug, path) {
+    let rows = [];
+    for (let page = 1; page <= 50; page++) {
+      const out = await call(slug, path + "?page=" + page + "&per_page=100");
+      if (!Array.isArray(out.data)) fail13("CHALLONGE_INVALID_RESPONSE");
+      rows.push(...out.data);
+      if (rows.length > 4096) fail13("CHALLONGE_RESPONSE_TOO_LARGE");
+      if (out.data.length < 100 && !out.links?.next) return rows;
+    }
+    fail13("CHALLONGE_PAGINATION_INCOMPLETE");
+  }
+  async function read(slug) {
+    const [t, p, m, s] = await Promise.all([call(slug, ".json"), list(slug, "/participants.json"), list(slug, "/matches.json"), call(slug, "/participants/standings.json").then((data) => ({ data }), () => ({ error: "CHALLONGE_STANDINGS_UNAVAILABLE" }))]);
+    const remote = normalize(slug, t.data, p, m);
+    try {
+      remote.standings = s.error ? { available: false, error: s.error } : normalizeStandings(s.data, remote.entries);
+    } catch {
+      remote.standings = { available: false, error: "CHALLONGE_INVALID_STANDINGS" };
+    }
+    return remote;
+  }
+  return {
+    configured: !!key,
+    allowed: [...allow],
+    read,
+    async create(attributes) {
+      if (!/^gg_glory_[a-z0-9_]+$/.test(attributes.url || "")) fail13("CHALLONGE_SOURCE_PREFIX_REQUIRED");
+      const result = await call(null, ".json", "POST", attributes, "tournament");
+      const slug = result.data?.attributes?.url;
+      if (slug !== attributes.url) fail13("CHALLONGE_CREATE_NOT_VERIFIED");
+      allow.add(slug);
+      return slug;
+    },
+    async participants(slug, entries) {
+      return call(slug, "/participants/bulk_add.json", "POST", { participants: entries.map((e, i) => ({ seed: i + 1, name: e.name + (e.slot ? " \xB7 " + e.slot : ""), misc: e.id })) }, "Participants");
+    },
+    async updateSettings(slug, attributes) {
+      return call(slug, ".json", "PUT", attributes, "tournament");
+    },
+    async score(slug, m, a, b) {
+      return call(slug, "/matches/" + m.id + ".json", "PUT", { match: [{ participant_id: m.a, score_set: String(a), rank: a > b ? 1 : a === b ? 1 : 2, advancing: a > b }, { participant_id: m.b, score_set: String(b), rank: b > a ? 1 : a === b ? 1 : 2, advancing: b > a }], tie: a === b }, "Match");
+    },
+    async control(slug, state2) {
+      if (!["start_group_stage", "finalize_group_stage", "start", "finalize"].includes(state2)) fail13("INVALID_CHALLONGE_CONTROL");
+      return call(slug, "/change_state.json", "PUT", { state: state2 }, "TournamentState");
+    }
+  };
+}
+function normalize(slug, t, p, ms) {
+  const a = t?.attributes;
+  if (!a || !["swiss", "single elimination"].includes(a.tournament_type) || a.group_stage_enabled && a.group_stage_options?.stage_type !== "swiss") fail13("CHALLONGE_UNSUPPORTED_FORMAT");
+  const entries = p.map((e) => {
+    if (!/^\d+$/.test(String(e.id)) || typeof e.attributes?.name !== "string") fail13("CHALLONGE_INVALID_PARTICIPANT");
+    return { id: String(e.id), displayName: e.attributes.name, seed: e.attributes.seed, externalId: typeof e.attributes.misc === "string" ? e.attributes.misc : null, groupId: e.attributes.group_id ?? null, rank: e.attributes.final_rank || null, statistics: { points: e.attributes.points ?? null, wins: e.attributes.wins ?? null, losses: e.attributes.losses ?? null, ties: e.attributes.ties ?? null } };
+  });
+  const known = new Set(entries.map((e) => e.id));
+  if (known.size !== entries.length) fail13("CHALLONGE_DUPLICATE_PARTICIPANT");
+  const seen = /* @__PURE__ */ new Set(), matches2 = [];
+  for (const raw of ms) {
+    const x = raw.attributes;
+    if (!x || !/^\d+$/.test(String(raw.id)) || seen.has(String(raw.id))) fail13("CHALLONGE_INVALID_MATCH");
+    seen.add(String(raw.id));
+    const rel = x.relationships || raw.relationships || {}, points = x.points_by_participant || [];
+    let pa = rel.player1?.data?.id ?? points[0]?.participant_id, pb = rel.player2?.data?.id ?? points[1]?.participant_id;
+    if (pa == null && pb == null) {
+      if (x.state === "complete") fail13("CHALLONGE_MISSING_MATCH_PLAYERS");
+      continue;
+    }
+    if ((pa == null || pb == null) && x.state === "pending") continue;
+    pa = String(pa);
+    pb = pb == null ? null : String(pb);
+    if (!known.has(pa) || pb && !known.has(pb)) fail13("CHALLONGE_PLAYER_MAPPING_REQUIRED");
+    const scores = (id) => {
+      const set = points.find((p2) => String(p2.participant_id) === id)?.scores;
+      if (!set?.length) return null;
+      if (set.length !== 1 || !Number.isInteger(set[0])) fail13("CHALLONGE_MULTIPLE_SETS_REVIEW_REQUIRED");
+      return set[0];
+    };
+    let sa = scores(pa), sb = scores(pb);
+    if (sa == null && Array.isArray(x.score_in_sets) && x.score_in_sets.length) {
+      if (x.score_in_sets.length !== 1) fail13("CHALLONGE_MULTIPLE_SETS_REVIEW_REQUIRED");
+      [sa, sb] = x.score_in_sets[0];
+    }
+    const winner = x.winner_id == null ? null : String(x.winner_id);
+    if (winner && ![pa, pb].includes(winner)) fail13("CHALLONGE_INVALID_WINNER");
+    if (x.state === "complete" && pb && (sa == null || sb == null)) fail13("CHALLONGE_MISSING_SCORE");
+    matches2.push({ id: String(raw.id), a: pa, b: pb, scoreA: sa, scoreB: sb, winner, status: x.state === "complete" ? "complete" : pb ? "pending" : "bye", sourceStatus: x.state, groupId: x.group_id ?? null, round: x.round, stage: a.group_stage_enabled ? x.group_id != null || a.state === "group_stages_underway" ? "swiss" : "elimination" : a.tournament_type === "swiss" ? "swiss" : "elimination" });
+  }
+  return { id: String(t.id), slug, title: a.name, state: a.state, format: a.group_stage_enabled ? "swiss_cut" : a.tournament_type === "swiss" ? "swiss" : "elimination", settings: { groupStage: a.group_stage_options || null, swiss: a.swiss_options || null, matchOptions: a.match_options || null, tieBreaks: a.tie_breaks || [] }, entries, matches: matches2, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+import { createHash as createHash7 } from "node:crypto";
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
+import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
+var fail14 = (code) => {
+  throw Error(code);
+};
+var hash3 = (value) => createHash6("sha256").update(JSON.stringify(value)).digest("hex");
+var clone2 = (value) => structuredClone(value);
+var active = (t) => t.entries.filter((e) => e.checkedIn && !e.withdrawn);
+var display = (e) => e.name + (e.slot ? " \xB7 " + e.slot : "");
+function plans(t) {
+  if (!["swiss_cut", "swiss", "elimination"].includes(t.format)) fail14("API_GROUPS_FORMAT_REQUIRED");
+  const elimination = t.format === "elimination", entries = active(t), labels = t.format === "swiss_cut" ? groupLabels(t.groupCount) : ["A"];
+  if (entries.length < 2) fail14("CHECKIN_AT_LEAST_TWO");
+  if (!elimination && entries.some((e) => !labels.includes(e.group || (t.format === "swiss" ? "A" : "")))) fail14("GROUP_ASSIGNMENT_REQUIRED");
+  const order = completeSeedOrder(entries, t.seedOrder), byID = new Map(entries.map((e) => [e.id, e]));
+  return labels.map((label) => {
+    const members = order.map((id) => byID.get(id)).filter((e) => elimination || (e.group || "A") === label);
+    if (members.length > t.groupCapacity) fail14("GROUP_CAPACITY_EXCEEDED");
+    if (!elimination && (members.length < t.swissRounds + 1 || t.format === "swiss_cut" && members.length <= t.cut)) fail14("GROUP_TOO_SMALL");
+    const kind = elimination ? "elimination" : "swiss";
+    return { label, kind, entries: members, fingerprint: hash3({ label, kind, ids: members.map((e) => [e.id, e.name, e.slot]), ...elimination ? { placementThrough: t.placementThrough } : { rounds: t.swissRounds, points: t.points }, game: t.game }) };
+  });
+}
+function apiPlanFingerprint(t) {
+  return hash3(plans(t).map((p) => p.fingerprint));
+}
+function assertSource(source2) {
+  const r = source2.remote, expected = new Set(source2.entryIds);
+  if (!r || r.slug !== source2.slug || r.entries.length !== expected.size) fail14("API_SOURCE_ROSTER_MISMATCH");
+  const remoteIDs = /* @__PURE__ */ new Set(), localIDs = /* @__PURE__ */ new Set();
+  for (const e of r.entries) {
+    if (!expected.has(e.externalId) || remoteIDs.has(e.id) || localIDs.has(e.externalId)) fail14("API_SOURCE_ROSTER_MISMATCH");
+    remoteIDs.add(e.id);
+    localIDs.add(e.externalId);
+  }
+  if (r.entries.some((e) => !Number.isInteger(e.seed) || e.seed < 1) || new Set(r.entries.map((e) => e.seed)).size !== r.entries.length) fail14("API_SOURCE_SEED_UNVERIFIED");
+  if (JSON.stringify([...r.entries].sort((a, b) => a.seed - b.seed).map((e) => e.externalId)) !== JSON.stringify(source2.entryIds)) fail14("API_SOURCE_SEED_CHANGED");
+  for (const m of r.matches) {
+    if (!remoteIDs.has(m.a) || m.b && !remoteIDs.has(m.b) || m.winner && !remoteIDs.has(m.winner)) fail14("CHALLONGE_PLAYER_MAPPING_REQUIRED");
+  }
+  return new Map(r.entries.map((e) => [e.id, e.externalId]));
+}
+function scored(source2) {
+  return source2.remote.matches.some((m) => m.b && m.status === "complete");
+}
+function assertSourceSettings(source2, t) {
+  const r = source2.remote;
+  if (r.format !== (source2.kind === "swiss" ? "swiss" : "elimination")) fail14("CHALLONGE_SOURCE_FORMAT_UNVERIFIED");
+  const matchesNumber = (actual, expected) => actual != null && ["number", "string"].includes(typeof actual) && String(actual).trim() !== "" && Number(actual) === expected;
+  if (source2.kind === "swiss") {
+    const actual = r.settings?.swiss, expected = { rounds: t.swissRounds, pts_for_match_win: t.points.win, pts_for_match_tie: t.points.tie, pts_for_game_win: t.points.gameWin, pts_for_game_tie: t.points.gameTie };
+    if (!actual || Object.entries(expected).some(([key, value]) => !matchesNumber(actual[key], value))) fail14("CHALLONGE_SWISS_SETTINGS_UNVERIFIED");
+    if (source2.entryIds.length % 2 && !matchesNumber(actual.pts_for_bye, t.points.bye)) fail14("CHALLONGE_BYE_SETTING_UNVERIFIED");
+  } else if (t.placementThrough && !matchesNumber(r.settings?.matchOptions?.consolation_matches_target_rank, t.placementThrough)) fail14("CHALLONGE_PLACEMENT_SETTING_UNVERIFIED");
+}
+function requireFreshPreview(source2, t) {
+  assertSource(source2);
+  assertSourceSettings(source2, t);
+  if (!["underway", "awaiting_review"].includes(source2.remote.state) || scored(source2)) fail14("API_PREVIEW_ALREADY_SCORED");
+  const first = source2.remote.matches.filter((m) => m.round === 1), seen = /* @__PURE__ */ new Set();
+  for (const m of first) for (const id of [m.a, m.b].filter(Boolean)) {
+    if (seen.has(id)) fail14("API_PREVIEW_ROSTER_MISMATCH");
+    seen.add(id);
+  }
+  if (!first.length || source2.kind === "swiss" && seen.size !== source2.entryIds.length) fail14("API_PREVIEW_NOT_AVAILABLE");
+}
+function previewFingerprint(sources) {
+  return hash3(sources.map((s) => ({ slug: s.slug, plan: s.planFingerprint, settings: s.remote.settings, entries: s.remote.entries.map((e) => [e.id, e.externalId, e.seed]), matches: s.remote.matches.map((m) => [m.id, m.round, m.a, m.b, m.scoreA, m.scoreB, m.winner, m.status]) })));
+}
+function assertNoSelfMatch(t, sources) {
+  const local = new Map(t.entries.map((e) => [e.id, e]));
+  for (const source2 of sources) {
+    const map = assertSource(source2);
+    for (const m of source2.remote.matches.filter((m2) => m2.round === 1 && m2.b)) {
+      const a = local.get(map.get(m.a))?.playerId, b = local.get(map.get(m.b))?.playerId;
+      if (a && b && a === b) fail14("SELF_SLOT_RULING_REQUIRED");
+    }
+  }
+}
+function state(t) {
+  if (t.apiGroups?.mode !== "challonge-api-groups") fail14("API_GROUPS_NOT_PREPARED");
+  return t.apiGroups;
+}
+function sourceSlug(t, token, label) {
+  return "gg_glory_" + hash3([t.id, token, label]).slice(0, 32) + "_" + label.toLowerCase();
+}
+async function newSource(t, provider, { label, kind, entries, fingerprint, token, onSource = async () => {
+}, onWriteAttempt = () => {
+} }) {
+  const source2 = { label, kind, slug: sourceSlug(t, token, label), entryIds: entries.map((e) => e.id), planFingerprint: fingerprint, status: "creating" };
+  t.apiGroups.pendingSources ||= [];
+  t.apiGroups.pendingSources.push(source2);
+  await onSource(source2, t);
+  const suffix = " \xB7 " + (kind === "swiss" ? "Group " + label : t.format === "elimination" ? "Single Elimination" : "Final");
+  const config = { ...t, format: kind === "swiss" ? "swiss" : "elimination", groupCount: 1, slug: source2.slug, title: t.title.slice(0, 120 - suffix.length) + suffix, placementThrough: kind === "swiss" ? 0 : t.placementThrough };
+  const settings = providerSettings(config, entries.length);
+  settings.private = true;
+  settings.notifications = { upon_matches_open: false, upon_tournament_ends: false };
+  settings.registration_options = { open_signup: false };
+  onWriteAttempt();
+  const created = await provider.create(settings);
+  if (created !== source2.slug) fail14("CHALLONGE_CREATE_NOT_VERIFIED");
+  source2.status = "created";
+  await onSource(source2, t);
+  onWriteAttempt();
+  await provider.participants(source2.slug, entries);
+  source2.remote = await provider.read(source2.slug);
+  assertSource(source2);
+  assertSourceSettings(source2, t);
+  if (source2.remote.state !== "pending") fail14("CHALLONGE_STATE_CONFLICT");
+  onWriteAttempt();
+  await provider.control(source2.slug, "start");
+  source2.remote = await provider.read(source2.slug);
+  requireFreshPreview(source2, t);
+  source2.status = "prepared";
+  await onSource(source2, t);
+  return source2;
+}
+function updateProjection(t) {
+  const g = state(t), sources = g.sources || [], final = g.finalSource, all = [...sources, ...final ? [final] : []];
+  const entries = active(t).map((e) => ({ id: e.id, externalId: e.id, displayName: display(e), groupId: e.group || "A", seed: t.seedOrder?.indexOf(e.id) + 1, statistics: {}, rank: null }));
+  const matches2 = [], stages = [], rows = [];
+  let standingsAvailable = true;
+  for (const source2 of all) {
+    const map = assertSource(source2), swiss = source2.kind === "swiss", grouped = swiss && t.format === "swiss_cut";
+    for (const m of source2.remote.matches) {
+      const id = source2.slug + ":" + m.id, live = t.liveMatches?.[id], battle2 = t.battleHistory?.[id] || live?.battle;
+      const resultReviewPending = m.status === "complete" && live?.stadiumId && battle2 && battle2.syncState !== "verified" && !battle2.completedAt;
+      matches2.push({ ...clone2(m), id, a: map.get(m.a), b: m.b ? map.get(m.b) : null, winner: resultReviewPending ? null : m.winner ? map.get(m.winner) : null, scoreA: resultReviewPending ? null : m.scoreA, scoreB: resultReviewPending ? null : m.scoreB, status: resultReviewPending ? "pending" : m.status, ...resultReviewPending ? { resultReviewPending: true } : {}, groupId: swiss ? source2.label : null, stage: swiss ? "swiss" : "elimination", sourceSlug: source2.slug, sourceMatchId: m.id, sourceA: m.a, sourceB: m.b });
+    }
+    const standings = source2.remote.standings;
+    if (!standings?.available || standings.stale) {
+      standingsAvailable = false;
+      continue;
+    }
+    const sourceStage = standings.stages.find((s) => s.stage === "final");
+    if (!sourceStage) {
+      standingsAvailable = false;
+      continue;
+    }
+    stages.push({ ...clone2(sourceStage), stage: grouped ? "group" : "final", groupId: grouped ? source2.label : null, name: grouped ? "Group " + source2.label : sourceStage.name });
+    for (const row of standings.rows.filter((r) => r.stage === "final")) {
+      const localID = map.get(row.participantId);
+      if (!localID) fail14("CHALLONGE_PLAYER_MAPPING_REQUIRED");
+      rows.push({ ...clone2(row), participantId: localID, stage: grouped ? "group" : "final", groupId: grouped ? source2.label : null });
+      if (!grouped) {
+        const e = entries.find((e2) => e2.id === localID);
+        if (e) e.rank = row.rank;
+      }
+    }
+  }
+  const remoteState = { prepared: "pending", live: t.format === "swiss_cut" ? "group_stages_underway" : "underway", final_prepared: "group_stages_finalized", final_live: "underway", complete: "complete" }[g.status];
+  t.remote = { id: t.id, slug: null, title: t.title, state: remoteState, format: t.format, settings: { engineMode: "api-groups", ...t.format === "swiss_cut" ? { groupStage: { swiss_rounds: t.swissRounds, participant_count_to_advance_per_group: t.cut } } : {} }, entries, matches: matches2, standings: { available: standingsAvailable, source: "challonge-v2.1", fetchedAt: (/* @__PURE__ */ new Date()).toISOString(), stale: false, finalStageReady: t.format === "elimination" || !!final, stages, rows }, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  t.status = g.status === "prepared" ? "draft" : g.status === "complete" ? "ended" : "live";
+  t.stage = t.format === "elimination" || t.format === "swiss_cut" && ["final_prepared", "final_live", "complete"].includes(g.status) ? "elimination" : "swiss";
+  t.rounds = [...new Set(matches2.map((m) => m.stage + ":" + m.round))].map((key) => {
+    const [stage, round] = key.split(":");
+    return { stage, number: Number(round), matches: matches2.filter((m) => m.stage === stage && m.round === Number(round)) };
+  });
+  for (const m of matches2) if (["complete", "bye"].includes(m.status) && t.liveMatches) delete t.liveMatches[m.id];
+  delete t.sourceSlug;
+  return t;
+}
+async function prepareGroups(t, provider, { generationToken = randomUUID2(), onSource, onWriteAttempt } = {}) {
+  if (t.apiGroups && t.apiGroups.status !== "prepared") fail14("DRAFT_REQUIRED");
+  if (t.apiGroups?.pendingSources?.length) fail14("API_SOURCE_OPERATION_NEEDS_REVIEW");
+  const plan = plans(t), old = t.apiGroups;
+  if (!old) t.apiGroups = { mode: "challonge-api-groups", status: "prepared", generation: 0, sources: [], retiredSources: [] };
+  const g = t.apiGroups, prepared = [];
+  for (const p of plan) {
+    const existing = g.sources.find((s) => s.kind === p.kind && s.label === p.label && s.planFingerprint === p.fingerprint);
+    if (existing) {
+      existing.remote = await provider.read(existing.slug);
+      requireFreshPreview(existing, t);
+      prepared.push(existing);
+    } else prepared.push(await newSource(t, provider, { label: p.label, kind: p.kind, entries: p.entries, fingerprint: p.fingerprint, token: generationToken, onSource, onWriteAttempt }));
+  }
+  g.retiredSources.push(...g.sources.filter((s) => !prepared.some((p) => p.slug === s.slug)).map((s) => ({ label: s.label, slug: s.slug, kind: s.kind, entryIds: s.entryIds })));
+  Object.assign(g, { sources: prepared, generation: g.generation + 1, status: "prepared", dirty: false, planFingerprint: apiPlanFingerprint(t), previewFingerprint: previewFingerprint(prepared), pendingSources: [] });
+  return updateProjection(t);
+}
+async function verifyAndRelease(t, provider, fingerprint) {
+  const g = state(t);
+  if (g.status !== "prepared" || g.dirty || g.planFingerprint !== apiPlanFingerprint(t)) fail14("API_PREVIEW_CHANGED");
+  if (!fingerprint || fingerprint !== g.previewFingerprint) fail14("API_PREVIEW_CHANGED");
+  for (const source2 of g.sources) {
+    source2.remote = await provider.read(source2.slug);
+    requireFreshPreview(source2, t);
+  }
+  if (previewFingerprint(g.sources) !== fingerprint) fail14("API_PREVIEW_CHANGED");
+  assertNoSelfMatch(t, g.sources);
+  g.status = "live";
+  return updateProjection(t);
+}
+async function refreshGroups(t, provider) {
+  const g = state(t);
+  for (const source2 of [...g.sources, ...g.finalSource ? [g.finalSource] : []]) {
+    source2.remote = await provider.read(source2.slug);
+    assertSource(source2);
+  }
+  if (g.status === "prepared" && previewFingerprint(g.sources) !== g.previewFingerprint) g.dirty = true;
+  return updateProjection(t);
+}
+async function scoreGroup(t, provider, id, a, b, { onWriteAttempt = () => {
+} } = {}) {
+  const g = state(t);
+  if (!["live", "final_live"].includes(g.status) || g.dirty) fail14("API_MATCHES_NOT_RELEASED");
+  const m = t.remote?.matches.find((m2) => m2.id === id), expectedStage = g.status === "final_live" || t.format === "elimination" ? "elimination" : "swiss";
+  if (!m?.b || m.status !== "pending" || m.stage !== expectedStage) fail14("MATCH_UNAVAILABLE");
+  const target = m.stage === "swiss" ? t.targetScore || 4 : t.finalTargetScore || 4;
+  if (![a, b].every((n) => Number.isInteger(n) && n >= 0 && n <= target + 2) || a === b && !(m.stage === "swiss" && t.allowDraws) || a !== b && (Math.max(a, b) < target || Math.min(a, b) >= target)) fail14("INVALID_SCORE");
+  const source2 = [...g.sources, ...g.finalSource ? [g.finalSource] : []].find((s) => s.slug === m.sourceSlug);
+  if (!source2) fail14("CHALLONGE_PLAYER_MAPPING_REQUIRED");
+  const cached = source2.remote.matches.find((x) => x.id === m.sourceMatchId), matchHash = (x) => hash3([x?.id, x?.a, x?.b, x?.scoreA, x?.scoreB, x?.winner, x?.status]);
+  const fresh = await provider.read(source2.slug);
+  source2.remote = fresh;
+  assertSource(source2);
+  assertSourceSettings(source2, t);
+  const original = fresh.matches.find((x) => x.id === m.sourceMatchId);
+  if (!original?.b || original.status !== "pending" || original.a !== m.sourceA || original.b !== m.sourceB || matchHash(original) !== matchHash(cached)) fail14("CHALLONGE_STALE_MATCH");
+  onWriteAttempt();
+  await provider.score(source2.slug, original, a, b);
+  source2.remote = await provider.read(source2.slug);
+  assertSource(source2);
+  const saved = source2.remote.matches.find((x) => x.id === original.id);
+  if (!saved || saved.status !== "complete" || saved.scoreA !== a || saved.scoreB !== b || saved.winner !== (a === b ? null : a > b ? original.a : original.b)) fail14("CHALLONGE_WRITE_NOT_VERIFIED");
+  return updateProjection(t);
+}
+function qualifiers(t) {
+  const g = state(t), groups = [];
+  for (const source2 of g.sources) {
+    if (!["awaiting_review", "complete"].includes(source2.remote.state) || source2.remote.matches.some((m) => m.b && m.status !== "complete")) fail14("CHALLONGE_ROUND_INCOMPLETE");
+    const standings = source2.remote.standings;
+    if (!standings?.available || standings.stale) fail14("CHALLONGE_STANDINGS_REQUIRED");
+    const rows = standings.rows.filter((r) => r.stage === "final"), map = assertSource(source2);
+    if (rows.length !== source2.entryIds.length || rows.some((r, index) => !Number.isInteger(r.rank) || !map.has(r.participantId) || index > 0 && r.rank < rows[index - 1].rank) || new Set(rows.map((r) => r.participantId)).size !== rows.length) fail14("CHALLONGE_INVALID_STANDINGS");
+    if (rows[t.cut] && rows[t.cut - 1]?.rank === rows[t.cut].rank) fail14("API_QUALIFIER_TIE_REQUIRES_RULING");
+    groups.push(rows.slice(0, t.cut).map((r) => map.get(r.participantId)));
+  }
+  return Array.from({ length: t.cut }, (_, i) => groups.map((group) => group[i])).flat();
+}
+async function prepareFinal(t, provider, { generationToken = randomUUID2(), seedOrder, onSource, onWriteAttempt } = {}) {
+  const g = state(t);
+  if (t.format !== "swiss_cut") fail14("API_TWO_STAGE_REQUIRED");
+  if (!["live", "final_prepared"].includes(g.status)) fail14("API_SWISS_STAGE_REQUIRED");
+  if (g.pendingSources?.length) fail14("API_SOURCE_OPERATION_NEEDS_REVIEW");
+  if (g.status === "final_prepared" && g.finalSource && scored(g.finalSource)) fail14("API_PREVIEW_ALREADY_SCORED");
+  for (const source2 of g.sources) {
+    source2.remote = await provider.read(source2.slug);
+    assertSource(source2);
+  }
+  const selected = qualifiers(t), order = seedOrder || selected;
+  if (order.length !== selected.length || new Set(order).size !== selected.length || order.some((id) => !selected.includes(id))) fail14("API_INVALID_FINAL_SEEDS");
+  if (order.length < 2) fail14("API_FINAL_AT_LEAST_TWO");
+  const byID = new Map(t.entries.map((e) => [e.id, e]));
+  const final = await newSource(t, provider, { label: "FINAL", kind: "elimination", entries: order.map((id) => byID.get(id)), fingerprint: hash3(order), token: generationToken, onSource, onWriteAttempt });
+  if (g.finalSource) g.retiredSources.push({ label: "FINAL", slug: g.finalSource.slug, kind: "elimination", entryIds: g.finalSource.entryIds });
+  Object.assign(g, { finalSource: final, status: "final_prepared", finalSeedOrder: order, previewFingerprint: previewFingerprint([final]), pendingSources: [] });
+  return updateProjection(t);
+}
+async function releaseFinal(t, provider, fingerprint) {
+  const g = state(t);
+  if (g.status !== "final_prepared" || !fingerprint || fingerprint !== g.previewFingerprint) fail14("API_PREVIEW_CHANGED");
+  g.finalSource.remote = await provider.read(g.finalSource.slug);
+  requireFreshPreview(g.finalSource, t);
+  if (previewFingerprint([g.finalSource]) !== fingerprint) fail14("API_PREVIEW_CHANGED");
+  assertNoSelfMatch(t, [g.finalSource]);
+  g.status = "final_live";
+  return updateProjection(t);
+}
+async function finalizeFinal(t, provider, { onWriteAttempt = () => {
+} } = {}) {
+  const g = state(t), standalone = t.format !== "swiss_cut";
+  if (standalone ? g.status !== "live" || g.sources.length !== 1 || g.finalSource : g.status !== "final_live") fail14("API_FINAL_STAGE_REQUIRED");
+  if (g.dirty || g.pendingSources?.length) fail14("API_SOURCE_OPERATION_NEEDS_REVIEW");
+  const source2 = standalone ? g.sources[0] : g.finalSource;
+  source2.remote = await provider.read(source2.slug);
+  assertSource(source2);
+  assertSourceSettings(source2, t);
+  if (!["awaiting_review", "complete"].includes(source2.remote.state) || source2.remote.matches.some((m) => m.b && m.status !== "complete")) fail14("CHALLONGE_ROUND_INCOMPLETE");
+  if (source2.remote.state !== "complete") {
+    onWriteAttempt();
+    await provider.control(source2.slug, "finalize");
+  }
+  source2.remote = await provider.read(source2.slug);
+  assertSource(source2);
+  if (source2.remote.state !== "complete") fail14("CHALLONGE_WRITE_NOT_VERIFIED");
+  g.status = "complete";
+  return updateProjection(t);
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+var fail15 = (code) => {
+  throw Error(code);
+};
+var uuid3 = (value) => /^[0-9a-f-]{36}$/i.test(value || "");
+var operations = /* @__PURE__ */ new Set(["api_prepare", "api_start", "api_refresh", "api_score", "api_final_prepare", "api_final_start", "api_finalize", "api_review"]);
+var metadata = (input) => ({ operation: input.operation, matchId: input.matchId, a: input.a, b: input.b, previewFingerprint: input.previewFingerprint, seedOrder: input.seedOrder, expected: input.expected, completeBattle: input.completeBattle === true ? true : void 0 });
+var successful = (id, message = "Challonge API \u5DF2\u4FDD\u5B58\u5E76\u56DE\u8BFB\u6838\u5BF9\uFF1B\u65E0\u9700\u4E3B\u529E\u65B9\u6D4F\u89C8\u5668\u9A8C\u8BC1\u3002") => ({ ok: true, id, message });
+async function queueVerifiedResults(tx, id, t, before, config) {
+  const previous = new Map((before?.remote?.matches || []).map((m) => [m.id, m])), names = new Map(t.entries.map((e) => [e.id, e.name + (e.slot ? " \xB7 " + e.slot : "")]));
+  for (const m of t.remote?.matches || []) {
+    if (m.status !== "complete" || !m.b || ![m.scoreA, m.scoreB].every(Number.isInteger)) continue;
+    const old = previous.get(m.id);
+    if (old?.status === "complete" && old.scoreA === m.scoreA && old.scoreB === m.scoreB && old.winner === m.winner) continue;
+    const stadium = config.stadiums.find((s) => s.id === before?.liveMatches?.[m.id]?.stadiumId), prefix = stadium ? "STADIUM " + (stadium.label || stadium.number) + " \u2014 " : "";
+    const text = m.scoreA === m.scoreB ? prefix + names.get(m.a) + " " + m.scoreA + "\u2013" + m.scoreB + " " + names.get(m.b) + " \xB7 DRAW." : prefix + names.get(m.winner) + " WINS " + Math.max(m.scoreA, m.scoreB) + "\u2013" + Math.min(m.scoreA, m.scoreB) + ".";
+    const key = "api-result:" + m.id + ":" + createHash7("sha256").update(JSON.stringify([m.scoreA, m.scoreB, m.winner])).digest("hex");
+    await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id, key, text]);
+  }
+}
+function makeAPIGroupsService(repo2, { getProvider, authorize }) {
+  const inFlight = /* @__PURE__ */ new Set();
+  return async function apiGroupsService(id, actor, input = {}) {
+    if (!actor?.id || actor.preview || actor.emailVerified !== true || actor.aal !== "aal2") fail15("REAL_GG_STAFF_MFA_REQUIRED");
+    if (!uuid3(id)) fail15("INVALID_EVENT_ID");
+    const op = input.operation;
+    if (!operations.has(op)) fail15("INVALID_CHALLONGE_OPERATION");
+    const authorized = await authorize(id, actor, { ...input, expected: null }, { judge: op === "api_score", allowReplay: true });
+    const rawProvider = getProvider();
+    if (!rawProvider?.configured) fail15("CHALLONGE_SERVER_KEY_REQUIRED");
+    if (inFlight.has(id)) fail15("CHALLONGE_SYNC_BUSY");
+    inFlight.add(id);
+    let t, expected, ticket = false, writeStarted = false, opMeta;
+    const authorization = op === "api_score" ? { matchId: input.matchId, stadiumId: authorized.liveMatches?.[input.matchId]?.stadiumId || null } : null;
+    const provider = { ...rawProvider };
+    for (const method of ["create", "participants", "control", "score"]) if (typeof rawProvider[method] === "function") provider[method] = async (...args) => {
+      await authorize(id, actor, { ...input, expected }, { judge: op === "api_score" });
+      writeStarted = true;
+      return rawProvider[method](...args);
+    };
+    const flushResults = async () => repo2.transaction(async (tx) => {
+      const pending = (await tx.query("SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered AND event_id LIKE 'api-result:%' LIMIT 100 FOR UPDATE", [id])).rows;
+      for (const e of pending) {
+        if (!(await tx.query("SELECT 1 FROM br_system_events WHERE room_id=$1 AND event_id=$2", [id, e.event_id])).rows.length) {
+          const record = { kind: "system", text: e.text, displayName: "GG SYSTEM", badges: ["SYSTEM"], createdAt: (/* @__PURE__ */ new Date()).toISOString(), systemKey: e.event_id, obsApproved: true };
+          const row = await tx.query("INSERT INTO br_messages(room_id,record) VALUES($1,$2) RETURNING id", [id, JSON.stringify(record)]);
+          await tx.query("INSERT INTO br_system_events VALUES($1,$2,$3)", [id, e.event_id, row.rows[0].id]);
+        }
+        await tx.query("UPDATE br_room_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2", [id, e.event_id]);
+      }
+    });
+    const commit = async (command) => {
+      await repo2.transaction(async (tx) => {
+        const room = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
+        if (!room || String(room.revision) !== String(expected)) fail15("REVISION_CONFLICT");
+        const before = await gloryState(tx, id);
+        await save(tx, t, actor, command, before);
+        await queueVerifiedResults(tx, id, t, before, room.config);
+        if (t.apiGroups?.sources?.some((source2) => source2.remote)) {
+          room.config.previewOnly = false;
+          await tx.query("UPDATE br_rooms SET config=$1 WHERE id=$2", [JSON.stringify(room.config), id]);
+        }
+        await tx.query("UPDATE br_rooms SET revision=revision+1 WHERE id=$1", [id]);
+      });
+      await flushResults().catch(() => {
+      });
+    };
+    try {
+      const initial = await repo2.transaction(async (tx) => {
+        const room = (await tx.query("SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0], value = await gloryState(tx, id);
+        if (!room || !value) fail15("EVENT_NOT_FOUND");
+        if (op === "api_refresh" || op === "api_review") {
+          if (input.expected != null && String(input.expected) !== String(room.revision)) fail15("REVISION_CONFLICT");
+          return { t: value, expected: String(room.revision) };
+        }
+        if (!uuid3(input.requestId)) fail15("INVALID_REQUEST_ID");
+        const fingerprint = createHash7("sha256").update(JSON.stringify(metadata(input))).digest("hex");
+        const old = (await tx.query("SELECT * FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2", [id, input.requestId])).rows[0];
+        if (old) {
+          if (old.actor_id !== actor.id || old.fingerprint !== fingerprint) fail15("REQUEST_ID_REUSED");
+          if (old.stage === "verified") return { replay: old.result };
+          fail15("CHALLONGE_OPERATION_NEEDS_REVIEW");
+        }
+        if (input.expected == null || String(input.expected) !== String(room.revision)) fail15("REVISION_CONFLICT");
+        if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id])).rows.length) fail15("CHALLONGE_OPERATION_NEEDS_REVIEW");
+        const info = { request: metadata(input), authorization };
+        await tx.query("INSERT INTO glory_sync_ops VALUES($1,$2,$3,$4,$5,$6)", [id, input.requestId, actor.id, fingerprint, "pending", JSON.stringify(info)]);
+        return { t: value, expected: String(room.revision), ticket: true };
+      });
+      if (initial.replay) return initial.replay.response || initial.replay;
+      ({ t, expected, ticket } = initial);
+      if (op === "api_refresh") {
+        if (!t.apiGroups) fail15("API_GROUPS_NOT_PREPARED");
+        await refreshGroups(t, provider);
+        await commit({ type: "api_refresh_readback" });
+        return successful(id, "\u5DF2\u56DE\u8BFB Challonge API \u7684\u5B9E\u9645\u6BD4\u8D5B\u72B6\u6001\uFF1B\u6CA1\u6709\u91CD\u53D1\u5199\u5165\u6216\u89E3\u9664\u5F85\u6838\u5BF9\u64CD\u4F5C\u3002");
+      }
+      if (op === "api_review") {
+        if (input.confirmed !== true) fail15("API_REVIEW_CONFIRM_REQUIRED");
+        if (t.apiGroups?.pendingSources?.length) fail15("API_SOURCE_OPERATION_NEEDS_REVIEW");
+        if (!t.apiGroups) fail15("API_GROUPS_NOT_PREPARED");
+        const pending = await repo2.transaction(async (tx) => (await tx.query("SELECT * FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id])).rows);
+        await refreshGroups(t, provider);
+        for (const row of pending) {
+          const request = row.result?.request;
+          if (request?.operation === "api_score") {
+            const m = t.remote?.matches.find((m2) => m2.id === request.matchId), source2 = [...t.apiGroups?.sources || [], ...t.apiGroups?.finalSource ? [t.apiGroups.finalSource] : []].find((source3) => source3.slug === m?.sourceSlug), actual = source2?.remote?.matches.find((match) => match.id === m.sourceMatchId);
+            if (!m || !actual || actual.status !== "complete" || actual.scoreA !== request.a || actual.scoreB !== request.b || actual.winner !== (request.a === request.b ? null : request.a > request.b ? m.sourceA : m.sourceB)) fail15("CHALLONGE_OPERATION_NEEDS_REVIEW");
+            if (request.completeBattle) {
+              const ledger2 = t.battleHistory?.[request.matchId];
+              if (!ledger2) fail15("BATTLE_NOT_OPEN");
+              const scores = battleScores({ battle: ledger2 });
+              if (scores.a !== request.a || scores.b !== request.b) fail15("DERIVED_BATTLE_SCORE_REQUIRED");
+              ledger2.syncState = "verified";
+              ledger2.completedAt = (/* @__PURE__ */ new Date()).toISOString();
+              ledger2.completionRequested = true;
+            }
+          } else if (request?.operation === "api_finalize") {
+            const sources = t.format === "swiss_cut" ? [t.apiGroups.finalSource] : t.apiGroups.sources;
+            if (sources.length !== 1 || sources.some((source2) => source2?.remote?.state !== "complete")) fail15("CHALLONGE_OPERATION_NEEDS_REVIEW");
+            t.apiGroups.status = "complete";
+          } else fail15("CHALLONGE_OPERATION_NEEDS_REVIEW");
+        }
+        updateProjection(t);
+        await commit({ type: "api_readonly_review" });
+        await repo2.transaction(async (tx) => {
+          for (const row of pending) await tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3", [JSON.stringify({ response: successful(id, "\u5DF2\u56DE\u8BFB\u786E\u8BA4\u4E0A\u6B21\u64CD\u4F5C\u6210\u529F\uFF0C\u6CA1\u6709\u91CD\u590D\u63D0\u4EA4\u3002"), authorization: row.result?.authorization || null }), id, row.request_id]);
+        });
+        return successful(id, "\u5DF2\u53EA\u8BFB\u6838\u5BF9\u5B9E\u9645\u7ED3\u679C\uFF1B\u6CA1\u6709\u91CD\u53D1\u4EFB\u4F55\u6BD4\u5206\u6216\u5F00\u8D5B\u8BF7\u6C42\u3002");
+      }
+      opMeta = metadata(input);
+      const onSource = async (source2, value) => {
+        t = value;
+        await repo2.transaction(async (tx) => {
+          const room = (await tx.query("SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
+          if (String(room.revision) !== String(expected)) fail15("REVISION_CONFLICT");
+          await tx.query("UPDATE glory_events SET state=$1 WHERE id=$2", [JSON.stringify(t), id]);
+        });
+      };
+      const onWriteAttempt = () => {
+      };
+      if (op === "api_prepare") {
+        if (t.sourceSlug) fail15("API_EXISTING_SOURCE_REQUIRES_REVIEW");
+        t.engineMode = "api-groups";
+        await prepareGroups(t, provider, { generationToken: input.requestId, onSource, onWriteAttempt });
+      } else if (op === "api_start") await verifyAndRelease(t, provider, input.previewFingerprint);
+      else if (op === "api_score") {
+        const live = t.liveMatches?.[input.matchId], ledger2 = live?.battle || t.battleHistory?.[input.matchId];
+        let completedBattle;
+        if (ledger2) {
+          if (input.completeBattle !== true) fail15("DERIVED_BATTLE_SCORE_REQUIRED");
+          const match = t.remote?.matches.find((match2) => match2.id === input.matchId), target = match?.stage === "elimination" ? t.finalTargetScore || 4 : t.targetScore || 4;
+          completedBattle = applyBattleCommand(match, { ...live, battle: ledger2 }, { type: "complete_match", confirmed: true }, { actorId: actor.id, stadiumId: live?.stadiumId, target, canAdjudicate: true }).live.battle;
+          const scores = battleScores({ battle: ledger2 });
+          if (scores.a !== input.a || scores.b !== input.b) fail15("DERIVED_BATTLE_SCORE_REQUIRED");
+        } else if (input.completeBattle) fail15("BATTLE_NOT_OPEN");
+        await scoreGroup(t, provider, input.matchId, input.a, input.b, { onWriteAttempt });
+        if (completedBattle) {
+          completedBattle.syncState = "verified";
+          completedBattle.completedAt = (/* @__PURE__ */ new Date()).toISOString();
+          t.battleHistory ||= {};
+          t.battleHistory[input.matchId] = completedBattle;
+          updateProjection(t);
+        }
+      } else if (op === "api_final_prepare") await prepareFinal(t, provider, { generationToken: input.requestId, seedOrder: input.seedOrder, onSource, onWriteAttempt });
+      else if (op === "api_final_start") await releaseFinal(t, provider, input.previewFingerprint);
+      else if (op === "api_finalize") await finalizeFinal(t, provider, { onWriteAttempt });
+      await commit({ type: op, matchId: input.matchId });
+      const message = op === "api_prepare" ? t.format === "elimination" ? "\u6DD8\u6C70\u8D5B\u771F\u5B9E\u7B7E\u4F4D\u5DF2\u7531 Challonge API \u751F\u6210\u3002Glory Go \u5C1A\u672A\u5F00\u8D5B\uFF0C\u5F55\u5206\u4ECD\u9501\u5B9A\u3002" : "\u5404\u7EC4\u771F\u5B9E\u5BF9\u624B\u5DF2\u7531 Challonge API \u751F\u6210\u3002Glory Go \u5C1A\u672A\u5F00\u8D5B\uFF0C\u5F55\u5206\u4ECD\u9501\u5B9A\u3002" : op === "api_start" ? "Glory Go \u5DF2\u5F00\u8D5B\uFF1B\u5F53\u524D\u5BF9\u624B\u5DF2\u4E0E Challonge API \u518D\u6B21\u6838\u5BF9\u3002" : op === "api_final_prepare" ? "\u664B\u7EA7\u9009\u624B\u5DF2\u6309 Challonge \u6392\u540D\u4EA7\u751F\uFF0C\u51B3\u8D5B\u771F\u5B9E\u5BF9\u9635\u5DF2\u751F\u6210\uFF1B\u8BF7\u6838\u5BF9\u7B7E\u4F4D\u540E\u786E\u8BA4\u51B3\u8D5B\u5F00\u8D5B\u3002" : void 0;
+      const result = successful(id, message);
+      await repo2.transaction((tx) => tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3", [JSON.stringify({ response: result, authorization }), id, input.requestId]));
+      return result;
+    } catch (error) {
+      if (ticket) {
+        const code = Number(error.providerStatus ?? error.status), pending = t?.apiGroups?.pendingSources || [];
+        const knownNoSource = code >= 400 && code < 500 && code !== 429 && !t?.apiGroups?.sources?.length && pending.every((source2) => source2.status === "creating");
+        if ((knownNoSource || !writeStarted) && t?.apiGroups) t.apiGroups.pendingSources = (t.apiGroups.pendingSources || []).filter((source2) => source2.status !== "creating");
+        const uncertain = writeStarted && !knownNoSource;
+        await repo2.transaction(async (tx) => {
+          const current = await gloryState(tx, id);
+          if (current && t) {
+            if (writeStarted) {
+              current.apiGroups = t.apiGroups;
+              current.engineMode = t.engineMode;
+            } else if (current.apiGroups?.pendingSources) current.apiGroups.pendingSources = current.apiGroups.pendingSources.filter((source2) => source2.status !== "creating");
+            await tx.query("UPDATE glory_events SET state=$1 WHERE id=$2", [JSON.stringify(current), id]);
+          }
+          await tx.query("UPDATE glory_sync_ops SET stage=$1,result=$2 WHERE event_id=$3 AND request_id=$4", [uncertain ? "needs_review" : "rejected", JSON.stringify({ request: opMeta || metadata(input), authorization, error: error.message }), id, input.requestId]);
+        });
+      }
+      throw error;
+    } finally {
+      inFlight.delete(id);
+    }
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/sync.mjs
+var fail16 = (code) => {
+  throw Error(code);
+};
+function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (options) => makeChallonge(options), nativeOrganizerFactory = null, nativeAuth = null, apiGroupsEnabled = false } = {}) {
+  let provider = providerFactory({ key, allowed });
+  const inFlight = /* @__PURE__ */ new Set();
+  function realStaff(actor) {
+    if (!actor?.id || actor.preview === true || actor.emailVerified !== true || actor.aal !== "aal2") fail16("REAL_GG_STAFF_MFA_REQUIRED");
+  }
+  async function inspect(id, actor, input, { judge = false, allowReplay = false } = {}) {
+    return repo2.transaction(async (tx) => {
+      const r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0], t = await gloryState(tx, id);
+      if (!r?.config.enabled || !t) fail16("EVENT_NOT_FOUND");
+      const directory = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1", [actor.id])).rows[0]?.profile;
+      const admin = ["owner", "admin"].includes(actor.role) || directory?.active === true && directory.synthetic !== true && directory.headJudge === true, assigned = directory?.active === true && directory.synthetic !== true;
+      if (!admin && !(judge && assigned)) fail16("JUDGE_NOT_ASSIGNED");
+      if (judge && !admin && hasAdministrativeResult({ battle: t.liveMatches?.[input.matchId]?.battle || t.battleHistory?.[input.matchId] })) fail16("HEAD_JUDGE_REQUIRED");
+      if (input.expected != null && String(input.expected) !== String(r.revision)) fail16("REVISION_CONFLICT");
+      if (!admin) {
+        const live = t.liveMatches?.[input.matchId];
+        let stadiumId = live?.status === "in_progress" ? live.stadiumId : null;
+        if (!stadiumId && allowReplay && /^[0-9a-f-]{36}$/i.test(input.requestId || "")) {
+          const receipt = (await tx.query("SELECT actor_id,stage,result FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2", [id, input.requestId])).rows[0], authorization = receipt?.result?.authorization;
+          if (receipt?.actor_id === actor.id && receipt.stage === "verified" && authorization?.matchId === input.matchId) stadiumId = authorization.stadiumId;
+        }
+        const s = r.config.stadiums.find((s2) => s2.id === stadiumId);
+        if (!s?.active || !s.available || ![s.assignedJudge, s.backupJudge].includes(actor.id)) fail16("JUDGE_NOT_ASSIGNED");
+      }
+      return t;
+    });
+  }
+  const apiGroups = makeAPIGroupsService(repo2, { getProvider: () => provider, authorize: inspect });
+  return async function sync(action, id, actor, input = {}) {
+    realStaff(actor);
+    if (action === "connection") return { configured: provider.configured, engine: "Challonge v2.1", engineMode: "api-groups", testOnly: false, nativeOrganizerAvailable: false, serverKeyPersistent: true };
+    if (["score", "refresh"].includes(input.operation)) input = { ...input, operation: input.operation === "score" ? "api_score" : "api_refresh" };
+    if (action !== "remote" || !apiGroupsEnabled || !/^api_/.test(input.operation || "")) fail16("INVALID_CHALLONGE_OPERATION");
+    if (!/^[0-9a-f-]{36}$/i.test(id || "")) fail16("INVALID_EVENT_ID");
+    if (!provider.configured) fail16("CHALLONGE_SERVER_KEY_REQUIRED");
+    return apiGroups(id, actor, input);
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/provider.mjs
+var fail17 = (code) => {
+  throw Error(code);
+};
+var validSlug = (value) => typeof value === "string" && /^gg_glory_[a-f0-9]{32}_(?:[a-z]|g\d+|final)$/.test(value);
+function eventSources(state2) {
+  const groups = state2?.apiGroups;
+  return [...groups?.sources || [], ...groups?.pendingSources || [], ...groups?.retiredSources || [], ...groups?.finalSource ? [groups.finalSource] : []].map((s) => s?.slug).filter(validSlug);
+}
+function productionProvider(repo2, eventId, { key = "", fetchImpl = fetch, deadline = Date.now() + 105e3 } = {}) {
+  const boundedFetch = async (url, options) => {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) fail17("CHALLONGE_OPERATION_DEADLINE");
+    return fetchImpl(url, { ...options, signal: AbortSignal.any([options.signal, AbortSignal.timeout(Math.min(12e3, remaining))].filter(Boolean)) });
+  };
+  const base2 = makeChallonge({ key, allowed: [], fetchImpl: boundedFetch });
+  async function owned(slug) {
+    if (!validSlug(slug)) fail17("CHALLONGE_SOURCE_NOT_OWNED");
+    const state2 = await repo2.transaction(async (tx) => (await tx.query("SELECT state FROM glory_events WHERE id=$1", [eventId])).rows[0]?.state);
+    if (!state2 || !eventSources(state2).includes(slug)) fail17("CHALLONGE_SOURCE_NOT_OWNED");
+    if (deadline - Date.now() < 1500) fail17("CHALLONGE_OPERATION_DEADLINE");
+  }
+  return {
+    configured: base2.configured,
+    allowed: [],
+    read: async (slug) => {
+      await owned(slug);
+      return base2.read(slug);
+    },
+    create: async (attributes) => {
+      await owned(attributes?.url);
+      return base2.create(attributes);
+    },
+    participants: async (slug, ...args) => {
+      await owned(slug);
+      return base2.participants(slug, ...args);
+    },
+    updateSettings: async (slug, ...args) => {
+      await owned(slug);
+      return base2.updateSettings(slug, ...args);
+    },
+    score: async (slug, ...args) => {
+      await owned(slug);
+      return base2.score(slug, ...args);
+    },
+    control: async (slug, ...args) => {
+      await owned(slug);
+      return base2.control(slug, ...args);
+    }
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/edge-handler.mjs
+var ORIGIN = "https://gaminggenius.my";
+var remoteOperations = /* @__PURE__ */ new Set(["api_prepare", "api_start", "api_refresh", "api_score", "api_final_prepare", "api_final_start", "api_finalize", "api_review"]);
+var gloryActions = /* @__PURE__ */ new Set(["public_list", "read", "list", "command", "remote", "connection", "directory", "directory_update", "claim"]);
+var roomActions = /* @__PURE__ */ new Set(["state", "heartbeat", "command", "identity", "judge_claim", "push_config", "push_subscribe", "push_unsubscribe"]);
+var uuid4 = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+var fail18 = (code) => {
+  throw Error(code);
+};
+async function boundedBody(request, max = 262144) {
+  const size = Number(request.headers.get("content-length"));
+  if (Number.isFinite(size) && size > max) fail18("REQUEST_TOO_LARGE");
+  if (!request.body) return "";
+  const reader = request.body.getReader(), decoder = new TextDecoder();
+  let bytes = 0, text = "";
+  try {
+    for (; ; ) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > max) {
+        await reader.cancel();
+        fail18("REQUEST_TOO_LARGE");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+function safeError(error) {
+  const raw = String(error?.message || "REQUEST_FAILED"), message = /^[A-Z0-9_]+$/.test(raw) || /[\u3400-\u9fff]/.test(raw) && raw.length < 180 ? raw : "REQUEST_FAILED";
+  const status = message === "REQUEST_TOO_LARGE" ? 413 : message === "AUTH_REQUIRED" ? 401 : /REQUIRED|NOT_ASSIGNED|NOT_ALLOWED|NOT_OWNED|APPROVAL|MUTED|BANNED/.test(message) ? 403 : /CONFLICT|BUSY|REUSED|NEEDS_REVIEW/.test(message) ? 409 : /RATE_LIMITED|SLOW_MODE/.test(message) ? 429 : 400;
+  return { status, body: { error: message, ...Number.isInteger(error?.providerStatus) ? { providerStatus: error.providerStatus, providerDetail: String(error.providerDetail || "").slice(0, 500), retryAfter: error.retryAfter || null, rateLimitRemaining: error.rateLimitRemaining || null, rateLimitReset: error.rateLimitReset || null } : {} } };
+}
+function authReader(authenticate = authenticateGG, { now = Date.now, ttl = 15e3, max = 128 } = {}) {
+  const cache = /* @__PURE__ */ new Map();
+  return async (header, cacheable) => {
+    if (!header) return null;
+    const hash4 = createHash8("sha256").update(header).digest("hex"), entry = cache.get(hash4);
+    if (cacheable && entry && entry.until > now()) return entry.actor;
+    const actor = await authenticate(header);
+    if (cacheable && actor) {
+      if (cache.size >= max) cache.delete(cache.keys().next().value);
+      cache.set(hash4, { actor, until: now() + ttl });
+    } else cache.delete(hash4);
+    return actor;
+  };
+}
+function createHandler(repo2, { key = "", authenticate = authenticateGG, push = {}, waitUntil = (promise) => promise.catch(() => {
+}), fetchImpl = fetch } = {}) {
+  const auth = authReader(authenticate), notifications = pushRuntime(repo2, push), publicSnapshots = /* @__PURE__ */ new Map();
+  return async function handler(request) {
+    const origin = request.headers.get("origin"), headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Vary": "Origin", ...origin === ORIGIN ? { "Access-Control-Allow-Origin": ORIGIN, "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600" } : {} };
+    const json = (status, body) => new Response(JSON.stringify(body), { status, headers });
+    if (origin && origin !== ORIGIN) return json(403, { error: "ORIGIN_NOT_ALLOWED" });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method !== "POST") return json(405, { error: "POST_REQUIRED" });
+    try {
+      if (!request.headers.get("content-type")?.startsWith("application/json")) return json(415, { error: "JSON_REQUIRED" });
+      const raw = await boundedBody(request);
+      let input;
+      try {
+        input = JSON.parse(raw);
+      } catch {
+        fail18("INVALID_JSON");
+      }
+      if (!input || Array.isArray(input) || typeof input !== "object") fail18("INVALID_INPUT");
+      const { scope, action } = input;
+      if (scope !== "glory" && scope !== "room") fail18("INVALID_SCOPE");
+      if (!(scope === "glory" ? gloryActions : roomActions).has(action)) return json(404, { error: "NOT_FOUND" });
+      if (action === "public_list") {
+        const events = await repo2.transaction(async (tx) => (await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' ORDER BY e.id DESC LIMIT 100")).rows);
+        return json(200, { events });
+      }
+      if (scope === "glory" && action === "remote" && !remoteOperations.has(input.operation)) fail18("INVALID_CHALLONGE_OPERATION");
+      if (scope === "room" && action === "command" && input.command?.type === "judge_roster") fail18("USE_FIXED_JUDGE_DIRECTORY");
+      const id = scope === "glory" ? input.id : input.roomId;
+      if (!["connection", "list", "directory", "directory_update", "identity"].includes(action) && !(action === "push_unsubscribe" && input.allRooms === true) && !uuid4(id)) fail18("INVALID_EVENT_ID");
+      const cacheable = scope === "room" && ["state", "identity", "heartbeat", "push_config"].includes(action);
+      const actor = await auth(request.headers.get("authorization"), cacheable);
+      if (actor?.preview === true) fail18("REAL_ACCOUNT_REQUIRED");
+      let publicCacheKey;
+      if (scope === "room" && ["state", "heartbeat"].includes(action) && !actor) {
+        if (action === "state") {
+          publicCacheKey = id + ":" + createHash8("sha256").update(JSON.stringify(input)).digest("hex");
+          const cached = publicSnapshots.get(publicCacheKey);
+          if (cached && cached.until > Date.now()) return json(200, cached.value);
+        }
+        const published = await repo2.transaction(async (tx) => (await tx.query("SELECT 1 FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1 AND e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false'", [id])).rows.length > 0);
+        if (!published) fail18("PUBLIC_EVENT_REQUIRED");
+      }
+      const sync = makeSynchronizer(repo2, { key, apiGroupsEnabled: true, providerFactory: (options) => productionProvider(repo2, id, { ...options, fetchImpl, deadline: Date.now() + 105e3 }) });
+      const glory = gloryService(repo2, { sync }), room = roomService(repo2, { allowAuthenticatedPreview: true, synchronizer: sync });
+      let result;
+      if (scope === "glory") result = await glory(action, id, actor, input);
+      else if (action === "identity") result = { viewer: actor ? { displayName: actor.displayName, role: actor.role, preview: false } : null };
+      else if (action === "state") result = await room.read(id, actor, input);
+      else if (action === "heartbeat") result = await room.heartbeat(id, actor, input.sessionId);
+      else if (action === "command") result = await room.mutate(id, actor, input);
+      else if (action === "judge_claim") result = await glory("claim", id, actor, input);
+      else if (action.startsWith("push_")) result = await notifications.action(action, id, actor, input);
+      else fail18("INVALID_ACTION");
+      if (publicCacheKey) {
+        if (publicSnapshots.size >= 16) publicSnapshots.delete(publicSnapshots.keys().next().value);
+        publicSnapshots.set(publicCacheKey, { value: result, until: Date.now() + 1500 });
+      } else if (scope === "room" && ["command", "judge_claim"].includes(action) || scope === "glory" && ["command", "remote", "directory_update", "claim"].includes(action)) {
+        for (const cacheKey of publicSnapshots.keys()) if (!id || cacheKey.startsWith(id + ":")) publicSnapshots.delete(cacheKey);
+      }
+      if (notifications.enabled) waitUntil(notifications.flush(3));
+      return json(200, result);
+    } catch (error) {
+      const safe = safeError(error);
+      return json(safe.status, safe.body);
+    }
+  };
+}
+
+// work/glory-production-backend-20261213/supabase/functions/gg-glory/index.ts
+var dbUrl = Deno.env.get("SUPABASE_DB_URL");
+if (!dbUrl) throw Error("SUPABASE_DB_URL_REQUIRED");
+var sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 8, ssl: { rejectUnauthorized: true } });
+var repo = postgresRepository(sql);
+Deno.serve(createHandler(repo, {
+  key: Deno.env.get("GG_GLORY_CHALLONGE_API_KEY") || "",
+  push: { publicKey: Deno.env.get("GG_GLORY_VAPID_PUBLIC_KEY") || "", privateKey: Deno.env.get("GG_GLORY_VAPID_PRIVATE_KEY") || "", subject: Deno.env.get("GG_GLORY_VAPID_SUBJECT") || "", send: webpush.sendNotification.bind(webpush) },
+  waitUntil: (promise) => EdgeRuntime.waitUntil(promise.catch(() => {
+  }))
+}));

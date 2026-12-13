@@ -1,0 +1,57 @@
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b0e13;color:#eceff5;--gold:#e7be72;--line:#303642}*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;gap:22px;padding:22px max(20px,calc((100vw - 1140px)/2));border-bottom:1px solid var(--line);background:#11151d}header>a{text-decoration:none;font-size:22px;color:var(--gold);white-space:nowrap}header span{font-size:10px;color:#8895aa;letter-spacing:2px}header button{margin-left:auto}main{max-width:1140px;margin:auto;padding:24px 18px 80px}aside{border:1px solid #57482a;background:#201b13;padding:12px 16px;font-size:12px;color:#d7c39a;line-height:1.8}nav,.actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}a{color:#e9c984}button{cursor:pointer;background:#ddba77;color:#17120a;border:1px solid #d0a85a;border-radius:5px;padding:10px 16px;font:inherit;font-weight:700;font-size:12px}button:disabled{opacity:.45;cursor:wait}button.secondary{background:#1b2230;color:#dde4f3;border-color:#424c60}label{display:flex;flex-direction:column;gap:8px;font-size:12px;color:#acb9cd;margin:14px 0}input,select,textarea{width:100%;background:#0b1018;color:#f0f3f8;border:1px solid #3b4658;border-radius:5px;padding:11px;font:inherit;font-size:14px}input[type=checkbox]{width:auto}label.check{flex-direction:row;align-items:center}textarea{min-height:100px;resize:vertical}.card{border:1px solid var(--line);background:#121720;padding:24px;margin:16px 0;border-radius:7px}.card h2{font-size:18px;margin-top:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.muted{font-size:12px;color:#8f9db2;line-height:1.8}.badge{color:#ecc983;font-size:11px;letter-spacing:1px}#message{white-space:pre-wrap;color:#f5c178;line-height:1.6}.scroll{overflow-x:auto}table{border-collapse:collapse;min-width:620px;width:100%;font-size:12px}td,th{text-align:left;border-bottom:1px solid #2b3442;padding:11px 8px}th{color:#b0bdd0}.match-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.match{border:1px solid #354055;border-radius:5px;padding:16px;background:#101620}.match p{font-weight:750;font-size:14px}.score-row{display:flex;align-items:center;gap:8px}.score-row input{width:80px}details{margin:16px 0}summary{cursor:pointer;color:#e4c487;padding:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}h1{font-size:30px}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #f4cf81;outline-offset:3px}@media(max-width:650px){header{padding:18px;gap:10px}header span{display:none}.grid,.three{grid-template-columns:1fr}.card{padding:17px}h1{font-size:23px}.match-grid{grid-template-columns:1fr}}
+:root{--surface:#242424;--line:#414141;--gold:#e8b85f}
+main{max-width:1440px}
+header{padding:18px max(20px,calc((100vw - 1404px)/2))}
+#content>h1{margin:28px 0 8px;font-size:32px}
+.tournament-summary{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0;color:#bbb;font-size:13px}
+.tournament-summary span+span:before{content:'·';margin-right:10px;color:#777}
+.tournament-tabs{border-bottom:1px solid var(--line);gap:0;flex-wrap:nowrap;overflow-x:auto;margin:24px 0 0;padding-bottom:0}
+.tournament-tabs button{flex:0 0 auto;background:transparent;color:#aaa;border:0;border-bottom:3px solid transparent;border-radius:0;padding:16px 24px;text-align:left;font-size:14px}
+.tournament-tabs small{display:block;font-size:9px;letter-spacing:1.2px;margin-top:5px;font-weight:500}
+.tournament-tabs button[aria-selected=true]{border-bottom-color:var(--gold);color:#fff;background:#242424}
+.tournament-panel[hidden]{display:none!important}
+.tournament-panel>.card{border-radius:0;background:#202020}
+.round-board{display:flex;gap:28px;overflow-x:auto;align-items:flex-start;padding:24px 0 36px;min-height:440px}
+.round-board>.card{flex:0 0 300px;width:300px;border:0;background:transparent;padding:0;margin:0}
+.round-board>.card h2{padding:12px 14px;background:#303030;font-size:13px;position:sticky;top:0}
+.round-board .match-grid{display:flex;flex-direction:column;gap:18px}
+.round-board .match{border-radius:2px;border-color:#484848;background:#262626;padding:12px}
+.round-board .match p{font-size:13px;line-height:1.7}
+.round-board .match small{color:#919191;font-size:10px}
+.round-board .badge{font-size:10px;letter-spacing:0;color:#b7b7b7}
+.round-board .score-row input{background:#181818;padding:7px;width:65px}
+.round-board .score button{margin-top:8px;padding:7px 10px}
+.empty-stage{padding:72px 20px;text-align:center;color:#929292;border:1px dashed #3d3d3d;margin:24px 0;line-height:1.8}
+.embedded-chat{margin-top:16px;border:1px solid var(--line)}
+.embedded-chat[hidden]{display:none!important}
+.embedded-chat iframe{display:block;width:100%;height:76dvh;min-height:480px;border:0;background:#0c1017}
+dialog{max-width:min(520px,calc(100vw - 32px));width:100%;background:#202020;color:#eee;border:1px solid #555;padding:28px}
+dialog::backdrop{background:#000b}
+@media(max-width:650px){#content>h1{font-size:24px}.tournament-tabs button{padding:14px 17px}.round-board>.card{flex-basis:270px;width:270px}.round-board{gap:20px}.tournament-summary{font-size:12px}}
+.group-plan-summary{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.group-plan-summary span{border:1px solid var(--line);padding:9px 12px;font-size:12px}.group-position{padding:6px 10px;margin:5px 4px 0 0}td select{min-width:150px}
+.group-plan-table th:last-child,.group-plan-table td:last-child{display:none}.group-plan-table{min-width:500px}
+.native-bracket{display:block;width:100%;height:75dvh;min-height:560px;border:1px solid var(--line);background:#303030}.native-tools{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:20px 0 8px}.native-tools a{font-size:13px}
+.bulk-groupbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0;padding:12px;border:1px solid var(--line)}.bulk-groupbar select{width:auto;min-width:130px}.bulk-groupbar span{font-size:12px}.slot-checkbox{width:18px;height:18px;margin:0 10px 0 0;vertical-align:middle;accent-color:var(--gold)}
+.native-login{width:min(1160px,96vw);max-width:96vw}.native-login img{display:block;width:100%;height:auto;cursor:crosshair;border:1px solid #555}.native-login input{display:block;width:100%}
+.engine-group{min-width:0;max-width:100%;margin-block:1rem}.engine-group .round-board{display:flex;max-width:100%;overflow-x:auto;align-items:flex-start;gap:12px}.round-column{flex:0 0 290px;min-width:260px;max-width:340px}.preview-match p{overflow-wrap:anywhere}
+
+.preview-warning{padding:14px;border:1px solid #dfb858;background:#342a16;color:#ffe4a4;line-height:1.7}
+.round-board .glory-match-row{display:block;width:100%;padding:0;text-align:left;color:#eee;border:1px solid #555;background:#333;margin:0 0 12px;overflow:hidden}
+.glory-match-row .entry-line{display:grid;grid-template-columns:minmax(0,1fr) 34px;align-items:stretch;font-size:12px;line-height:1.5;background:#626262}
+.glory-match-row .entry-line:nth-child(2){background:#555}.glory-match-row .entry-line>span{padding:3px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.glory-match-row b{display:grid;place-items:center;background:#818181;color:#121212;font-weight:500}.glory-match-row .winner b{background:#f78237}
+.round-board .glory-match-row small{display:block;font-size:9px;padding:3px 7px;color:#d4d4d4}.round-board .glory-match-row:hover{border-color:var(--gold)}.round-board .glory-match-row.status-called{border-color:#d84545}.round-board .glory-match-row.status-in_progress{border-color:#318bd5}
+.room-workspace main{padding-bottom:0}.room-workspace #workspace-room-title{font-size:22px;margin:18px 0 12px;overflow-wrap:anywhere}.room-workspace main>aside{margin-bottom:12px;padding:10px 14px;font-size:11px}
+.workspace-tabs{margin:0;border-bottom:1px solid var(--line);gap:0;flex-wrap:nowrap}.workspace-tabs button{background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;color:#aab4c4;font-size:15px;min-width:115px;padding:14px 22px}.workspace-tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--gold);background:#242424}
+#workspace-room-panel{min-width:0}#glory-room-frame{display:block;width:100%;height:calc(100dvh - 225px);min-height:580px;border:0;background:#0c1017}#workspace-error{border:1px solid #ad5c5c;padding:20px;color:#ffb8b8}
+@media(max-width:650px){.room-workspace header{padding:12px 16px}.room-workspace main{padding-left:8px;padding-right:8px}.room-workspace #workspace-room-title{font-size:16px;margin:12px 5px}.room-workspace main>aside{font-size:10px;padding:7px 9px}.workspace-tabs button{font-size:14px;padding:12px 20px;min-width:100px}#glory-room-frame{height:calc(100dvh - 200px);min-height:580px}}
+body.room-workspace{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.room-workspace>header{flex-shrink:0;padding-top:12px;padding-bottom:12px}
+.room-workspace>main{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;padding-top:10px}
+.room-workspace main>aside{flex-shrink:0;margin:0 0 6px}
+.room-workspace #workspace-room-title{flex-shrink:0;font-size:17px;margin:7px 0 9px}
+#glory-room-workspace{display:flex;flex-direction:column;flex:1;min-height:0}
+.workspace-tabs{flex-shrink:0;margin-top:0}
+#workspace-room-panel{display:flex;flex-direction:column;flex:1;min-height:0}
+#glory-room-frame{flex:1;height:100%;min-height:0}
+@media(max-height:600px){.room-workspace main>aside{display:none}.room-workspace #workspace-room-title{font-size:14px;margin:4px 0}.workspace-tabs button{padding-top:8px;padding-bottom:8px}}
+.public-event-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:22px}.public-event-list .card{margin:0}.public-event-list h2{overflow-wrap:anywhere}.actions>a,.public-event-list a{display:inline-block;color:var(--gold);padding:11px 16px;border:1px solid #615238;text-decoration:none;border-radius:5px}.install-glory{margin-left:8px;white-space:nowrap}header>span{margin-right:auto}@media(max-width:650px){header{flex-wrap:wrap}header>span{display:none}.install-glory{font-size:11px;padding:9px 10px}header>a{font-size:15px}.room-workspace>header{padding:8px}.room-workspace .install-glory{display:none}}
