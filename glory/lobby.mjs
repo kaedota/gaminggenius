@@ -3,7 +3,7 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefi
 export async function mountLobby(){
  document.title='Glory Go · Gaming Genius';
  const main=document.querySelector('main'),api=createAPI(),heading=node('h1','YOUR BATTLE. YOUR GLORY.');
- const intro=node('p','查看比赛、接收叫号、与选手交流。Judge 登录对应赛事后，可选择自己的 Stadium。','muted');
+ const intro=node('p','查看比赛、接收叫号、与选手交流。Judge 登录对应赛事后，按后台安排的 Stadium 直接 Play。','muted');
  const actions=node('div',undefined,'actions'),manage=node('a','主办方管理'),account=node('a','GG 账号');manage.href='/glory/?manage=1';account.href='/member-test/';actions.append(manage,account);
  const status=node('p','正在读取赛事…');status.setAttribute('role','status');
  const list=node('section',undefined,'public-event-list');list.setAttribute('aria-label','Glory Go 赛事列表');

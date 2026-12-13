@@ -1,8 +1,8 @@
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/index.ts
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/index.ts
 import postgres from "npm:postgres@3.4.7";
 import webpush from "npm:web-push@3.6.7";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/postgres-repo.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/postgres-repo.mjs
 function postgresRepository(sql2) {
   return { transaction: (fn) => sql2.begin(async (connection) => {
     await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp");
@@ -12,7 +12,7 @@ function postgresRepository(sql2) {
   }), close: () => sql2.end({ timeout: 5 }) };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/json-parameter-types.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/json-parameter-types.mjs
 var gloryJsonType = {
   to: 3802,
   from: [114, 3802],
@@ -26,10 +26,10 @@ var gloryJsonType = {
   parse: JSON.parse
 };
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
 import { createHash as createHash10 } from "node:crypto";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/auth.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/auth.mjs
 import { Buffer } from "node:buffer";
 var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
 var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
@@ -71,11 +71,11 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   return { id: user.id, role, aal, emailVerified: true, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
 import { createHash as createHash3 } from "node:crypto";
 import { Buffer as Buffer2 } from "node:buffer";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/push-events.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/push-events.mjs
 import { createHash } from "node:crypto";
 var DEFAULT_CALL_PUSH_TTL_MS = 9e4;
 var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
@@ -168,7 +168,7 @@ function pushDeliveryKey(intent, deviceId) {
   return hash(["glory-push-delivery-v1", intent.id, deviceId]);
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/group-plan.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/group-plan.mjs
 function completeSeedOrder(entries, preferred = []) {
   const remaining = new Set(entries.map((entry) => entry.id));
   const ordered = [];
@@ -206,7 +206,7 @@ function moveGroupPosition(t, command) {
   t.manualGroupPlan = t.entries.some((e) => !!e.group);
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
 function organizerDraft(t) {
   const reference = new Map((t.groupPlanReference || []).map((e) => [e.id, e]));
   const stored = new Map((t.organizerPlan || []).map((e) => [e.id, e]));
@@ -225,7 +225,7 @@ function editOrganizerPlan(t, command) {
   delete t.nativePrepared;
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/judges.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/judges.mjs
 var fail2 = (c) => {
   throw Error(c);
 };
@@ -310,7 +310,7 @@ function judgeDirectory(repo2) {
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/stadiums.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/stadiums.mjs
 var fail3 = (code) => {
   throw Error(code);
 };
@@ -393,15 +393,15 @@ function personalCall(config, snapshot2, myEntryIds) {
   return snapshot2.matches.filter((m) => ["called", "in_progress"].includes(m.status) && stadiums.has(m.stadiumId) && (mine.has(m.a) || mine.has(m.b))).map((m) => ({ matchId: m.id, status: m.status, stadiumId: m.stadiumId, stadiumNumber: stadiums.get(m.stadiumId).number, stadiumLabel: stadiums.get(m.stadiumId).label || null, callSequence: m.callSequence || 1 }));
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/room-config.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/room-config.mjs
 function configFixture(count) {
   return { previewOnly: false, enabled: true, archived: false, slowModeSeconds: 3, overlayEnabled: false, overlayPaused: false, strictMode: true, stadiums: Array.from({ length: count }, (_, i) => stadiumConfig("stadium-" + (i + 1), i + 1)), judges: [] };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
 import { createHash as createHash2 } from "node:crypto";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/settings.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/settings.mjs
 var fail4 = (c) => {
   throw Error(c);
 };
@@ -424,7 +424,7 @@ function providerSettings(c, count) {
   return { name: c.title, url: c.slug, description: c.description || "", game_name: c.game || "Beyblade X", tournament_type: c.format === "swiss" ? "swiss" : "single elimination", private: true, notifications: { upon_matches_open: false, upon_tournament_ends: false }, registration_options: { open_signup: false }, ...c.placementThrough ? { match_options: { consolation_matches_target_rank: c.placementThrough } } : {}, group_stage_enabled: two, ...two ? { group_stage_options: { stage_type: "swiss", group_size: size, participant_count_to_advance_per_group: c.cut, swiss_rounds: c.swissRounds, ...points } } : c.format === "swiss" ? { swiss_options: { rounds: c.swissRounds, ...points } } : {} };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/battle-scoring.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/battle-scoring.mjs
 import { randomUUID } from "node:crypto";
 var FINISH_POINTS = Object.freeze({ spin: 1, over: 2, burst: 2, xtreme: 3, draw: 0 });
 var fail5 = (code) => {
@@ -618,29 +618,48 @@ function applyBattleCommand(match, live, command, { actorId, stadiumId, target =
   return { live: next, scores: result.scores, canComplete: result.targetReached && (next.battle.arrivals.a && next.battle.arrivals.b || hasAdministrativeResult(next)) && !next.battle.completionRequested, completionRequested };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/stadium-control.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/stadium-control.mjs
 var fail6 = (code) => {
   throw Error(code);
 };
 var judgesStadium = (stadium, actor) => [stadium.assignedJudge, stadium.backupJudge].includes(actor.id);
-function resolveOpenStadium(source2, config, actor, match, requestedId) {
+function openStadiumIndex(source2) {
+  const entries = new Map(source2.entries.map((e) => [e.id, e.playerId])), stadiums = /* @__PURE__ */ new Map(), players = /* @__PURE__ */ new Map();
+  for (const m of source2.matches) if (m.stadiumId && !["complete", "cancelled", "bye"].includes(m.status)) {
+    if (!stadiums.has(m.stadiumId)) stadiums.set(m.stadiumId, /* @__PURE__ */ new Set());
+    stadiums.get(m.stadiumId).add(m.id);
+    for (const entryId of [m.a, m.b]) {
+      const person = entries.get(entryId);
+      if (person) {
+        if (!players.has(person)) players.set(person, /* @__PURE__ */ new Set());
+        players.get(person).add(m.id);
+      }
+    }
+  }
+  return { entries, stadiums, players };
+}
+function resolveOpenStadium(source2, config, actor, match, requestedId, index = null) {
   const admin = ["owner", "admin", "head_judge"].includes(actor.role);
   if (actor.aal !== "aal2" || !admin && actor.role !== "judge") fail6("JUDGE_NOT_ASSIGNED");
   if (actor.role === "judge" && !config.judges.some((j) => j.id === actor.id && j.active)) fail6("JUDGE_NOT_ASSIGNED");
   const existing = match.stadiumId;
-  if (existing && requestedId && requestedId !== existing) fail6("STADIUM_BUSY");
-  let stadium = config.stadiums.find((s) => s.id === (requestedId || existing));
-  if (!stadium && !requestedId && !existing && !admin) {
-    const own = config.stadiums.filter((s) => s.active && s.available && judgesStadium(s, actor));
-    if (own.length !== 1) fail6(own.length ? "STADIUM_SELECTION_REQUIRED" : "JUDGE_NOT_ASSIGNED");
+  let stadium;
+  if (!admin) {
+    const assigned = config.stadiums.filter((s) => judgesStadium(s, actor)), own = assigned.filter((s) => s.active && s.available);
+    if (!own.length) fail6(assigned.length ? "STADIUM_UNAVAILABLE" : "JUDGE_NOT_ASSIGNED");
+    if (own.length !== 1) fail6("STADIUM_SELECTION_REQUIRED");
     stadium = own[0];
+    if (requestedId && requestedId !== stadium.id || existing && existing !== stadium.id) fail6("JUDGE_NOT_ASSIGNED");
+  } else {
+    if (existing && requestedId && requestedId !== existing) fail6("STADIUM_BUSY");
+    stadium = config.stadiums.find((s) => s.id === (requestedId || existing));
   }
   if (!stadium?.active || !stadium.available) fail6(admin && !requestedId && !existing ? "STADIUM_SELECTION_REQUIRED" : "STADIUM_UNAVAILABLE");
   if (!admin && !judgesStadium(stadium, actor)) fail6("JUDGE_NOT_ASSIGNED");
-  if (source2.matches.some((other) => other.id !== match.id && other.stadiumId === stadium.id && !["complete", "cancelled", "bye"].includes(other.status))) fail6("STADIUM_BUSY");
-  const identities = [match.a, match.b].map((id) => source2.entries.find((e) => e.id === id)?.playerId).filter(Boolean);
+  if (index ? [...index.stadiums.get(stadium.id) || []].some((id) => id !== match.id) : source2.matches.some((other) => other.id !== match.id && other.stadiumId === stadium.id && !["complete", "cancelled", "bye"].includes(other.status))) fail6("STADIUM_BUSY");
+  const identities = [match.a, match.b].map((id) => index ? index.entries.get(id) : source2.entries.find((e) => e.id === id)?.playerId).filter(Boolean);
   if (match.a === match.b || identities.length === 2 && identities[0] === identities[1]) fail6("SELF_SLOT_RULING_REQUIRED");
-  if (source2.matches.some((other) => other.id !== match.id && other.stadiumId && !["complete", "cancelled", "bye"].includes(other.status) && [other.a, other.b].some((id) => identities.includes(source2.entries.find((e) => e.id === id)?.playerId)))) fail6("PLAYER_BUSY");
+  if (index ? identities.some((person) => [...index.players.get(person) || []].some((id) => id !== match.id)) : source2.matches.some((other) => other.id !== match.id && other.stadiumId && !["complete", "cancelled", "bye"].includes(other.status) && [other.a, other.b].some((id) => identities.includes(source2.entries.find((e) => e.id === id)?.playerId)))) fail6("PLAYER_BUSY");
   return stadium;
 }
 function requireBattleJudge(config, actor, stadiumId) {
@@ -650,7 +669,7 @@ function requireBattleJudge(config, actor, stadiumId) {
   return stadium;
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/player-bindings.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/player-bindings.mjs
 var fail7 = (code) => {
   throw Error(code);
 };
@@ -733,7 +752,7 @@ async function bindPlayerEntries(tx, id, source2, actor, config, command) {
   return { changed: changed.length };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
 var fail8 = (c) => {
   throw Error(c);
 };
@@ -899,7 +918,7 @@ function gloryService(repo2, { sync = null } = {}) {
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
 var fail9 = (code) => {
   throw Error(code);
 };
@@ -1004,10 +1023,10 @@ function pushRuntime(repo2, { publicKey: publicKey2 = "", privateKey = "", subje
   return { action, flush, enabled };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
 import { createHash as createHash4 } from "node:crypto";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/chat.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/chat.mjs
 var fail10 = (code) => {
   throw Error(code);
 };
@@ -1053,7 +1072,7 @@ function publicMessage(row) {
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/source-adapter.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/source-adapter.mjs
 async function readRawSource(tx, id) {
   const t = await gloryState(tx, id);
   if (!t) throw Error("EVENT_NOT_FOUND");
@@ -1067,7 +1086,7 @@ async function tournamentCommand(tx, id, actor, command, config) {
   return gloryTournamentCommand(tx, id, actor, command, config);
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
 var fail11 = (code) => {
   throw Error(code);
 };
@@ -1161,10 +1180,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       const hash5 = createHash4("sha256").update(JSON.stringify(command)).digest("hex");
       const receipt = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id, actor.id, input.requestId])).rows[0];
       if (actor.role === "judge") {
-        const match2 = (await readSource(tx, id)).matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
+        const permissionSource = await readSource(tx, id), match2 = permissionSource.matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
         if (command.operation?.type === "complete_match" && hasAdministrativeResult(match2)) fail11("HEAD_JUDGE_REQUIRED");
-        const own = r.config.stadiums.filter((s2) => s2.active && s2.available && [s2.assignedJudge, s2.backupJudge].includes(actor.id));
-        const stadium = r.config.stadiums.find((s2) => s2.id === (match2?.stadiumId || (opening ? command.operation.stadiumId || own.length === 1 && own[0].id : null)));
+        if (opening && !match2) fail11("MATCH_UNAVAILABLE");
+        const stadium = opening ? resolveOpenStadium(permissionSource, r.config, actor, match2, command.operation.stadiumId) : r.config.stadiums.find((s2) => s2.id === match2?.stadiumId);
         if (!stadium || ![stadium.assignedJudge, stadium.backupJudge].includes(actor.id)) fail11("JUDGE_NOT_ASSIGNED");
       }
       if (receipt) {
@@ -1222,6 +1241,28 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       const online = Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'", [id])).rows[0].n);
       const ready = source2.status === "live" && source2.controlReady !== false && !(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id])).rows.length;
       const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
+      const scoringStaff = actor?.aal === "aal2" && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
+      const playIndex = scoringStaff ? openStadiumIndex(source2) : null;
+      const privileged = scoringStaff && ["owner", "admin", "head_judge"].includes(actor.role);
+      const assigned = r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor?.id)), own = assigned.filter((s) => s.active && s.available);
+      const playStadium = own.length === 1 ? { id: own[0].id, number: own[0].number, label: own[0].label || null } : null;
+      const playBlockedReason = !ready ? "TOURNAMENT_NOT_LIVE" : !scoringStaff ? "JUDGE_NOT_ASSIGNED" : !privileged && !own.length ? assigned.length ? "STADIUM_UNAVAILABLE" : "JUDGE_NOT_ASSIGNED" : !privileged && own.length !== 1 ? "STADIUM_SELECTION_REQUIRED" : privileged && !playStadium ? "STADIUM_SELECTION_REQUIRED" : null;
+      function playAccess(match) {
+        if (!scoringStaff) return { canPlay: false, playBlockedReason: "JUDGE_NOT_ASSIGNED" };
+        if (!ready) return { canPlay: false, playBlockedReason: "TOURNAMENT_NOT_LIVE" };
+        if (!match.a || !match.b || ["complete", "cancelled", "bye"].includes(match.status)) return { canPlay: false, playBlockedReason: "MATCH_UNAVAILABLE" };
+        const choices = actor.role === "judge" ? [void 0] : match.stadiumId ? [match.stadiumId] : r.config.stadiums.filter((s) => s.active && s.available).map((s) => s.id);
+        let error = "STADIUM_UNAVAILABLE";
+        for (const stadiumId of choices) {
+          try {
+            resolveOpenStadium(source2, r.config, actor, match, stadiumId, playIndex);
+            return { canPlay: true, playBlockedReason: null };
+          } catch (reason) {
+            error = /^[A-Z_]+$/.test(reason.message || "") ? reason.message : "MATCH_UNAVAILABLE";
+          }
+        }
+        return { canPlay: false, playBlockedReason: error };
+      }
       const matchGroup = (match) => match.stage === "elimination" ? "final" : match.groupId == null ? "A" : String(match.groupId);
       const projectMatch = (match, details = false) => {
         const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4 }) : null;
@@ -1234,7 +1275,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
           }
           if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
         }
-        return { id: match.id, a: match.a, b: match.b, playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2 };
+        return { id: match.id, a: match.a, b: match.b, playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
       };
       const groups = [...new Set(source2.matches.map(matchGroup))], selectedGroup = groups.includes(String(input.competitionGroup)) ? String(input.competitionGroup) : source2.phase?.startsWith("final") && groups.includes("final") ? "final" : groups[0] || "A";
       const competitionOffset = Number(input.competitionOffset || 0);
@@ -1264,13 +1305,13 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         const match = source2.matches.find((match2) => match2.id === input.detailMatchId);
         out.matchDetail = match ? projectMatch(match, true) : null;
       }
-      out.judgeClaim = actor?.aal === "aal2" && r.config.judges.some((j) => j.id === actor.id && j.active && !j.headJudge) ? r.config.stadiums.map((s) => ({ id: s.id, number: s.number, label: s.label || null, active: s.active, available: s.available, mine: s.assignedJudge === actor.id, claimed: !!s.assignedJudge })) : null;
+      out.judgeClaim = null;
       out.removedMessageIds = (await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200", [id])).rows.map((r2) => String(r2.id));
       const matchOffset = Number(input.matchOffset || 0), memberOffset = Number(input.memberOffset || 0);
       if (!Number.isSafeInteger(matchOffset) || matchOffset < 0 || !Number.isSafeInteger(memberOffset) || memberOffset < 0) fail11("INVALID_CURSOR");
       if (actor?.aal === "aal2" && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
-        const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
-        out.control = { ready, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role) }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ id: m2.id, a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName, status: m2.status, stadiumId: m2.stadiumId, ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id, memberOffset])).rows : [] };
+        const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || !m2.stadiumId || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
+        out.control = { ready, playStadium: scoringStaff ? playStadium : null, playBlockedReason, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role), canChooseStadium: !!privileged }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id, memberOffset])).rows : [] };
       }
       if (out.control) {
         const privateBindings = await listPlayerBindings(tx, id, rawSource, actor, r.config);
@@ -1415,10 +1456,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
   return { read, mutate, heartbeat, control, flushOutbox };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 import { createHash as createHash5 } from "node:crypto";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/standings.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/standings.mjs
 var fail12 = () => {
   throw Error("CHALLONGE_INVALID_STANDINGS");
 };
@@ -1454,7 +1495,7 @@ function normalizeStandings(response, entries, { now = () => (/* @__PURE__ */ ne
   return { available: true, source: "challonge-v2.1", fetchedAt: now(), finalStageReady: response.meta.final_stage_ready, stages, rows, stale: false };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 var fail13 = (c) => {
   throw Error(c);
 };
@@ -1606,10 +1647,10 @@ function normalize(slug, t, p, ms) {
   return { id: String(t.id), slug, title: a.name, state: a.state, format: a.group_stage_enabled ? "swiss_cut" : a.tournament_type === "swiss" ? "swiss" : "elimination", settings: { groupStage: a.group_stage_options || null, swiss: a.swiss_options || null, matchOptions: a.match_options || null, tieBreaks: a.tie_breaks || [] }, entries, matches: matches2, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 import { createHash as createHash8 } from "node:crypto";
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
 import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
 var fail14 = (code) => {
   throw Error(code);
@@ -1900,7 +1941,7 @@ async function finalizeFinal(t, provider, { onWriteAttempt = () => {
   return updateProjection(t);
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/source-recovery.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/source-recovery.mjs
 import { createHash as createHash7 } from "node:crypto";
 var hash4 = (value) => createHash7("sha256").update(JSON.stringify(value)).digest("hex");
 var fail15 = (code, text) => {
@@ -2031,7 +2072,7 @@ async function recoverSourceCreation(value, provider, row, actor, input = {}) {
   return { state: t, stage, recovery: { operation, requestId: row.request_id, outcome, checks, adoptedLabels: adopted.map((s) => s.label), missingLabels: missing, providerWrites: 0, requiresExplicitStart: outcome === "prepared", requiresExplicitPrepare: outcome !== "prepared" }, message: outcome === "prepared" ? "\u5DF2\u53EA\u8BFB\u6838\u5BF9\u539F\u6765\u6E90\u5E76\u6062\u590D\u9884\u89C8\uFF1B\u5C1A\u672A\u5F00\u8D5B\uFF0C\u8BF7\u6838\u5BF9\u540E\u660E\u786E\u70B9\u51FB\u5F00\u59CB\u3002" : outcome === "partially_prepared" ? "\u5DF2\u4FDD\u7559\u6838\u5BF9\u6210\u529F\u7684\u5C0F\u7EC4\uFF0C\u672A\u521B\u5EFA\u7684\u6765\u6E90\u5DF2\u8BB0\u5F55\uFF1B\u53EF\u660E\u786E\u91CD\u65B0\u751F\u6210\u9884\u89C8\uFF0C\u4EC5\u8865\u7F3A\u5C11\u7684\u5C0F\u7EC4\uFF0C\u4E0D\u4F1A\u91CD\u4F20\u5DF2\u6709\u540D\u5355\u3002" : "\u5DF2\u53EA\u8BFB\u786E\u8BA4\u539F\u6765\u6E90\u672A\u521B\u5EFA\uFF0C\u539F\u540D\u5355\u548C\u5206\u7EC4\u5DF2\u4FDD\u7559\uFF1B\u53EF\u660E\u786E\u91CD\u65B0\u751F\u6210\u9884\u89C8\uFF0C\u672C\u6B21\u6CA1\u6709\u521B\u5EFA\u6216\u5F00\u8D5B\u3002" };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/provider-errors.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/provider-errors.mjs
 function providerErrorMetadata(error, { secret = "" } = {}) {
   const clean = (value, max = 80) => {
     let text = typeof value === "string" ? value : "";
@@ -2051,7 +2092,7 @@ function providerErrorMetadata(error, { secret = "" } = {}) {
   return out;
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 var fail16 = (code) => {
   throw Error(code);
 };
@@ -2280,7 +2321,7 @@ function makeAPIGroupsService(repo2, { getProvider, authorize }) {
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/core/glory/sync.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/sync.mjs
 var fail17 = (code) => {
   throw Error(code);
 };
@@ -2324,7 +2365,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/provider.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/provider.mjs
 import { createHash as createHash9 } from "node:crypto";
 var fail18 = (code) => {
   throw Error(code);
@@ -2387,7 +2428,7 @@ function productionProvider(repo2, eventId, { key = "", fetchImpl = fetch, deadl
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
 var ORIGIN = "https://gaminggenius.my";
 var remoteOperations = /* @__PURE__ */ new Set(["api_prepare", "api_start", "api_refresh", "api_score", "api_final_prepare", "api_final_start", "api_finalize", "api_review"]);
 var gloryActions = /* @__PURE__ */ new Set(["public_list", "read", "list", "command", "remote", "connection", "directory", "directory_update", "claim"]);
@@ -2460,6 +2501,7 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
       const { scope, action } = input;
       if (scope !== "glory" && scope !== "room") fail19("INVALID_SCOPE");
       if (!(scope === "glory" ? gloryActions : roomActions).has(action)) return json(404, { error: "NOT_FOUND" });
+      if (scope === "room" && action === "judge_claim" || scope === "glory" && action === "claim") return json(403, { error: "JUDGE_SELF_ASSIGNMENT_DISABLED", message: "Stadium \u7531 Owner\uFF0FAdmin \u8D5B\u524D\u5206\u914D\uFF1B\u8BF7\u8054\u7CFB\u5DE5\u4F5C\u4EBA\u5458\u8BBE\u7F6E\u672C\u4EBA\u573A\u5730\u3002" });
       if (action === "public_list") {
         const events = await repo2.transaction(async (tx) => (await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' ORDER BY e.id DESC LIMIT 100")).rows);
         return json(200, { events });
@@ -2507,7 +2549,7 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
   };
 }
 
-// work/glory-preview-recovery-20261213/backend/supabase/functions/gg-glory/index.ts
+// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/index.ts
 var dbUrl = Deno.env.get("SUPABASE_DB_URL");
 if (!dbUrl) throw Error("SUPABASE_DB_URL_REQUIRED");
 var sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 8, ssl: { rejectUnauthorized: true }, types: { gloryJson: gloryJsonType } });

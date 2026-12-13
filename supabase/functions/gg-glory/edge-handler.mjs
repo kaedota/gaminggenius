@@ -48,6 +48,7 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    let input;try{input=JSON.parse(raw);}catch{fail('INVALID_JSON');}if(!input||Array.isArray(input)||typeof input!=='object')fail('INVALID_INPUT');
    const {scope,action}=input;if(scope!=='glory'&&scope!=='room')fail('INVALID_SCOPE');
    if(!(scope==='glory'?gloryActions:roomActions).has(action))return json(404,{error:'NOT_FOUND'});
+   if(scope==='room'&&action==='judge_claim'||scope==='glory'&&action==='claim')return json(403,{error:'JUDGE_SELF_ASSIGNMENT_DISABLED',message:'Stadium 由 Owner／Admin 赛前分配；请联系工作人员设置本人场地。'});
    if(action==='public_list'){
     const events=await repo.transaction(async tx=>(await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' ORDER BY e.id DESC LIMIT 100")).rows);
     return json(200,{events});
