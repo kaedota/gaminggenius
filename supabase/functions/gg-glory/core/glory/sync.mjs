@@ -28,7 +28,7 @@ export function makeSynchronizer(repo,{key='',allowed=[],providerFactory=options
  const apiGroups=makeAPIGroupsService(repo,{getProvider:()=>provider,authorize:inspect});
  return async function sync(action,id,actor,input={}){
   realStaff(actor);
-  if(action==='connection')return {configured:provider.configured,engine:'Challonge v2.1',engineMode:'api-groups',testOnly:false,nativeOrganizerAvailable:false,serverKeyPersistent:true};
+  if(action==='connection')return {configured:provider.configured,engine:'Challonge v2.1',engineMode:'api-groups',testOnly:false,nativeOrganizerAvailable:false,serverKeyPersistent:true,canConfirmSourceContext:actor.role==='owner'&&actor.aal==='aal2'};
   if(['score','refresh'].includes(input.operation))input={...input,operation:input.operation==='score'?'api_score':'api_refresh'};
   if(action!=='remote'||!apiGroupsEnabled||!/^api_/.test(input.operation||''))fail('INVALID_CHALLONGE_OPERATION');
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');

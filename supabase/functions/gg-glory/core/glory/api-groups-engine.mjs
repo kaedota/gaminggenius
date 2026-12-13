@@ -9,7 +9,7 @@ const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex
 const clone=value=>structuredClone(value);
 const active=t=>t.entries.filter(e=>e.checkedIn&&!e.withdrawn);
 const display=e=>e.name+(e.slot?' · '+e.slot:'');
-function plans(t){
+export function plans(t){
  if(!['swiss_cut','swiss','elimination'].includes(t.format))fail('API_GROUPS_FORMAT_REQUIRED');
  const elimination=t.format==='elimination',entries=active(t),labels=t.format==='swiss_cut'?groupLabels(t.groupCount):['A'];
  if(entries.length<2)fail('CHECKIN_AT_LEAST_TWO');
@@ -24,7 +24,7 @@ function plans(t){
  });
 }
 export function apiPlanFingerprint(t){return hash(plans(t).map(p=>p.fingerprint));}
-function assertSource(source){
+export function assertSource(source){
  const r=source.remote,expected=new Set(source.entryIds);
  if(!r||r.slug!==source.slug||r.entries.length!==expected.size)fail('API_SOURCE_ROSTER_MISMATCH');
  const remoteIDs=new Set(),localIDs=new Set();
@@ -35,7 +35,7 @@ function assertSource(source){
  return new Map(r.entries.map(e=>[e.id,e.externalId]));
 }
 function scored(source){return source.remote.matches.some(m=>m.b&&m.status==='complete');}
-function assertSourceSettings(source,t){
+export function assertSourceSettings(source,t){
  const r=source.remote;
  if(r.format!==(source.kind==='swiss'?'swiss':'elimination'))fail('CHALLONGE_SOURCE_FORMAT_UNVERIFIED');
  const matchesNumber=(actual,expected)=>actual!=null&&['number','string'].includes(typeof actual)&&String(actual).trim()!==''&&Number(actual)===expected;
@@ -45,7 +45,7 @@ function assertSourceSettings(source,t){
   if(source.entryIds.length%2&&!matchesNumber(actual.pts_for_bye,t.points.bye))fail('CHALLONGE_BYE_SETTING_UNVERIFIED');
  }else if(t.placementThrough&&!matchesNumber(r.settings?.matchOptions?.consolation_matches_target_rank,t.placementThrough))fail('CHALLONGE_PLACEMENT_SETTING_UNVERIFIED');
 }
-function requireFreshPreview(source,t){
+export function requireFreshPreview(source,t){
  assertSource(source);assertSourceSettings(source,t);
  if(!['underway','awaiting_review'].includes(source.remote.state)||scored(source))fail('API_PREVIEW_ALREADY_SCORED');
  const first=source.remote.matches.filter(m=>m.round===1),seen=new Set();
@@ -54,7 +54,7 @@ function requireFreshPreview(source,t){
  // can omit automatic bye matches; never invent them or reject valid brackets.
  if(!first.length||source.kind==='swiss'&&seen.size!==source.entryIds.length)fail('API_PREVIEW_NOT_AVAILABLE');
 }
-function previewFingerprint(sources){return hash(sources.map(s=>({slug:s.slug,plan:s.planFingerprint,settings:s.remote.settings,entries:s.remote.entries.map(e=>[e.id,e.externalId,e.seed]),matches:s.remote.matches.map(m=>[m.id,m.round,m.a,m.b,m.scoreA,m.scoreB,m.winner,m.status])})));}
+export function previewFingerprint(sources){return hash(sources.map(s=>({slug:s.slug,plan:s.planFingerprint,settings:s.remote.settings,entries:s.remote.entries.map(e=>[e.id,e.externalId,e.seed]),matches:s.remote.matches.map(m=>[m.id,m.round,m.a,m.b,m.scoreA,m.scoreB,m.winner,m.status])})));}
 function assertNoSelfMatch(t,sources){
  const local=new Map(t.entries.map(e=>[e.id,e]));
  for(const source of sources){const map=assertSource(source);for(const m of source.remote.matches.filter(m=>m.round===1&&m.b)){
@@ -62,9 +62,9 @@ function assertNoSelfMatch(t,sources){
  }}
 }
 function state(t){if(t.apiGroups?.mode!=='challonge-api-groups')fail('API_GROUPS_NOT_PREPARED');return t.apiGroups;}
-function sourceSlug(t,token,label){return 'gg_glory_'+hash([t.id,token,label]).slice(0,32)+'_'+label.toLowerCase();}
+export function sourceSlug(t,token,label){return 'gg_glory_'+hash([t.id,token,label]).slice(0,32)+'_'+label.toLowerCase();}
 async function newSource(t,provider,{label,kind,entries,fingerprint,token,onSource=async()=>{},onWriteAttempt=()=>{}}){
- const source={label,kind,slug:sourceSlug(t,token,label),entryIds:entries.map(e=>e.id),planFingerprint:fingerprint,status:'creating'};
+ const source={label,kind,slug:sourceSlug(t,token,label),...(provider.connectionContext?{providerContext:provider.connectionContext}:{}),entryIds:entries.map(e=>e.id),planFingerprint:fingerprint,status:'creating'};
  t.apiGroups.pendingSources||=[];t.apiGroups.pendingSources.push(source);await onSource(source,t);
  const suffix=' · '+(kind==='swiss'?'Group '+label:t.format==='elimination'?'Single Elimination':'Final');
  const config={...t,format:kind==='swiss'?'swiss':'elimination',groupCount:1,slug:source.slug,title:t.title.slice(0,120-suffix.length)+suffix,placementThrough:kind==='swiss'?0:t.placementThrough};
@@ -155,7 +155,7 @@ export async function scoreGroup(t,provider,id,a,b,{onWriteAttempt=()=>{}}={}){
  if(!saved||saved.status!=='complete'||saved.scoreA!==a||saved.scoreB!==b||saved.winner!==(a===b?null:a>b?original.a:original.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');
  return updateProjection(t);
 }
-function qualifiers(t){
+export function qualifiers(t){
  const g=state(t),groups=[];
  for(const source of g.sources){
   if(!['awaiting_review','complete'].includes(source.remote.state)||source.remote.matches.some(m=>m.b&&m.status!=='complete'))fail('CHALLONGE_ROUND_INCOMPLETE');

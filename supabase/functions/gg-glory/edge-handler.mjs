@@ -18,8 +18,9 @@ async function boundedBody(request,max=262144){
 }
 function safeError(error){
  const raw=String(error?.message||'REQUEST_FAILED'),message=/^[A-Z0-9_]+$/.test(raw)||(/[\u3400-\u9fff]/.test(raw)&&raw.length<180)?raw:'REQUEST_FAILED';
+ const recoveryMessage=/^(API_SOURCE_[A-Z_]+)：([\s\S]+)$/.exec(message);
  const status=message==='REQUEST_TOO_LARGE'?413:message==='AUTH_REQUIRED'?401:/REQUIRED|NOT_ASSIGNED|NOT_ALLOWED|NOT_OWNED|APPROVAL|MUTED|BANNED/.test(message)?403:/CONFLICT|BUSY|REUSED|NEEDS_REVIEW/.test(message)?409:/RATE_LIMITED|SLOW_MODE/.test(message)?429:400;
- return {status,body:{error:message,...(Number.isInteger(error?.providerStatus)?{providerStatus:error.providerStatus,providerDetail:String(error.providerDetail||'').slice(0,500),retryAfter:error.retryAfter||null,rateLimitRemaining:error.rateLimitRemaining||null,rateLimitReset:error.rateLimitReset||null}:{})}};
+ return {status,body:{error:recoveryMessage?recoveryMessage[1]:message,...(recoveryMessage?{message:recoveryMessage[2]}:{}),...(Number.isInteger(error?.providerStatus)?{providerStatus:error.providerStatus,providerDetail:String(error.providerDetail||'').slice(0,500),retryAfter:error.retryAfter||null,rateLimitRemaining:error.rateLimitRemaining||null,rateLimitReset:error.rateLimitReset||null}:{})}};
 }
 // Only successful reads share a bounded 15s token-hash cache. Every mutation
 // revalidates Auth/RPC and current SQL permissions. Tokens are never retained.

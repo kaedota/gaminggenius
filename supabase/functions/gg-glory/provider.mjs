@@ -1,4 +1,6 @@
 import {makeChallonge} from './core/glory/challonge.mjs';
+import {createHash} from 'node:crypto';
+import {providerErrorMetadata} from './core/glory/provider-errors.mjs';
 const fail=code=>{throw Error(code);};
 const validSlug=value=>typeof value==='string'&&/^gg_glory_[a-f0-9]{32}_(?:[a-z]|g\d+|final)$/.test(value);
 export function eventSources(state){
@@ -20,7 +22,10 @@ export function productionProvider(repo,eventId,{key='',fetchImpl=fetch,deadline
   if(!state||!eventSources(state).includes(slug))fail('CHALLONGE_SOURCE_NOT_OWNED');
   if(deadline-Date.now()<1500)fail('CHALLONGE_OPERATION_DEADLINE');
  }
- return {configured:base.configured,allowed:[],
+ return {configured:base.configured,allowed:[],connectionContext:key?createHash('sha256').update('gg-glory-provider-context-v1\0'+key).digest('hex'):null,
+  errorMetadata:error=>providerErrorMetadata(error,{secret:key}),
+  inspectSource:async slug=>{await owned(slug);return base.inspectSource(slug);},
+  readForReview:async slug=>{await owned(slug);return base.readForReview(slug);},
   read:async slug=>{await owned(slug);return base.read(slug);},
   create:async attributes=>{await owned(attributes?.url);return base.create(attributes);},
   participants:async(slug,...args)=>{await owned(slug);return base.participants(slug,...args);},

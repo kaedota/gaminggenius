@@ -4,6 +4,8 @@ import {createHash} from 'node:crypto';
 import {gloryState,save} from './store.mjs';
 import {applyBattleCommand,battleScores} from '../battle-scoring.mjs';
 import {prepareGroups,verifyAndRelease,refreshGroups,scoreGroup,prepareFinal,releaseFinal,finalizeFinal,updateProjection} from './api-groups-engine.mjs';
+import {recoverSourceCreation} from './source-recovery.mjs';
+import {providerErrorMetadata} from './provider-errors.mjs';
 const fail=code=>{throw Error(code);};
 const uuid=value=>/^[0-9a-f-]{36}$/i.test(value||'');
 const operations=new Set(['api_prepare','api_start','api_refresh','api_score','api_final_prepare','api_final_start','api_finalize','api_review']);
@@ -29,7 +31,7 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
   const authorized=await authorize(id,actor,{...input,expected:null},{judge:op==='api_score',allowReplay:true});
   const rawProvider=getProvider();if(!rawProvider?.configured)fail('CHALLONGE_SERVER_KEY_REQUIRED');
   if(inFlight.has(id))fail('CHALLONGE_SYNC_BUSY');inFlight.add(id);
-  let t,expected,ticket=false,writeStarted=false,opMeta;
+  let t,expected,ticket=false,writeStarted=false,opMeta,reviewRow=null;
   const authorization=op==='api_score'?{matchId:input.matchId,stadiumId:authorized.liveMatches?.[input.matchId]?.stadiumId||null}:null;
   const provider={...rawProvider};
   for(const method of ['create','participants','control','score'])if(typeof rawProvider[method]==='function')provider[method]=async(...args)=>{
@@ -76,11 +78,11 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
     const old=(await tx.query('SELECT * FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2',[id,input.requestId])).rows[0];
     if(old){
      if(old.actor_id!==actor.id||old.fingerprint!==fingerprint)fail('REQUEST_ID_REUSED');
-     if(old.stage==='verified')return {replay:old.result};fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
+     if(['verified','reviewed_not_applied','reviewed_partial'].includes(old.stage))return {replay:old.result};fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
     }
     if(input.expected==null||String(input.expected)!==String(room.revision))fail('REVISION_CONFLICT');
     if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
-    const info={request:metadata(input),authorization};
+    const info={request:metadata(input),authorization,...(rawProvider.connectionContext?{providerContext:rawProvider.connectionContext}:{})};
     await tx.query('INSERT INTO glory_sync_ops VALUES($1,$2,$3,$4,$5,$6)',[id,input.requestId,actor.id,fingerprint,'pending',JSON.stringify(info)]);
     return {t:value,expected:String(room.revision),ticket:true};
    });
@@ -93,9 +95,28 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
    }
    if(op==='api_review'){
     if(input.confirmed!==true)fail('API_REVIEW_CONFIRM_REQUIRED');
-    if(t.apiGroups?.pendingSources?.length)fail('API_SOURCE_OPERATION_NEEDS_REVIEW');
     if(!t.apiGroups)fail('API_GROUPS_NOT_PREPARED');
     const pending=await repo.transaction(async tx=>(await tx.query("SELECT * FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows);
+    if(t.apiGroups.pendingSources?.length||pending.some(row=>['api_prepare','api_final_prepare'].includes(row.result?.request?.operation))){
+     if(!['owner','admin'].includes(actor.role))fail('OWNER_REQUIRED');
+     if(pending.length!==1||!['api_prepare','api_final_prepare'].includes(pending[0].result?.request?.operation))fail('API_SOURCE_REVIEW_JOURNAL_MISMATCH：创建核对记录不唯一或不匹配，记录已保留，请联系 Owner。');
+     reviewRow=pending[0];
+     if(reviewRow.stage!=='needs_review')fail('API_SOURCE_OPERATION_BUSY：原创建请求可能仍在处理中，请稍后再核对；本次不会修改记录。');
+     const recovered=await recoverSourceCreation(t,rawProvider,reviewRow,actor,input);
+     const response={ok:true,id,message:recovered.message,recovery:recovered.recovery};
+     await authorize(id,actor,{...input,expected},{judge:false});
+     await repo.transaction(async tx=>{
+      const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
+      if(!room||String(room.revision)!==String(expected))fail('REVISION_CONFLICT');
+      const journal=(await tx.query('SELECT stage,result FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2 FOR UPDATE',[id,reviewRow.request_id])).rows[0];
+      if(!journal||journal.stage!=='needs_review')fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
+      const before=await gloryState(tx,id);await save(tx,recovered.state,actor,{type:'api_source_creation_readonly_review',recovery:recovered.recovery},before);
+      const result={...journal.result,response,recovery:recovered.recovery};
+      await tx.query('UPDATE glory_sync_ops SET stage=$1,result=$2 WHERE event_id=$3 AND request_id=$4',[recovered.stage,JSON.stringify(result),id,reviewRow.request_id]);
+      await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);
+     });
+     return response;
+    }
     await refreshGroups(t,provider);
     for(const row of pending){
      const request=row.result?.request;
@@ -147,6 +168,20 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
    await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify({response:result,authorization}),id,input.requestId]));
    return result;
   }catch(error){
+   const providerMeta=typeof rawProvider.errorMetadata==='function'?rawProvider.errorMetadata(error):providerErrorMetadata(error);
+   if(op==='api_review'&&reviewRow){
+    // Preserve original failure/request/stage. A failed GET never adopts a
+    // source or clears its lock; only its bounded diagnostics are appended.
+    await repo.transaction(async tx=>{
+     const room=(await tx.query('SELECT revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
+     if(!room||String(room.revision)!==String(expected))return;
+     const row=(await tx.query('SELECT stage,result FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2 FOR UPDATE',[id,reviewRow.request_id])).rows[0];
+     if(!row||row.stage!=='needs_review')return;
+     const code=String(error.message||'REQUEST_FAILED').split('：')[0];
+     const lastReview={at:new Date().toISOString(),actorId:actor.id,error:/^[A-Z0-9_]+$/.test(code)?code:'REQUEST_FAILED',...providerMeta,providerWrites:0};
+     await tx.query('UPDATE glory_sync_ops SET result=$1 WHERE event_id=$2 AND request_id=$3',[JSON.stringify({...row.result,lastReview}),id,reviewRow.request_id]);
+    });
+   }
    if(ticket){
     const code=Number(error.providerStatus??error.status),pending=t?.apiGroups?.pendingSources||[];
     const knownNoSource=code>=400&&code<500&&code!==429&&!t?.apiGroups?.sources?.length&&pending.every(source=>source.status==='creating');
@@ -162,7 +197,7 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
       else if(current.apiGroups?.pendingSources)current.apiGroups.pendingSources=current.apiGroups.pendingSources.filter(source=>source.status!=='creating');
       await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(current),id]);
      }
-     await tx.query('UPDATE glory_sync_ops SET stage=$1,result=$2 WHERE event_id=$3 AND request_id=$4',[uncertain?'needs_review':'rejected',JSON.stringify({request:opMeta||metadata(input),authorization,error:error.message}),id,input.requestId]);
+     await tx.query('UPDATE glory_sync_ops SET stage=$1,result=$2 WHERE event_id=$3 AND request_id=$4',[uncertain?'needs_review':'rejected',JSON.stringify({request:opMeta||metadata(input),authorization,error:error.message,...providerMeta,...(rawProvider.connectionContext?{providerContext:rawProvider.connectionContext}:{})}),id,input.requestId]);
     });
    }
    throw error;
