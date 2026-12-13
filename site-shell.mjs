@@ -2,6 +2,7 @@
 export const navigation = Object.freeze([
   ['EVENTS', 'index.html#events'],
   ['GG RANKINGS', 'index.html#ranking'],
+  ['GLORY GO', 'glory/'],
   ['LIVE', 'live.html'],
   ['SHOP', 'shop.html'],
   ['BOOK GAMING', 'member-test/booking.html'],
