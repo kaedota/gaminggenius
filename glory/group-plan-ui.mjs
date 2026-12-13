@@ -1,6 +1,31 @@
 import {groupLabels,completeSeedOrder} from './group-plan.mjs';
 import {organizerDraft} from './organizer-plan.mjs';
 const selections=new Map();
+// Read-only prerequisites, never pairing or advancement. Only checked-in,
+// non-withdrawn Slots enter the engine; unconfirmed roster rows remain optional.
+export function previewReadiness(tournament){
+  const listed=(tournament?.entries||[]).filter(entry=>!entry.withdrawn),active=listed.filter(entry=>entry.checkedIn),twoStage=tournament?.format==='swiss_cut',labels=twoStage?groupLabels(tournament.groupCount):['A'];
+  const unassigned=twoStage?listed.filter(entry=>!labels.includes(entry.group)).length:0,activeUnassigned=twoStage?active.filter(entry=>!labels.includes(entry.group)).length:0;
+  let summary='当前已签到 '+active.length+' / 名单 '+listed.length+' Slots（不含退出者）'+(twoStage?'；总名单待分组 '+unassigned+'，其中已签到待分组 '+activeUnassigned+'。仅已签到参赛者必须完成分组。':'。本赛制无需手动分组。');
+  const issues=[],invalidSwiss=tournament?.format==='swiss'?active.filter(entry=>entry.group&&entry.group!=='A').length:0;
+  if(active.length<2)issues.push('请先在「名单与签到」确认至少2个参赛 Slot 已签到，再生成对手预览。');
+  else if(activeUnassigned)issues.push('还有 '+activeUnassigned+' 个已签到 Slot 未完成有效分组，请先选择 Group 后再预览。');
+  else if(invalidSwiss)issues.push('单组 Swiss 有 '+invalidSwiss+' 个已签到 Slot 仍保存为其他组别，请改回 Group A 或留空；不需要为其余选手另行分组。');
+  else for(const label of labels){
+    const count=twoStage?active.filter(entry=>entry.group===label).length:active.length,capacity=Number(tournament.groupCapacity);
+    if(Number.isFinite(capacity)&&count>capacity)issues.push((twoStage?'Group '+label:'本场')+' 已签到 '+count+' Slots，超过人数上限 '+capacity+'。请调整参赛名单或人数上限。');
+    if(tournament.format!=='elimination'){
+      const minimum=Math.max(Number(tournament.swissRounds||0)+1,twoStage?Number(tournament.cut||0)+1:2);
+      if(count<minimum)issues.push((twoStage?'Group '+label:'本场 Swiss')+' 当前已签到 '+count+' Slots；按现有轮数'+(twoStage?'及晋级人数':'')+'至少需要 '+minimum+'。请补齐签到或调整赛事设置。');
+    }
+  }
+  if(tournament?.apiGroups?.pendingSources?.length){
+    if(!issues.length)summary+=' 名单条件已具备，但上次原引擎请求待核对，当前不能重新生成。';
+    issues.unshift('名单已保留，上次原引擎请求待核对，暂不能重新生成；若上次提示 Challonge 额度限制，需恢复额度后再核对。无需重新签到或分组。');
+  }
+  return{checkedIn:active.length,total:listed.length,unassigned,activeUnassigned,summary,issues};
+}
+function previewGuide(tournament){const status=previewReadiness(tournament),node=document.createElement('p');node.className='muted';node.dataset.previewReadiness='true';node.setAttribute('role','status');node.textContent=status.summary+' '+(status.issues.join(' ')||'准备条件已具备，可点击生成真实对手预览。');return node;}
 export function decorateGroupPlanner(root, tournament) {
   const apiGroups=tournament.engineMode==='api-groups'||tournament.apiGroups?.mode==='challonge-api-groups';
   if(apiGroups&&tournament.format==='elimination'&&tournament.status==='draft'&&!tournament.sourceSlug){
@@ -10,7 +35,7 @@ export function decorateGroupPlanner(root, tournament) {
       for(const[direction,label]of[[-1,'↑'],[1,'↓']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',entry.name+' 签位'+(direction<0?'上移':'下移'));button.disabled=direction<0?index===0:index===order.length-1;button.onclick=()=>{const ids=[...order],[a,b]=[index,index+direction];[ids[a],ids[b]]=[ids[b],ids[a]];root.dispatchEvent(new CustomEvent('glory-group-command',{detail:{type:'seeds',ids}}));};cell.append(button);}
     }
     for(const id of order)if(rows.has(id))table.tBodies[0].append(rows.get(id));table.querySelectorAll('th')[1].textContent='Seed · 签位顺序';
-    const footer=document.createElement('div'),message=document.createElement('p'),prepare=document.createElement('button');message.className='muted';message.textContent='核对签到和签位顺序后，生成 Challonge 的真实淘汰赛对阵。可返回调整后重新预览，确认开赛前不能录分。';prepare.type='button';prepare.dataset.source='api_prepare';prepare.textContent=tournament.apiGroups?'调整签位 · 重新预览对手':'生成淘汰赛 · 预览对手';footer.append(message,prepare);table.closest('.card').append(footer);return;
+    const footer=document.createElement('div'),message=document.createElement('p'),prepare=document.createElement('button');message.className='muted';message.textContent='核对签到和签位顺序后，生成 Challonge 的真实淘汰赛对阵。可返回调整后重新预览，确认开赛前不能录分。';prepare.type='button';prepare.dataset.source='api_prepare';prepare.textContent=tournament.apiGroups?'调整签位 · 重新预览对手':'生成淘汰赛 · 预览对手';footer.append(message,previewGuide(tournament),prepare);table.closest('.card').append(footer);return;
   }
   const native=!apiGroups&&!!tournament.sourceSlug&&tournament.remote?.state==='pending';
   if(native)tournament=organizerDraft(tournament);
@@ -67,7 +92,7 @@ export function decorateGroupPlanner(root, tournament) {
   for (const id of order) if (rows.has(id)) table.tBodies[0].append(rows.get(id));
   const bulk=document.createElement('div');bulk.className='bulk-groupbar';
   const selectMatching=predicate=>{selected.clear();for(const entry of tournament.entries)if(predicate(entry))selected.add(entry.id);for(const input of table.querySelectorAll('.slot-checkbox'))input.checked=selected.has(input.dataset.slotId);updateSelection();};
-  for(const [text,predicate] of [['全选',()=>true],['清空选择',()=>false],['选中所有 A Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='A'],['选中所有 B Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='B']]){
+  for(const [text,predicate] of [['全选',()=>true],['清空选择',()=>false],['选中未分组',e=>!e.group&&!e.withdrawn],['选中所有 A Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='A'],['选中所有 B Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='B']]){
     const button=document.createElement('button');button.type='button';button.textContent=text;button.onclick=()=>selectMatching(predicate);bulk.append(button);
   }
   const destination=document.createElement('select');destination.setAttribute('aria-label','批量分组目标');
@@ -93,5 +118,5 @@ export function decorateGroupPlanner(root, tournament) {
   const message = document.createElement('p');
   message.className = 'muted';
   message.textContent = apiGroups?'批量分组、调整位置后，点击下方按钮。Challonge 会为各组生成真实对手；确认预览后，Glory Go 才开放叫号和录分。调整后需要重新生成预览，签到不会锁住组别。':'批量分组、调整位置后，点击下方按钮。系统检查连接、上传名单、保存真实分组并读回对手；确认预览后才开始比赛。签到不会锁住组别。';
-  footer.append(message, start);if(native){const review=document.createElement('button');review.type='button';review.dataset.source='native_review';review.textContent='核对并恢复上次中断';footer.append(review);} table.closest('.card').append(footer);
+  footer.append(message,previewGuide(tournament),start);if(native){const review=document.createElement('button');review.type='button';review.dataset.source='native_review';review.textContent='核对并恢复上次中断';footer.append(review);} table.closest('.card').append(footer);
 }
