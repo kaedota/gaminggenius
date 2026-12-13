@@ -1,8 +1,8 @@
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/index.ts
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/index.ts
 import postgres from "npm:postgres@3.4.7";
 import webpush from "npm:web-push@3.6.7";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/postgres-repo.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/postgres-repo.mjs
 function postgresRepository(sql2) {
   return { transaction: (fn) => sql2.begin(async (connection) => {
     await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp");
@@ -12,7 +12,7 @@ function postgresRepository(sql2) {
   }), close: () => sql2.end({ timeout: 5 }) };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/json-parameter-types.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/json-parameter-types.mjs
 var gloryJsonType = {
   to: 3802,
   from: [114, 3802],
@@ -26,10 +26,10 @@ var gloryJsonType = {
   parse: JSON.parse
 };
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
 import { createHash as createHash10 } from "node:crypto";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/auth.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/auth.mjs
 import { Buffer } from "node:buffer";
 var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
 var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
@@ -71,11 +71,11 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   return { id: user.id, role, aal, emailVerified: true, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
 import { createHash as createHash3 } from "node:crypto";
 import { Buffer as Buffer2 } from "node:buffer";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/push-events.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/push-events.mjs
 import { createHash } from "node:crypto";
 var DEFAULT_CALL_PUSH_TTL_MS = 9e4;
 var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
@@ -168,7 +168,7 @@ function pushDeliveryKey(intent, deviceId) {
   return hash(["glory-push-delivery-v1", intent.id, deviceId]);
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/group-plan.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/group-plan.mjs
 function completeSeedOrder(entries, preferred = []) {
   const remaining = new Set(entries.map((entry) => entry.id));
   const ordered = [];
@@ -206,7 +206,7 @@ function moveGroupPosition(t, command) {
   t.manualGroupPlan = t.entries.some((e) => !!e.group);
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
 function organizerDraft(t) {
   const reference = new Map((t.groupPlanReference || []).map((e) => [e.id, e]));
   const stored = new Map((t.organizerPlan || []).map((e) => [e.id, e]));
@@ -225,7 +225,7 @@ function editOrganizerPlan(t, command) {
   delete t.nativePrepared;
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/judges.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/judges.mjs
 var fail2 = (c) => {
   throw Error(c);
 };
@@ -310,7 +310,7 @@ function judgeDirectory(repo2) {
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/stadiums.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/stadiums.mjs
 var fail3 = (code) => {
   throw Error(code);
 };
@@ -393,15 +393,15 @@ function personalCall(config, snapshot2, myEntryIds) {
   return snapshot2.matches.filter((m) => ["called", "in_progress"].includes(m.status) && stadiums.has(m.stadiumId) && (mine.has(m.a) || mine.has(m.b))).map((m) => ({ matchId: m.id, status: m.status, stadiumId: m.stadiumId, stadiumNumber: stadiums.get(m.stadiumId).number, stadiumLabel: stadiums.get(m.stadiumId).label || null, callSequence: m.callSequence || 1 }));
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/room-config.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/room-config.mjs
 function configFixture(count) {
   return { previewOnly: false, enabled: true, archived: false, slowModeSeconds: 3, overlayEnabled: false, overlayPaused: false, strictMode: true, stadiums: Array.from({ length: count }, (_, i) => stadiumConfig("stadium-" + (i + 1), i + 1)), judges: [] };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
 import { createHash as createHash2 } from "node:crypto";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/settings.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/settings.mjs
 var fail4 = (c) => {
   throw Error(c);
 };
@@ -424,7 +424,7 @@ function providerSettings(c, count) {
   return { name: c.title, url: c.slug, description: c.description || "", game_name: c.game || "Beyblade X", tournament_type: c.format === "swiss" ? "swiss" : "single elimination", private: true, notifications: { upon_matches_open: false, upon_tournament_ends: false }, registration_options: { open_signup: false }, ...c.placementThrough ? { match_options: { consolation_matches_target_rank: c.placementThrough } } : {}, group_stage_enabled: two, ...two ? { group_stage_options: { stage_type: "swiss", group_size: size, participant_count_to_advance_per_group: c.cut, swiss_rounds: c.swissRounds, ...points } } : c.format === "swiss" ? { swiss_options: { rounds: c.swissRounds, ...points } } : {} };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/battle-scoring.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/battle-scoring.mjs
 import { randomUUID } from "node:crypto";
 var FINISH_POINTS = Object.freeze({ spin: 1, over: 2, burst: 2, xtreme: 3, draw: 0 });
 var fail5 = (code) => {
@@ -452,12 +452,33 @@ function battle(live) {
   if (!b || b.version !== 1 || !Array.isArray(b.events) || typeof b.arrivals?.a !== "boolean" || typeof b.arrivals?.b !== "boolean") fail5("BATTLE_NOT_OPEN");
   return b;
 }
+function sideSnapshot(value) {
+  if (!value || !safeID(value.leftParticipantId) || !safeID(value.rightParticipantId) || value.leftParticipantId === value.rightParticipantId || !Number.isSafeInteger(value.revision) || value.revision < 0 || value.viewpoint !== "judge_camera" || !["list_order", "judge_swap"].includes(value.basis)) fail5("INVALID_BATTLE_SIDES");
+  return { leftParticipantId: value.leftParticipantId, rightParticipantId: value.rightParticipantId, revision: value.revision, viewpoint: "judge_camera", basis: value.basis };
+}
+var sameSides = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function physicalSides(match, live) {
+  if (!safeID(match?.a) || !safeID(match?.b) || match.a === match.b) return null;
+  const stored = live?.battle?.sides;
+  const value = stored ? sideSnapshot(stored) : { leftParticipantId: match.a, rightParticipantId: match.b, revision: 0, viewpoint: "judge_camera", basis: "list_order" };
+  if (![match.a, match.b].includes(value.leftParticipantId) || ![match.a, match.b].includes(value.rightParticipantId)) fail5("INVALID_BATTLE_SIDES");
+  return value;
+}
 function ledger(live) {
   const b = battle(live), ids = /* @__PURE__ */ new Set(), finishes = /* @__PURE__ */ new Map(), voided = /* @__PURE__ */ new Set(), administrative = /* @__PURE__ */ new Map(), voidedAdministrative = /* @__PURE__ */ new Set(), rows = [];
-  let finishA = 0, finishB = 0, a = 0, c = 0, currentAdministrative = null;
+  let finishA = 0, finishB = 0, a = 0, c = 0, currentAdministrative = null, recordedSides = null;
   for (const event of b.events) {
     if (!safeID(event.id) || ids.has(event.id)) fail5("INVALID_BATTLE_HISTORY");
     ids.add(event.id);
+    if (event.type === "swap_sides") {
+      const before = sideSnapshot(event.beforeSides), after = sideSnapshot(event.sides);
+      if (recordedSides && !sameSides(recordedSides, before) || after.revision !== before.revision + 1 || after.basis !== "judge_swap" || after.leftParticipantId !== before.rightParticipantId || after.rightParticipantId !== before.leftParticipantId) fail5("INVALID_BATTLE_HISTORY");
+      recordedSides = after;
+    } else if (event.sides) {
+      const snapshot2 = sideSnapshot(event.sides);
+      if (recordedSides && !sameSides(recordedSides, snapshot2)) fail5("INVALID_BATTLE_HISTORY");
+      recordedSides = snapshot2;
+    }
     if (event.type === "finish") {
       if (!validFinish(event.finish, event.side)) fail5("INVALID_BATTLE_HISTORY");
       const points = FINISH_POINTS[event.finish];
@@ -478,11 +499,12 @@ function ledger(live) {
       if (!administrative.has(event.targetEventId) || voidedAdministrative.has(event.targetEventId) || currentAdministrative?.id !== event.targetEventId) fail5("INVALID_BATTLE_HISTORY");
       voidedAdministrative.add(event.targetEventId);
       currentAdministrative = null;
-    } else if (!["open_match", "arrival", "call_player", "complete_match"].includes(event.type)) fail5("INVALID_BATTLE_HISTORY");
+    } else if (!["open_match", "arrival", "call_player", "complete_match", "swap_sides"].includes(event.type)) fail5("INVALID_BATTLE_HISTORY");
     a = currentAdministrative ? currentAdministrative.scoreA : finishA;
     c = currentAdministrative ? currentAdministrative.scoreB : finishB;
     rows.push({ event, scoreAfterA: a, scoreAfterB: c });
   }
+  if (b.sides && recordedSides && !sameSides(sideSnapshot(b.sides), recordedSides)) fail5("INVALID_BATTLE_HISTORY");
   return { a, b: c, rows, finishes, voided, administrativeResult: currentAdministrative, voidedAdministrative };
 }
 function battleScores(live) {
@@ -502,7 +524,7 @@ function publicReason(reason) {
   const clean = reason.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
   return /(?:https?:|www\.|\S+@\S+|\+?\d[\d ()-]{6,}\d)/i.test(clean) ? "Correction" : clean;
 }
-function publicBattle(live, { target = 4 } = {}) {
+function publicBattle(live, { target = 4, match = null } = {}) {
   if (!live?.battle) return { enabled: false };
   target = targetValue(target);
   const b = battle(live), value = ledger(live), state2 = completion(live, target);
@@ -510,6 +532,9 @@ function publicBattle(live, { target = 4 } = {}) {
   const events = value.rows.map(({ event: e, scoreAfterA, scoreAfterB }) => {
     const out = { id: e.id, type: e.type, scoreAfterA, scoreAfterB, createdAt: e.createdAt };
     for (const key of ["side", "finish", "present", "targetEventId"]) if (e[key] !== void 0) out[key] = e[key];
+    if (e.sides) out.sides = sideSnapshot(e.sides);
+    if (e.type === "swap_sides") out.beforeSides = sideSnapshot(e.beforeSides);
+    if (e.sides && safeID(e.stadiumId)) out.stadiumId = e.stadiumId;
     if (e.type === "finish") {
       out.points = FINISH_POINTS[e.finish];
       out.voided = value.voided.has(e.id);
@@ -526,7 +551,7 @@ function publicBattle(live, { target = 4 } = {}) {
     return out;
   });
   const ruling = value.administrativeResult, administrativeResult = ruling ? { id: ruling.id, rulingType: ruling.rulingType, winner: ruling.winner, scoreA: ruling.scoreA, scoreB: ruling.scoreB, reason: publicReason(ruling.reason) } : null;
-  return { enabled: true, version: 1, arrivals: clone(b.arrivals), scores: state2.scores, scoreA: state2.scores.a, scoreB: state2.scores.b, target, targetReached: state2.targetReached, winner: state2.winner, administrativeResult, canComplete: state2.targetReached && (b.arrivals.a && b.arrivals.b || !!ruling) && !completed && !b.completionRequested, completed, syncState: completed ? "verified" : b.syncState || "draft", events };
+  return { enabled: true, version: 1, sides: match ? physicalSides(match, live) : b.sides ? sideSnapshot(b.sides) : null, canSwapSides: false, arrivals: clone(b.arrivals), scores: state2.scores, scoreA: state2.scores.a, scoreB: state2.scores.b, target, targetReached: state2.targetReached, winner: state2.winner, administrativeResult, canComplete: state2.targetReached && (b.arrivals.a && b.arrivals.b || !!ruling) && !completed && !b.completionRequested, completed, syncState: completed ? "verified" : b.syncState || "draft", events };
 }
 function applyBattleCommand(match, live, command, { actorId, stadiumId, target = 4, now = Date.now(), eventId = randomUUID(), recallCooldownMs = 15e3, canAdjudicate = false } = {}) {
   target = targetValue(target);
@@ -549,7 +574,8 @@ function applyBattleCommand(match, live, command, { actorId, stadiumId, target =
     if (!called) next.callSequence = (next.callSequence || 0) + 1;
     next.lastCalledAt = lastCall;
     next.lastCalledSide = null;
-    next.battle = { version: 1, arrivals: { a: false, b: false }, events: [{ id: eventId, type: "open_match", actorId, createdAt }], openedBy: actorId, openedAt: createdAt, lastCalls: {}, syncState: "draft" };
+    const sides = physicalSides(match, next);
+    next.battle = { version: 1, sides, arrivals: { a: false, b: false }, events: [{ id: eventId, type: "open_match", actorId, createdAt, stadiumId, sides: clone(sides) }], openedBy: actorId, openedAt: createdAt, lastCalls: {}, syncState: "draft" };
   } else {
     const b = battle(next);
     if (b.completedAt || b.completionRequested || ["pending", "syncing", "verified", "needs_review"].includes(b.syncState)) fail5("BATTLE_COMPLETION_PENDING");
@@ -590,11 +616,19 @@ function applyBattleCommand(match, live, command, { actorId, stadiumId, target =
       next.lastCalledAt = createdAt;
       next.lastCalledSide = command.side;
       add({ type: "call_player", side: command.side });
+    } else if (command.type === "swap_sides") {
+      if (!safeID(next.stadiumId) || !["called", "in_progress"].includes(next.status)) fail5("BATTLE_NOT_OPEN");
+      if (derived.a >= target || derived.b >= target) fail5("TARGET_ALREADY_REACHED");
+      const beforeSides = physicalSides(match, next);
+      if (!beforeSides) fail5("INVALID_BATTLE_SIDES");
+      b.sides = { ...beforeSides, leftParticipantId: beforeSides.rightParticipantId, rightParticipantId: beforeSides.leftParticipantId, revision: beforeSides.revision + 1, basis: "judge_swap" };
+      add({ type: "swap_sides", stadiumId: next.stadiumId, beforeSides: clone(beforeSides), sides: clone(b.sides) });
     } else if (command.type === "finish") {
       if (!b.arrivals.a || !b.arrivals.b || next.status !== "in_progress") fail5("BOTH_PLAYERS_REQUIRED");
       if (derived.a >= target || derived.b >= target) fail5("TARGET_ALREADY_REACHED");
       if (!validFinish(command.finish, command.side)) fail5("INVALID_FINISH");
-      add({ type: "finish", side: command.finish === "draw" ? null : command.side, finish: command.finish, points: FINISH_POINTS[command.finish] });
+      b.sides = physicalSides(match, next);
+      add({ type: "finish", side: command.finish === "draw" ? null : command.side, finish: command.finish, points: FINISH_POINTS[command.finish], stadiumId: next.stadiumId, sides: clone(b.sides) });
     } else if (command.type === "void_finish") {
       if (!safeID(command.eventId) || !derived.finishes.has(command.eventId)) fail5("FINISH_NOT_FOUND");
       if (derived.voided.has(command.eventId)) fail5("FINISH_ALREADY_VOIDED");
@@ -618,7 +652,7 @@ function applyBattleCommand(match, live, command, { actorId, stadiumId, target =
   return { live: next, scores: result.scores, canComplete: result.targetReached && (next.battle.arrivals.a && next.battle.arrivals.b || hasAdministrativeResult(next)) && !next.battle.completionRequested, completionRequested };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/stadium-control.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/stadium-control.mjs
 var fail6 = (code) => {
   throw Error(code);
 };
@@ -669,7 +703,7 @@ function requireBattleJudge(config, actor, stadiumId) {
   return stadium;
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/player-bindings.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/player-bindings.mjs
 var fail7 = (code) => {
   throw Error(code);
 };
@@ -752,7 +786,7 @@ async function bindPlayerEntries(tx, id, source2, actor, config, command) {
   return { changed: changed.length };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/store.mjs
 var fail8 = (c) => {
   throw Error(c);
 };
@@ -799,7 +833,7 @@ async function gloryTournamentCommand(tx, id, actor, op, config) {
     if (identities.length === 2 && identities[0] === identities[1]) fail8("SELF_SLOT_RULING_REQUIRED");
     if (matches(t).some((x) => x.id !== m.id && x.status === "pending" && t.liveMatches[x.id]?.stadiumId && [x.a, x.b].some((id2) => identities.includes(identitySource.entries.find((e) => e.id === id2)?.playerId)))) fail8("PLAYER_BUSY");
     t.liveMatches[m.id] = { stadiumId: stadium.id, status: "assigned", callSequence: 0 };
-  } else if (["open_match", "arrival", "call_player", "finish", "void_finish", "administrative_result", "void_administrative_result", "complete_match"].includes(op.type)) {
+  } else if (["open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "administrative_result", "void_administrative_result", "complete_match"].includes(op.type)) {
     const projected = identitySource, view = projected.matches.find((x) => x.id === m.id), target = view.target;
     const own = op.type === "open_match" ? resolveOpenStadium(projected, config, actor, view, op.stadiumId) : requireBattleJudge(config, actor, current?.stadiumId);
     const live = current ? { ...current, battle: current.battle || t.battleHistory?.[m.id] } : void 0;
@@ -850,7 +884,7 @@ function gloryService(repo2, { sync = null } = {}) {
       const before = await gloryState(tx, id), r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (action === "read") {
         if (!before) fail8("EVENT_NOT_FOUND");
-        return { matchBattles: Object.fromEntries(snapshot(before).matches.filter((m) => m.battle).map((m) => [m.id, publicBattle({ battle: m.battle, status: m.status }, { target: m.target || 4 })])), state: before, revision: String(r.revision), standings: before.remote?.entries.map((e) => ({ id: e.id, rank: e.rank, group: e.groupId, ...e.statistics })) || [], results: before.remote?.entries.filter((e) => e.rank).map((e) => ({ id: e.id, rank: e.rank })) || [], groups: [...new Set(before.entries.map((e) => e.group).filter(Boolean))] };
+        return { matchBattles: Object.fromEntries(snapshot(before).matches.filter((m) => m.battle).map((m) => [m.id, publicBattle({ battle: m.battle, status: m.status }, { target: m.target || 4, match: m })])), state: before, revision: String(r.revision), standings: before.remote?.entries.map((e) => ({ id: e.id, rank: e.rank, group: e.groupId, ...e.statistics })) || [], results: before.remote?.entries.filter((e) => e.rank).map((e) => ({ id: e.id, rank: e.rank })) || [], groups: [...new Set(before.entries.map((e) => e.group).filter(Boolean))] };
       }
       if (actor.preview === true && r && r.config.previewOnly !== true) fail8("DEMO_CANNOT_CHANGE_REAL_ROOM");
       if (action !== "command") fail8("INVALID_ACTION");
@@ -918,7 +952,7 @@ function gloryService(repo2, { sync = null } = {}) {
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/push-runtime.mjs
 var fail9 = (code) => {
   throw Error(code);
 };
@@ -1023,10 +1057,10 @@ function pushRuntime(repo2, { publicKey: publicKey2 = "", privateKey = "", subje
   return { action, flush, enabled };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
 import { createHash as createHash4 } from "node:crypto";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/chat.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/chat.mjs
 var fail10 = (code) => {
   throw Error(code);
 };
@@ -1072,7 +1106,7 @@ function publicMessage(row) {
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/source-adapter.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/source-adapter.mjs
 async function readRawSource(tx, id) {
   const t = await gloryState(tx, id);
   if (!t) throw Error("EVENT_NOT_FOUND");
@@ -1086,7 +1120,7 @@ async function tournamentCommand(tx, id, actor, command, config) {
   return gloryTournamentCommand(tx, id, actor, command, config);
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/server/service.mjs
 var fail11 = (code) => {
   throw Error(code);
 };
@@ -1102,12 +1136,12 @@ function roomActor(actor, config) {
   return { ...actor, role: actor.emailVerified && judge ? judge.headJudge ? "head_judge" : "judge" : "player" };
 }
 function sourcePermission(actor, operation) {
-  if (!operation || !["assign", "call", "start", "transfer", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "administrative_result", "void_administrative_result", "complete_match"].includes(operation.type)) fail11("INVALID_SOURCE_COMMAND");
+  if (!operation || !["assign", "call", "start", "transfer", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "administrative_result", "void_administrative_result", "complete_match"].includes(operation.type)) fail11("INVALID_SOURCE_COMMAND");
   const admin = ["owner", "admin", "head_judge"].includes(actor.role);
   if (operation.type === "assign" && !admin && actor.role !== "mc") fail11("MC_REQUIRED");
   if (operation.type === "transfer" && !admin) fail11("AUTHORIZED_TRANSFER_REQUIRED");
   if (["administrative_result", "void_administrative_result"].includes(operation.type) && !admin) fail11("HEAD_JUDGE_REQUIRED");
-  if (["start", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "complete_match"].includes(operation.type) && !admin && actor.role !== "judge") fail11("JUDGE_NOT_ASSIGNED");
+  if (["start", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "complete_match"].includes(operation.type) && !admin && actor.role !== "judge") fail11("JUDGE_NOT_ASSIGNED");
 }
 function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = null } = {}) {
   async function room(tx, id) {
@@ -1265,7 +1299,14 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       }
       const matchGroup = (match) => match.stage === "elimination" ? "final" : match.groupId == null ? "A" : String(match.groupId);
       const projectMatch = (match, details = false) => {
-        const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4 }) : null;
+        const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4, match }) : null;
+        if (battle2 && ready && scoringStaff && !battle2.completed && !battle2.targetReached && !battle2.administrativeResult && !ledger2.completionRequested && !["pending", "syncing", "verified", "needs_review"].includes(battle2.syncState) && ["called", "in_progress"].includes(match.status)) {
+          try {
+            requireBattleJudge(r.config, actor, match.stadiumId);
+            battle2.canSwapSides = true;
+          } catch {
+          }
+        }
         if (battle2) {
           battle2.historyAvailable = true;
           if (!details) battle2.events = [];
@@ -1275,7 +1316,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
           }
           if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
         }
-        return { id: match.id, a: match.a, b: match.b, playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
+        return { id: match.id, a: match.a, b: match.b, playerAId: match.a, playerBId: match.b, sides: battle2?.sides || physicalSides(match), playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
       };
       const groups = [...new Set(source2.matches.map(matchGroup))], selectedGroup = groups.includes(String(input.competitionGroup)) ? String(input.competitionGroup) : source2.phase?.startsWith("final") && groups.includes("final") ? "final" : groups[0] || "A";
       const competitionOffset = Number(input.competitionOffset || 0);
@@ -1456,10 +1497,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
   return { read, mutate, heartbeat, control, flushOutbox };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 import { createHash as createHash5 } from "node:crypto";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/standings.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/standings.mjs
 var fail12 = () => {
   throw Error("CHALLONGE_INVALID_STANDINGS");
 };
@@ -1495,7 +1536,7 @@ function normalizeStandings(response, entries, { now = () => (/* @__PURE__ */ ne
   return { available: true, source: "challonge-v2.1", fetchedAt: now(), finalStageReady: response.meta.final_stage_ready, stages, rows, stale: false };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 var fail13 = (c) => {
   throw Error(c);
 };
@@ -1647,10 +1688,10 @@ function normalize(slug, t, p, ms) {
   return { id: String(t.id), slug, title: a.name, state: a.state, format: a.group_stage_enabled ? "swiss_cut" : a.tournament_type === "swiss" ? "swiss" : "elimination", settings: { groupStage: a.group_stage_options || null, swiss: a.swiss_options || null, matchOptions: a.match_options || null, tieBreaks: a.tie_breaks || [] }, entries, matches: matches2, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 import { createHash as createHash8 } from "node:crypto";
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
 import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
 var fail14 = (code) => {
   throw Error(code);
@@ -1941,7 +1982,7 @@ async function finalizeFinal(t, provider, { onWriteAttempt = () => {
   return updateProjection(t);
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/source-recovery.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/source-recovery.mjs
 import { createHash as createHash7 } from "node:crypto";
 var hash4 = (value) => createHash7("sha256").update(JSON.stringify(value)).digest("hex");
 var fail15 = (code, text) => {
@@ -2072,7 +2113,7 @@ async function recoverSourceCreation(value, provider, row, actor, input = {}) {
   return { state: t, stage, recovery: { operation, requestId: row.request_id, outcome, checks, adoptedLabels: adopted.map((s) => s.label), missingLabels: missing, providerWrites: 0, requiresExplicitStart: outcome === "prepared", requiresExplicitPrepare: outcome !== "prepared" }, message: outcome === "prepared" ? "\u5DF2\u53EA\u8BFB\u6838\u5BF9\u539F\u6765\u6E90\u5E76\u6062\u590D\u9884\u89C8\uFF1B\u5C1A\u672A\u5F00\u8D5B\uFF0C\u8BF7\u6838\u5BF9\u540E\u660E\u786E\u70B9\u51FB\u5F00\u59CB\u3002" : outcome === "partially_prepared" ? "\u5DF2\u4FDD\u7559\u6838\u5BF9\u6210\u529F\u7684\u5C0F\u7EC4\uFF0C\u672A\u521B\u5EFA\u7684\u6765\u6E90\u5DF2\u8BB0\u5F55\uFF1B\u53EF\u660E\u786E\u91CD\u65B0\u751F\u6210\u9884\u89C8\uFF0C\u4EC5\u8865\u7F3A\u5C11\u7684\u5C0F\u7EC4\uFF0C\u4E0D\u4F1A\u91CD\u4F20\u5DF2\u6709\u540D\u5355\u3002" : "\u5DF2\u53EA\u8BFB\u786E\u8BA4\u539F\u6765\u6E90\u672A\u521B\u5EFA\uFF0C\u539F\u540D\u5355\u548C\u5206\u7EC4\u5DF2\u4FDD\u7559\uFF1B\u53EF\u660E\u786E\u91CD\u65B0\u751F\u6210\u9884\u89C8\uFF0C\u672C\u6B21\u6CA1\u6709\u521B\u5EFA\u6216\u5F00\u8D5B\u3002" };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/provider-errors.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/provider-errors.mjs
 function providerErrorMetadata(error, { secret = "" } = {}) {
   const clean = (value, max = 80) => {
     let text = typeof value === "string" ? value : "";
@@ -2092,7 +2133,7 @@ function providerErrorMetadata(error, { secret = "" } = {}) {
   return out;
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 var fail16 = (code) => {
   throw Error(code);
 };
@@ -2321,7 +2362,7 @@ function makeAPIGroupsService(repo2, { getProvider, authorize }) {
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/core/glory/sync.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/core/glory/sync.mjs
 var fail17 = (code) => {
   throw Error(code);
 };
@@ -2365,7 +2406,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/provider.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/provider.mjs
 import { createHash as createHash9 } from "node:crypto";
 var fail18 = (code) => {
   throw Error(code);
@@ -2428,7 +2469,7 @@ function productionProvider(repo2, eventId, { key = "", fetchImpl = fetch, deadl
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/edge-handler.mjs
 var ORIGIN = "https://gaminggenius.my";
 var remoteOperations = /* @__PURE__ */ new Set(["api_prepare", "api_start", "api_refresh", "api_score", "api_final_prepare", "api_final_start", "api_finalize", "api_review"]);
 var gloryActions = /* @__PURE__ */ new Set(["public_list", "read", "list", "command", "remote", "connection", "directory", "directory_update", "claim"]);
@@ -2549,7 +2590,7 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
   };
 }
 
-// work/glory-simple-judge-20261214/backend/supabase/functions/gg-glory/index.ts
+// work/glory-player-sides-20261214/backend/supabase/functions/gg-glory/index.ts
 var dbUrl = Deno.env.get("SUPABASE_DB_URL");
 if (!dbUrl) throw Error("SUPABASE_DB_URL_REQUIRED");
 var sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 8, ssl: { rejectUnauthorized: true }, types: { gloryJson: gloryJsonType } });

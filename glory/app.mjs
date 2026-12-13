@@ -3,13 +3,13 @@ import './pwa.mjs';
 import {parseRoster} from './roster.mjs';
 import {createAPI} from './transport.mjs';
 import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261213-preview-recovery';
-import {organizeTournament} from './layout.mjs?v=20261214-simple-judge';
+import {organizeTournament} from './layout.mjs?v=20261214-player-sides';
 const workspaceRoom=new URLSearchParams(location.search).get('room');
 if(workspaceRoom!==null){
- const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261214-simple-judge');
+ const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261214-player-sides');
  mountRoomWorkspace(workspaceRoom);
 }else if(!location.hash&&new URLSearchParams(location.search).get('manage')!=='1'){
- const {mountLobby}=await import('./lobby.mjs?v=20261214-simple-judge');await mountLobby();
+ const {mountLobby}=await import('./lobby.mjs?v=20261214-player-sides');await mountLobby();
 }else{
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let current=null,busy=false,retry=null,client=null,token=null,factorId=null,connectionMode=null,keyConfigured=false,handoffReceived=false,apiReviewRequired=false;
 const battleSessionHost=hostBattleSession({getToken:()=>token,getRoomId:()=>current?.state.id});

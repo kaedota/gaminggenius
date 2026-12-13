@@ -38,7 +38,7 @@ export async function gloryTournamentCommand(tx,id,actor,op,config){
   if(identities.length===2&&identities[0]===identities[1])fail('SELF_SLOT_RULING_REQUIRED');
   if(matches(t).some(x=>x.id!==m.id&&x.status==='pending'&&t.liveMatches[x.id]?.stadiumId&&[x.a,x.b].some(id=>identities.includes(identitySource.entries.find(e=>e.id===id)?.playerId))))fail('PLAYER_BUSY');
   t.liveMatches[m.id]={stadiumId:stadium.id,status:'assigned',callSequence:0};
- }else if(['open_match','arrival','call_player','finish','void_finish','administrative_result','void_administrative_result','complete_match'].includes(op.type)){
+ }else if(['open_match','arrival','call_player','finish','void_finish','swap_sides','administrative_result','void_administrative_result','complete_match'].includes(op.type)){
   const projected=identitySource,view=projected.matches.find(x=>x.id===m.id),target=view.target;
   const own=op.type==='open_match'?resolveOpenStadium(projected,config,actor,view,op.stadiumId):requireBattleJudge(config,actor,current?.stadiumId);
   const live=current?{...current,battle:current.battle||t.battleHistory?.[m.id]}:undefined;
@@ -69,7 +69,7 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
   if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
   const before=await gloryState(tx,id),r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
-  if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+  if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
   if(actor.preview===true&&r&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}

@@ -46,7 +46,7 @@ export function mountRoomWorkspace(roomId){
  };
  window.addEventListener('message',handleMessage);
  frame.addEventListener('load',sendView);
- frame.src='/battle-room/?tournament='+encodeURIComponent(roomId)+'&embed=1&workspace=1&v=20261214-simple-judge';
+ frame.src='/battle-room/?tournament='+encodeURIComponent(roomId)+'&embed=1&workspace=1&v=20261214-player-sides';
  panel.append(frame);workspace.append(nav,panel);main.replaceChildren(aside,heading,workspace);
  activate(selected,{notify:false});
  if(refresh){refresh.textContent='回到比赛';refresh.onclick=()=>activate('competition');}

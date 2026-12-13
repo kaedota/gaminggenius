@@ -6,8 +6,8 @@ import {configureStadiums,projectStadiums,personalCall} from '../stadiums.mjs';
 import {OFFICIAL_EMOTES,requireChat,validateMessage,publicMessage} from '../chat.mjs';
 import {readSource,readRawSource,tournamentCommand} from './source-adapter.mjs';
 import {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEntryIds,listPlayerBindings,bindPlayerEntries,canManagePlayerBindings} from './player-bindings.mjs';
-import {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult} from '../battle-scoring.mjs';
-import {resolveOpenStadium,openStadiumIndex} from './stadium-control.mjs';
+import {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides} from '../battle-scoring.mjs';
+import {resolveOpenStadium,openStadiumIndex,requireBattleJudge} from './stadium-control.mjs';
 const fail=code=>{throw Error(code);};
 function staff(actor,roles=['owner','admin','mc']){if(!actor?.id)fail('AUTH_REQUIRED');if(actor.aal!=='aal2'||!roles.includes(actor.role))fail('STAFF_MFA_REQUIRED');}
 const cleanId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
@@ -17,12 +17,12 @@ function roomActor(actor,config){
  const judge=config.judges.find(j=>j.id===actor.id&&j.active);return {...actor,role:actor.emailVerified&&judge?(judge.headJudge?'head_judge':'judge'):'player'};
 }
 function sourcePermission(actor,operation){
- if(!operation||!['assign','call','start','transfer','confirm_result','open_match','arrival','call_player','finish','void_finish','administrative_result','void_administrative_result','complete_match'].includes(operation.type))fail('INVALID_SOURCE_COMMAND');
+ if(!operation||!['assign','call','start','transfer','confirm_result','open_match','arrival','call_player','finish','void_finish','swap_sides','administrative_result','void_administrative_result','complete_match'].includes(operation.type))fail('INVALID_SOURCE_COMMAND');
  const admin=['owner','admin','head_judge'].includes(actor.role);
  if(operation.type==='assign'&&!admin&&actor.role!=='mc')fail('MC_REQUIRED');
  if(operation.type==='transfer'&&!admin)fail('AUTHORIZED_TRANSFER_REQUIRED');
  if(['administrative_result','void_administrative_result'].includes(operation.type)&&!admin)fail('HEAD_JUDGE_REQUIRED');
- if(['start','confirm_result','open_match','arrival','call_player','finish','void_finish','complete_match'].includes(operation.type)&&!admin&&actor.role!=='judge')fail('JUDGE_NOT_ASSIGNED');
+ if(['start','confirm_result','open_match','arrival','call_player','finish','void_finish','swap_sides','complete_match'].includes(operation.type)&&!admin&&actor.role!=='judge')fail('JUDGE_NOT_ASSIGNED');
 }
 export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}){
  async function room(tx,id){const {rows}=await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id]);if(!rows[0]?.config.enabled)fail('ROOM_DISABLED');return rows[0];}
@@ -106,9 +106,12 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   }
   const matchGroup=match=>match.stage==='elimination'?'final':match.groupId==null?'A':String(match.groupId);
   const projectMatch=(match,details=false)=>{
-   const ledger=match.battle,battle=ledger?publicBattle({battle:ledger,status:match.status},{target:match.target||4}):null;
+   const ledger=match.battle,battle=ledger?publicBattle({battle:ledger,status:match.status},{target:match.target||4,match}):null;
+   if(battle&&ready&&scoringStaff&&!battle.completed&&!battle.targetReached&&!battle.administrativeResult&&!ledger.completionRequested&&!['pending','syncing','verified','needs_review'].includes(battle.syncState)&&['called','in_progress'].includes(match.status)){
+    try{requireBattleJudge(r.config,actor,match.stadiumId);battle.canSwapSides=true;}catch{} // Capability only; writes recheck under the room lock.
+   }
    if(battle){battle.historyAvailable=true;if(!details)battle.events=[];if(!ready&&!battle.completed){battle.canComplete=false;if(battle.targetReached)battle.syncState='needs_review';}if(match.status==='complete'&&(battle.scoreA!==match.scoreA||battle.scoreB!==match.scoreB))battle.syncState='mismatch';}
-   return{id:match.id,a:match.a,b:match.b,playerA:names.get(match.a)||'TBC',playerB:match.b?names.get(match.b)||'TBC':'BYE',groupId:matchGroup(match),round:match.round||1,stage:match.stage||'swiss',status:match.status,stadiumId:match.stadiumId||null,scoreA:match.status==='complete'?match.scoreA??battle?.scoreA??null:battle?.scoreA??match.scoreA??null,scoreB:match.status==='complete'?match.scoreB??battle?.scoreB??null:battle?.scoreB??match.scoreB??null,target:match.target||4,battle,...(scoringStaff?playAccess(match):{})};
+   return{id:match.id,a:match.a,b:match.b,playerAId:match.a,playerBId:match.b,sides:battle?.sides||physicalSides(match),playerA:names.get(match.a)||'TBC',playerB:match.b?names.get(match.b)||'TBC':'BYE',groupId:matchGroup(match),round:match.round||1,stage:match.stage||'swiss',status:match.status,stadiumId:match.stadiumId||null,scoreA:match.status==='complete'?match.scoreA??battle?.scoreA??null:battle?.scoreA??match.scoreA??null,scoreB:match.status==='complete'?match.scoreB??battle?.scoreB??null:battle?.scoreB??match.scoreB??null,target:match.target||4,battle,...(scoringStaff?playAccess(match):{})};
   };
   const groups=[...new Set(source.matches.map(matchGroup))],selectedGroup=groups.includes(String(input.competitionGroup))?String(input.competitionGroup):source.phase?.startsWith('final')&&groups.includes('final')?'final':groups[0]||'A';
   const competitionOffset=Number(input.competitionOffset||0);if(!Number.isSafeInteger(competitionOffset)||competitionOffset<0)fail('INVALID_CURSOR');
