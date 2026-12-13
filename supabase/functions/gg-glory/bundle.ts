@@ -1,8 +1,8 @@
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/index.ts
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/index.ts
 import postgres from "npm:postgres@3.4.7";
 import webpush from "npm:web-push@3.6.7";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/postgres-repo.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/postgres-repo.mjs
 function postgresRepository(sql2) {
   return { transaction: (fn) => sql2.begin(async (connection) => {
     await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp");
@@ -12,10 +12,24 @@ function postgresRepository(sql2) {
   }), close: () => sql2.end({ timeout: 5 }) };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/json-parameter-types.mjs
+var gloryJsonType = {
+  to: 3802,
+  from: [114, 3802],
+  serialize(value) {
+    if (typeof value === "string") {
+      JSON.parse(value);
+      return value;
+    }
+    return JSON.stringify(value);
+  },
+  parse: JSON.parse
+};
+
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/edge-handler.mjs
 import { createHash as createHash8 } from "node:crypto";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/auth.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/auth.mjs
 import { Buffer } from "node:buffer";
 var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
 var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
@@ -57,11 +71,11 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   return { id: user.id, role, aal, emailVerified: true, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/push-runtime.mjs
 import { createHash as createHash3 } from "node:crypto";
 import { Buffer as Buffer2 } from "node:buffer";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/push-events.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/push-events.mjs
 import { createHash } from "node:crypto";
 var DEFAULT_CALL_PUSH_TTL_MS = 9e4;
 var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
@@ -154,7 +168,7 @@ function pushDeliveryKey(intent, deviceId) {
   return hash(["glory-push-delivery-v1", intent.id, deviceId]);
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/group-plan.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/group-plan.mjs
 function completeSeedOrder(entries, preferred = []) {
   const remaining = new Set(entries.map((entry) => entry.id));
   const ordered = [];
@@ -192,7 +206,7 @@ function moveGroupPosition(t, command) {
   t.manualGroupPlan = t.entries.some((e) => !!e.group);
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/organizer-plan.mjs
 function organizerDraft(t) {
   const reference = new Map((t.groupPlanReference || []).map((e) => [e.id, e]));
   const stored = new Map((t.organizerPlan || []).map((e) => [e.id, e]));
@@ -211,7 +225,7 @@ function editOrganizerPlan(t, command) {
   delete t.nativePrepared;
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/judges.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/judges.mjs
 var fail2 = (c) => {
   throw Error(c);
 };
@@ -296,7 +310,7 @@ function judgeDirectory(repo2) {
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/stadiums.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/stadiums.mjs
 var fail3 = (code) => {
   throw Error(code);
 };
@@ -379,15 +393,15 @@ function personalCall(config, snapshot2, myEntryIds) {
   return snapshot2.matches.filter((m) => ["called", "in_progress"].includes(m.status) && stadiums.has(m.stadiumId) && (mine.has(m.a) || mine.has(m.b))).map((m) => ({ matchId: m.id, status: m.status, stadiumId: m.stadiumId, stadiumNumber: stadiums.get(m.stadiumId).number, stadiumLabel: stadiums.get(m.stadiumId).label || null, callSequence: m.callSequence || 1 }));
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/room-config.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/room-config.mjs
 function configFixture(count) {
   return { previewOnly: false, enabled: true, archived: false, slowModeSeconds: 3, overlayEnabled: false, overlayPaused: false, strictMode: true, stadiums: Array.from({ length: count }, (_, i) => stadiumConfig("stadium-" + (i + 1), i + 1)), judges: [] };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/store.mjs
 import { createHash as createHash2 } from "node:crypto";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/settings.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/settings.mjs
 var fail4 = (c) => {
   throw Error(c);
 };
@@ -410,7 +424,7 @@ function providerSettings(c, count) {
   return { name: c.title, url: c.slug, description: c.description || "", game_name: c.game || "Beyblade X", tournament_type: c.format === "swiss" ? "swiss" : "single elimination", private: true, notifications: { upon_matches_open: false, upon_tournament_ends: false }, registration_options: { open_signup: false }, ...c.placementThrough ? { match_options: { consolation_matches_target_rank: c.placementThrough } } : {}, group_stage_enabled: two, ...two ? { group_stage_options: { stage_type: "swiss", group_size: size, participant_count_to_advance_per_group: c.cut, swiss_rounds: c.swissRounds, ...points } } : c.format === "swiss" ? { swiss_options: { rounds: c.swissRounds, ...points } } : {} };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/battle-scoring.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/battle-scoring.mjs
 import { randomUUID } from "node:crypto";
 var FINISH_POINTS = Object.freeze({ spin: 1, over: 2, burst: 2, xtreme: 3, draw: 0 });
 var fail5 = (code) => {
@@ -604,7 +618,7 @@ function applyBattleCommand(match, live, command, { actorId, stadiumId, target =
   return { live: next, scores: result.scores, canComplete: result.targetReached && (next.battle.arrivals.a && next.battle.arrivals.b || hasAdministrativeResult(next)) && !next.battle.completionRequested, completionRequested };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/stadium-control.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/stadium-control.mjs
 var fail6 = (code) => {
   throw Error(code);
 };
@@ -636,7 +650,7 @@ function requireBattleJudge(config, actor, stadiumId) {
   return stadium;
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/player-bindings.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/player-bindings.mjs
 var fail7 = (code) => {
   throw Error(code);
 };
@@ -719,7 +733,7 @@ async function bindPlayerEntries(tx, id, source2, actor, config, command) {
   return { changed: changed.length };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/store.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/store.mjs
 var fail8 = (c) => {
   throw Error(c);
 };
@@ -885,7 +899,7 @@ function gloryService(repo2, { sync = null } = {}) {
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/push-runtime.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/push-runtime.mjs
 var fail9 = (code) => {
   throw Error(code);
 };
@@ -990,10 +1004,10 @@ function pushRuntime(repo2, { publicKey: publicKey2 = "", privateKey = "", subje
   return { action, flush, enabled };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/service.mjs
 import { createHash as createHash4 } from "node:crypto";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/chat.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/chat.mjs
 var fail10 = (code) => {
   throw Error(code);
 };
@@ -1039,7 +1053,7 @@ function publicMessage(row) {
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/source-adapter.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/source-adapter.mjs
 async function readRawSource(tx, id) {
   const t = await gloryState(tx, id);
   if (!t) throw Error("EVENT_NOT_FOUND");
@@ -1053,7 +1067,7 @@ async function tournamentCommand(tx, id, actor, command, config) {
   return gloryTournamentCommand(tx, id, actor, command, config);
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/server/service.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/server/service.mjs
 var fail11 = (code) => {
   throw Error(code);
 };
@@ -1401,10 +1415,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
   return { read, mutate, heartbeat, control, flushOutbox };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 import { createHash as createHash5 } from "node:crypto";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/standings.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/standings.mjs
 var fail12 = () => {
   throw Error("CHALLONGE_INVALID_STANDINGS");
 };
@@ -1440,7 +1454,7 @@ function normalizeStandings(response, entries, { now = () => (/* @__PURE__ */ ne
   return { available: true, source: "challonge-v2.1", fetchedAt: now(), finalStageReady: response.meta.final_stage_ready, stages, rows, stale: false };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/challonge.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/challonge.mjs
 var fail13 = (c) => {
   throw Error(c);
 };
@@ -1578,10 +1592,10 @@ function normalize(slug, t, p, ms) {
   return { id: String(t.id), slug, title: a.name, state: a.state, format: a.group_stage_enabled ? "swiss_cut" : a.tournament_type === "swiss" ? "swiss" : "elimination", settings: { groupStage: a.group_stage_options || null, swiss: a.swiss_options || null, matchOptions: a.match_options || null, tieBreaks: a.tie_breaks || [] }, entries, matches: matches2, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 import { createHash as createHash7 } from "node:crypto";
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
 import { createHash as createHash6, randomUUID as randomUUID2 } from "node:crypto";
 var fail14 = (code) => {
   throw Error(code);
@@ -1872,7 +1886,7 @@ async function finalizeFinal(t, provider, { onWriteAttempt = () => {
   return updateProjection(t);
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
 var fail15 = (code) => {
   throw Error(code);
 };
@@ -2069,7 +2083,7 @@ function makeAPIGroupsService(repo2, { getProvider, authorize }) {
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/core/glory/sync.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/core/glory/sync.mjs
 var fail16 = (code) => {
   throw Error(code);
 };
@@ -2113,7 +2127,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/provider.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/provider.mjs
 var fail17 = (code) => {
   throw Error(code);
 };
@@ -2165,7 +2179,7 @@ function productionProvider(repo2, eventId, { key = "", fetchImpl = fetch, deadl
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/edge-handler.mjs
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/edge-handler.mjs
 var ORIGIN = "https://gaminggenius.my";
 var remoteOperations = /* @__PURE__ */ new Set(["api_prepare", "api_start", "api_refresh", "api_score", "api_final_prepare", "api_final_start", "api_finalize", "api_review"]);
 var gloryActions = /* @__PURE__ */ new Set(["public_list", "read", "list", "command", "remote", "connection", "directory", "directory_update", "claim"]);
@@ -2284,10 +2298,10 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
   };
 }
 
-// work/glory-production-backend-20261213/supabase/functions/gg-glory/index.ts
+// work/glory-draft-fix-20261213/backend/supabase/functions/gg-glory/index.ts
 var dbUrl = Deno.env.get("SUPABASE_DB_URL");
 if (!dbUrl) throw Error("SUPABASE_DB_URL_REQUIRED");
-var sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 8, ssl: { rejectUnauthorized: true } });
+var sql = postgres(dbUrl, { prepare: false, max: 1, idle_timeout: 5, connect_timeout: 8, ssl: { rejectUnauthorized: true }, types: { gloryJson: gloryJsonType } });
 var repo = postgresRepository(sql);
 Deno.serve(createHandler(repo, {
   key: Deno.env.get("GG_GLORY_CHALLONGE_API_KEY") || "",
