@@ -1,4 +1,4 @@
-import {nativeTournamentViews} from './native-view.mjs';
+import {nativeTournamentViews} from './native-view.mjs?v=20261214-score-sync';
 // Presentation only: Challonge remains authoritative for tournament data.
 let selected = 'participants';
 let chatContainer, chatFrame;

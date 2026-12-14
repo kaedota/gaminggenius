@@ -38,11 +38,17 @@ export function renderStandings(panel,t){
   const standings=t.remote?.standings;
   panel.replaceChildren(node('h2','Glory Go · 排名'));
   panel.append(node('p','名次、积分及同分排序均直接读取 Challonge；页面不自行计算排名。','muted'));
-  if(!standings?.available){panel.append(node('p','排名暂未同步。比分仍可正常查看；稍后刷新会重新读取原引擎排名。','empty-stage'));return;}
-  if(standings.stale){const warning=node('p','本次排名读取未完成，以下保留上次成功同步的排名，可能已过时。','warning');warning.setAttribute('role','status');panel.append(warning);}
-  panel.append(node('p','排名同步时间：'+standings.fetchedAt,'muted'));
+  if(!standings?.available){panel.append(node('p','排名暂未同步。可继续查看比分，或由主办方点击「刷新比赛及排名」重新核对。','empty-stage'));return;}
+  const pending=standings.pendingRoundSync===true;
+  if(pending||standings.stale){
+    const warning=node('p',pending
+      ?'比分逐场更新。标有「待本轮结束」的排名沿用上次 Challonge 同步结果，本轮结束后再更新。'
+      :'本次排名读取未完成，以下保留上次成功同步的排名，可能已过时。请主办方核对后再确认晋级。','warning preview-warning');
+    warning.setAttribute('role','status');panel.append(warning);
+  }
+  if(standings.fetchedAt)panel.append(node('p',(standings.stages.length>1?'各阶段最早排名同步时间：':'排名同步时间：')+standings.fetchedAt,'muted'));
   for(const stage of standingsTables(standings,t.remote.entries)){
-    const section=node('section',null,'card');section.append(node('h3',stage.name));
+    const section=node('section',null,'card');section.append(node('h3',stage.name+(stage.pendingRoundSync?' · 待本轮结束':'')));
     const scroll=node('div',null,'scroll'),table=node('table'),head=node('thead'),heading=node('tr');
     for(const label of ['Rank','Player',...stage.columns.map(c=>c.label)])heading.append(node('th',label));
     head.append(heading);table.append(head);const body=node('tbody');

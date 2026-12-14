@@ -1,4 +1,4 @@
-import {renderStandings} from './standings.mjs';
+import {renderStandings} from './standings.mjs?v=20261214-score-sync';
 import {inspectNativePreview} from './preview-check.mjs';
 // Glory Go owns every match view. This module only projects engine-returned data.
 // No remote tournament HTML, iframe, pairing, ranking or advancement algorithm.
