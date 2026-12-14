@@ -844,5 +844,22 @@
     "time": "8:30 PM",
     "poster": "assets/posters/weekly-20261208.png",
     "thumbnail": "assets/posters/weekly-20261208.png"
+  },
+  {
+    "id": "weekly-1215",
+    "title": "Night Battle · Impact Drake vs Brachio Whip",
+    "category": "beyblade",
+    "startDate": "2026-12-15",
+    "endDate": "2026-12-15",
+    "dateLabel": "15 DEC 2026",
+    "venue": "Gaming Genius Station",
+    "description": "GG Season 01 ranking event · Regular Points ×1 · GG 排名积分赛（普通积分 ×1）。Champion chooses UX-11 Impact Drake or CX-18 Brachio Whip.",
+    "details": "Tuesday, 15 December 2026. Registration 7:30 PM; last call 8:25 PM; battle starts 8:30 PM. RM18 per slot, maximum 2 slots per person; free drink included. Champion chooses one: UX-11 Impact Drake or CX-18 Brachio Whip. 3rd place: UX-11 Launcher. 4th–8th: GG one-time Battle Pass + random parts. Takara Tomy only; no rare parts; no duplicate parts.\n12月15日（星期二），7:30 PM 报到，8:25 PM 最后叫号，8:30 PM 开赛。每 slot RM18，每人最多2个 slot，附送饮料。冠军从 UX-11 Impact Drake／CX-18 Brachio Whip 二选一；季军：UX-11 Launcher；第4–8名：GG 单次 Battle Pass＋随机零件。只限 Takara Tomy，禁 Rare 零件，不可重复零件。",
+    "featured": false,
+    "registrationUrl": null,
+    "kind": "weekly",
+    "time": "8:30 PM",
+    "poster": "assets/posters/weekly-night-battle-20261215.jpg",
+    "thumbnail": "assets/posters/weekly-night-battle-20261215-thumb.jpg"
   }
 ]

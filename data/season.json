@@ -308,6 +308,14 @@
       "slots": 68,
       "scoringProvenance": "Owner-approved 8 December roster and final Top 8. Each slot earns 20/15/10/7/5 points, consolidated once per player. Confirmed aliases reuse existing identities; other distinct names preserved.",
       "resultsVerifiedAt": "2026-12-09"
+    },
+    "weekly-1215": {
+      "title": "Night Battle · 15 December 2026",
+      "multiplier": 1,
+      "topCutSize": null,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade"
     }
   },
   "results": [

@@ -239,7 +239,7 @@ function handleHash() {
 }
 window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
-getJSON('data/events.json?v=20261201-night-battle').then(data => {
+getJSON('data/events.json?v=20261215-night-battle').then(data => {
   events = data; renderHomeRecaps(events, dialog); renderPublicHero(events, today, showMedia); startAnalytics('G-CYS5Q3VHJT', events.map(event => event.id)); renderFeaturedFilm(events, today, openEvent, dialog); renderUpcoming(); renderArchive(); renderWeekly(); handleHash();
 }).catch(() => {
   for (const id of ['event-grid', 'weekly-grid', 'upcoming-grid']) $(id).replaceChildren(el('p', 'Events could not load. Please refresh or contact GG.', 'load-state'));
@@ -264,7 +264,7 @@ function selectSeason(config) {
   $('player-search').value='';renderRankings();
 }
 $('season-select').addEventListener('change',()=>{if(dialog.open)closeDialog();selectSeason([seasonBundle,...(seasonBundle.archives||[])].find(s=>s.id===$('season-select').value));});
-getJSON('data/season.json').then(config => {
+getJSON('data/season.json?v=20261215-night-battle').then(config => {
   seasonBundle=config;
   $('season-select').replaceChildren(...[config,...(config.archives||[])].map(s=>{const option=el('option',s.name+(s.status==='completed'?' · FINAL':''));option.value=s.id;return option;}));
   selectSeason(config);renderUpcoming();renderArchive();renderWeekly();if(events.length)handleHash();
@@ -272,4 +272,5 @@ getJSON('data/season.json').then(config => {
   $('season-status').textContent = 'RANKINGS UNAVAILABLE';
   $('ranking-empty').replaceChildren(el('h3', 'PLEASE CHECK BACK'), el('p', 'The leaderboard could not load. Please try again later.'));
 });
+
 
