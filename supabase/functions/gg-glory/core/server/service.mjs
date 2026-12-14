@@ -27,12 +27,44 @@ function sourcePermission(actor,operation){
  if(['start','confirm_result','open_match','arrival','call_player','finish','void_finish','swap_sides','complete_match'].includes(operation.type)&&!admin&&actor.role!=='judge')fail('JUDGE_NOT_ASSIGNED');
 }
 const fastOperations=new Set(['open_match','arrival','call_player','finish','void_finish','swap_sides']);
+// A version is an optimistic precondition, never an authorization credential.
+// Bind it to the exact participants, actor, assignments, rules and event ledger.
+// Canonical ordering matters: jsonb may reorder every object after commit.
+function scoringContext(source,config,actor){
+ const entries=new Map(source.entries.map(e=>[e.id,[e.id,e.playerId,e.displayName]]));
+ const assignments=config.stadiums.map(s=>[s.id,s.number,s.label,s.active,s.available,s.assignedJudge,s.backupJudge]);
+ const prefix=[source.id,source.status,source.phase,source.controlReady,source.rounds,actor.id,actor.role,
+  config.enabled,config.archived,config.previewOnly,assignments];
+ return match=>{
+  const value=[prefix,entries.get(match.a),entries.get(match.b),match];
+  const canonical=JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+   ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  return createHash('sha256').update(canonical).digest('hex');
+ };
+}
+function validateScoreWrite(input,r,source,match,actor){
+ const op=input.command.operation;
+ if(!Object.hasOwn(input,'scoreVersion')||!fastOperations.has(op.type)){
+  if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
+  return;
+ }
+ if(input.fastScore!==true||typeof input.expected!=='string'||!/^(0|[1-9]\d{0,29})$/.test(input.expected)||
+    BigInt(input.expected)>BigInt(r.revision)||typeof input.scoreVersion!=='string'||
+    !/^[a-f0-9]{64}$/.test(input.scoreVersion)||!match||!source.id||!match.a||!match.b||
+    (op.type==='open_match'?!!match.battle:!match.battle||!match.stadiumId)||
+    scoringContext(source,r.config,actor)(match)!==input.scoreVersion)fail('REVISION_CONFLICT');
+ // All normal authorization checks still run inside this same locked transaction.
+ // Play rechecks occupancy and conflicting players even for an unchanged pairing.
+ if(op.type==='open_match')resolveOpenStadium(source,r.config,actor,match,op.stadiumId);
+ else requireBattleJudge(r.config,actor,match.stadiumId);
+}
 // The score acknowledgement and the normal room view must expose exactly
 // the same public ledger and capabilities, never raw events or account IDs.
 function matchProjection(r,source,actor,ready){
   const names=new Map(source.entries.map(e=>[e.id,e.displayName]));
   const scoringStaff=judgeStaff(actor)&&['owner','admin','head_judge','judge'].includes(actor.role);
   const playIndex=scoringStaff?openStadiumIndex(source):null;
+  const versionFor=scoringStaff&&ready?scoringContext(source,r.config,actor):null;
   const privileged=scoringStaff&&['owner','admin','head_judge'].includes(actor.role);
   const assigned=r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor?.id)),own=assigned.filter(s=>s.active&&s.available);
   const playStadium=own.length===1?{id:own[0].id,number:own[0].number,label:own[0].label||null}:null;
@@ -53,7 +85,9 @@ function matchProjection(r,source,actor,ready){
     try{requireBattleJudge(r.config,actor,match.stadiumId);battle.canSwapSides=true;}catch{} // Capability only; writes recheck under the room lock.
    }
    if(battle){battle.historyAvailable=true;if(!details)battle.events=[];if(!ready&&!battle.completed){battle.canComplete=false;if(battle.targetReached)battle.syncState='needs_review';}if(match.status==='complete'&&(battle.scoreA!==match.scoreA||battle.scoreB!==match.scoreB))battle.syncState='mismatch';}
-   return{id:match.id,a:match.a,b:match.b,playerAId:match.a,playerBId:match.b,sides:battle?.sides||physicalSides(match),playerA:names.get(match.a)||'TBC',playerB:match.b?names.get(match.b)||'TBC':'BYE',groupId:matchGroup(match),round:match.round||1,stage:match.stage||'swiss',status:match.status,stadiumId:match.stadiumId||null,scoreA:match.status==='complete'?match.scoreA??battle?.scoreA??null:battle?.scoreA??match.scoreA??null,scoreB:match.status==='complete'?match.scoreB??battle?.scoreB??null:battle?.scoreB??match.scoreB??null,target:match.target||4,battle,...(scoringStaff?playAccess(match):{})};
+   const access=scoringStaff?playAccess(match):{};
+   const version=details&&access.canPlay&&versionFor&&!battle?.completed?{scoreVersion:versionFor(match)}:{};
+   return{id:match.id,a:match.a,b:match.b,playerAId:match.a,playerBId:match.b,sides:battle?.sides||physicalSides(match),playerA:names.get(match.a)||'TBC',playerB:match.b?names.get(match.b)||'TBC':'BYE',groupId:matchGroup(match),round:match.round||1,stage:match.stage||'swiss',status:match.status,stadiumId:match.stadiumId||null,scoreA:match.status==='complete'?match.scoreA??battle?.scoreA??null:battle?.scoreA??match.scoreA??null,scoreB:match.status==='complete'?match.scoreB??battle?.scoreB??null:battle?.scoreB??match.scoreB??null,target:match.target||4,battle,...access,...version};
   };
   return {scoringStaff,privileged,playStadium,playBlockedReason,matchGroup,projectMatch};
 }
@@ -63,7 +97,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
  async function system(tx,id,key,text){const old=await tx.query('SELECT message_id FROM br_system_events WHERE room_id=$1 AND event_id=$2',[id,key]);if(old.rows.length)return;
   const record={kind:'system',text,displayName:'GG SYSTEM',badges:['SYSTEM'],createdAt:new Date().toISOString(),systemKey:key,obsApproved:true};
   const r=await tx.query('INSERT INTO br_messages(room_id,record) VALUES($1,$2) RETURNING id',[id,JSON.stringify(record)]);await tx.query('INSERT INTO br_system_events VALUES($1,$2,$3)',[id,key,r.rows[0].id]);}
- async function flushOutbox(id){return repo.transaction(async tx=>{const pending=(await tx.query('SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100',[id])).rows;for(const e of pending){await system(tx,id,e.event_id,e.text);await tx.query('UPDATE br_room_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2',[id,e.event_id]);}});}
+ async function flushOutbox(id){return repo.transaction(async tx=>{const pending=(await tx.query('SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100 FOR UPDATE SKIP LOCKED',[id])).rows;for(const e of pending){await system(tx,id,e.event_id,e.text);await tx.query('UPDATE br_room_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2',[id,e.event_id]);}});}
  async function control(id,actor,input){
   if(!cleanId(id))fail('INVALID_ROOM');if(!actor?.id)fail('AUTH_REQUIRED');if(actor.preview!==true&&!allowAuthenticatedPreview)fail('SOURCE_MUTATION_NOT_CONFIGURED');
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
@@ -93,9 +127,9 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
     if(!stadium||![stadium.assignedJudge,stadium.backupJudge].includes(actor.id))fail('JUDGE_NOT_ASSIGNED');
    }
    if(receipt){if(receipt.fingerprint!==hash)fail('REQUEST_ID_REUSED');return receipt.result;}
-   if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
    context??=await readCommandSource(tx,id);
    const beforeSource=context.source,beforeMatch=beforeSource.matches.find(m=>m.id===command.operation.matchId);
+   validateScoreWrite(input,r,beforeSource,beforeMatch,actor);
    const {source,match}=await tournamentCommand(tx,id,actor,command.operation,r.config,context),s=r.config.stadiums.find(s=>s.id===(match.stadiumId||beforeMatch?.stadiumId)),names=new Map(source.entries.map(e=>[e.id,e.displayName]));
    let event;const title=stadiumTitle(s),destination=stadiumDestination(s);
    if(['call','open_match'].includes(command.operation.type))event={id:`call:${match.id}:${match.callSequence}`,text:`${names.get(match.a)} & ${names.get(match.b)}, please proceed to ${destination}.`};
@@ -126,7 +160,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
     const {r,source,match,bindings,revision}=acknowledgement;
     const view=bindings.length?applyPlayerBindings(source,bindings):source;
     const {scoringStaff,projectMatch}=matchProjection(r,view,actor,view.status==='live'&&view.controlReady!==false);
-    if(scoringStaff)return {ok:true,scoreUpdate:{roomId:id,requestId:input.requestId,revision,matchDetail:projectMatch(match,true)}};
+    if(scoringStaff)return {ok:true,scoreUpdate:{roomId:id,requestId:input.requestId,revision,...(input.scoreVersion?{acknowledgedVersion:input.scoreVersion}:{}),matchDetail:projectMatch(match,true)}};
    }catch{ /* Already committed. The client can re-read the full room. */ }
   }
   return result;

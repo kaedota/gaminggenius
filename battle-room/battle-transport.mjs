@@ -14,6 +14,7 @@ export function createBattleAPI({getToken=()=>null,getPreviewToken=()=>null,getR
    const cached=poll?previous:null;
    if(poll)input.ifRoomDigest=cached?.digest||'';
    const response=await gloryFetch(fetchImpl,endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,...(token?{Authorization:'Bearer '+token}:{})},credentials:'omit',cache:'no-store',signal:controller.signal,body:JSON.stringify(input)});
+   if(action==='command'&&(response.status===408||response.status>=500))throw Error('GG_BATTLE_REQUEST_UNCERTAIN');
    const body=await response.json();
    if(getToken()!==token)throw Object.assign(Error('GG_SESSION_CHANGED'),{http:true});
    if(!response.ok)throw Object.assign(Error(body?.error||'GG_REQUEST_FAILED'),{http:true,providerStatus:body?.providerStatus,providerDetail:body?.providerDetail});

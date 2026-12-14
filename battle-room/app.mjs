@@ -1,7 +1,7 @@
 import {createAPI as createGloryAPI} from '/glory/transport.mjs?v=20261215-region';
 import {matchPush} from '/glory/push.mjs';
 import {receiveBattleSession} from './staff-session.mjs';
-import {createBattleAPI} from './battle-transport.mjs?v=20261215-region';
+import {createBattleAPI} from './battle-transport.mjs?v=20261215-stadium';
 import {stadiumTitle} from './stadium-names.mjs?v=20261214-stage-names';
 import {gridColumns} from './stadiums.mjs';
 const announcedPersonalCalls=new Set();
@@ -27,6 +27,9 @@ const push=matchPush({api,getToken:()=>token,button:$('#push-enable'),status:$('
 const directoryAPI=createGloryAPI({getToken:()=>token});
 const quickOps=new Set(['open_match','arrival','call_player','finish','void_finish','swap_sides','administrative_result','void_administrative_result']);
 const stamps=new Map();
+const versionedOps=new Set(['open_match','arrival','call_player','finish','void_finish','swap_sides']);
+const validScoreVersion=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
+let partialRoom=null,waitingForScore=null;
 function changed(section,values){
  const key=JSON.stringify(values);
  if(stamps.get(section)===key)return false;
@@ -43,11 +46,18 @@ function acceptScore(patch,request,identity){
  if(!request.fastScore||identity!==refreshIdentity()||appliedRefreshIdentity!==identity||
     !m?.battle?.enabled||!id||m.id!==id||patch.roomId!==roomId||patch.requestId!==request.requestId||
     !/^\d{1,30}$/.test(String(patch.revision))||!/^\d{1,30}$/.test(String(request.expected))||
-    BigInt(patch.revision)!==BigInt(request.expected)+1n||String(state.revision)!==String(request.expected)||
+    BigInt(patch.revision)<=BigInt(request.expected)||String(state.revision)!==String(request.expected)||
     (judgeMatchId||detailMatchId)!==id||!scoringAuthority())return false;
  const old=matchById(id);
  if(!old||playerName(old,'a')!==playerName(m,'a')||playerName(old,'b')!==playerName(m,'b')||
     (old.playerAId&&old.playerAId!==m.playerAId)||(old.playerBId&&old.playerBId!==m.playerBId))return false;
+ const skipped=BigInt(patch.revision)>BigInt(request.expected)+1n;
+ if(request.scoreVersion){
+  if(patch.acknowledgedVersion!==request.scoreVersion||old.scoreVersion!==request.scoreVersion||
+     !validScoreVersion(m.scoreVersion)||m.scoreVersion===request.scoreVersion)return false;
+ }else if(skipped)return false;
+ // A single updated match does not make the rest of the room current.
+ if(skipped&&!partialRoom)partialRoom={id,base:state.revision};
  state.revision=String(patch.revision);
  state.matchDetail=m;
  if(state.competition)state.competition.matches=competitionMatches().map(x=>x.id===id?m:x);
@@ -67,7 +77,15 @@ async function command(c){
  if(awaitingScoreRead){note('已保存，正在重新读取最新比分，请勿重复计分。',false);await refresh();return false;}
  if(pending&&JSON.stringify(pending.command)!==JSON.stringify(c)){note('上一项操作结果尚未确认，请先重试原操作。');return false;}
  const source=c.type==='source',fastScore=source&&quickOps.has(c.operation?.type);
- if(!pending)pending={requestId:crypto.randomUUID(),expected:state.revision,command:c,...(fastScore?{fastScore:true}:{})};
+ if(!pending){
+  const id=source?c.operation?.matchId:null;
+  const version=fastScore&&versionedOps.has(c.operation?.type)&&state.matchDetail?.id===id&&
+   id===(judgeMatchId||detailMatchId)&&appliedRefreshIdentity===refreshIdentity()?state.matchDetail.scoreVersion:null;
+  // Keep non-scoring edits on the last full room revision until reconciliation.
+  const expected=partialRoom&&id!==partialRoom.id?partialRoom.base:state.revision;
+  pending={requestId:crypto.randomUUID(),expected,command:c,...(fastScore?{fastScore:true}:{}),
+   ...(validScoreVersion(version)?{scoreVersion:version}:{})};
+ }
  const request=pending,identity=refreshIdentity();
  busy=true;markSaving(true);
  if(source){clearTimeout(pollTimer);refreshSerial++;}
@@ -88,6 +106,8 @@ async function command(c){
   if(quick){note('');return true;}
   awaitingScoreRead=source;
   waitingRevision=fastScore?String(request.expected):null;
+  waitingForScore=request.scoreVersion&&['finish','void_finish','call_player','swap_sides'].includes(c.operation?.type)
+   ?{id:c.operation.matchId,version:request.scoreVersion}:null;
   note(source?'已保存，正在更新赛表…':'',false);
   await refresh();
   if(awaitingScoreRead)note('已保存，等待服务器返回最新比分，请勿重复计分。',false);
@@ -99,7 +119,7 @@ async function command(c){
   if(e.http)await refresh();return false;
  }finally{
   busy=false;markSaving(false);
-  if(quick)scheduleRead(650);
+  if(quick)scheduleRead(partialRoom?200:650);
   else if(source)scheduleRead(awaitingScoreRead?1000:6000);
   if(source){
    renderMatchDialogs();
@@ -142,7 +162,10 @@ async function refresh(){
   if(data.id!==roomId||!/^\d{1,30}$/.test(String(data.revision)))throw Error('INVALID_ROOM_STATE');
   if(appliedRefreshIdentity===identity&&state&&BigInt(data.revision)<BigInt(state.revision))return;
   if(awaitingScoreRead&&appliedRefreshIdentity===identity&&waitingRevision!==null&&BigInt(data.revision)<=BigInt(waitingRevision))return;
+  if(awaitingScoreRead&&appliedRefreshIdentity===identity&&waitingForScore&&
+     data.matchDetail?.id===waitingForScore.id&&data.matchDetail.scoreVersion===waitingForScore.version)return;
   if(appliedRefreshIdentity!==identity)stamps.clear();
+  partialRoom=null;waitingForScore=null;
   state=data;appliedRefreshIdentity=identity;
   if(awaitingScoreRead){awaitingScoreRead=false;waitingRevision=null;note('');}
   if(changed('header',[data.title,data.archived,data.live,data.phase,data.round,data.rounds,data.online])){$('#title').textContent=data.title;$('#live').textContent=data.archived?'ARCHIVED':data.live?'● LIVE':['complete','ended'].includes(data.phase)?'ENDED':['prepared','draft','registration','final_prepared'].includes(data.phase)?'PREVIEW':'WAITING · 待核对';$('#round').textContent=data.phase?.startsWith('final')||data.phase==='elimination'?'ELIMINATION · 淘汰赛':`Swiss Round ${data.round} / ${data.rounds}`;$('#online').textContent=data.online+' room users';}if($('#network').textContent!=='Connected')$('#network').textContent='Connected';

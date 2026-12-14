@@ -6,10 +6,10 @@ import {parseRoster} from './roster.mjs';
 import {renderTieBreakFields,renderTieBreakStatus,initializeTieBreakFields,tieBreaksFromForm,swissSaveNotice,swissRoundSummary,hasSwissChanges} from './tie-break-ui.mjs?v=20261214-four-ties';
 import {createAPI} from './transport.mjs?v=20261215-region';
 import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261215-region';
-import {organizeTournament} from './layout.mjs?v=20261215-region';
+import {organizeTournament} from './layout.mjs?v=20261215-stadium';
 const workspaceRoom=new URLSearchParams(location.search).get('room');
 if(workspaceRoom!==null){
- const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261215-region');
+ const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261215-stadium');
  mountRoomWorkspace(workspaceRoom);
 }else if(!location.hash&&new URLSearchParams(location.search).get('manage')!=='1'){
  const {mountLobby}=await import('./lobby.mjs?v=20261214-player-sides');await mountLobby();

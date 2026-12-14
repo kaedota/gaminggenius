@@ -2067,10 +2067,43 @@ function sourcePermission(actor, operation) {
   if (["start", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "complete_match"].includes(operation.type) && !admin && actor.role !== "judge") fail15("JUDGE_NOT_ASSIGNED");
 }
 var fastOperations = /* @__PURE__ */ new Set(["open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides"]);
+function scoringContext(source2, config, actor) {
+  const entries = new Map(source2.entries.map((e) => [e.id, [e.id, e.playerId, e.displayName]]));
+  const assignments = config.stadiums.map((s) => [s.id, s.number, s.label, s.active, s.available, s.assignedJudge, s.backupJudge]);
+  const prefix = [
+    source2.id,
+    source2.status,
+    source2.phase,
+    source2.controlReady,
+    source2.rounds,
+    actor.id,
+    actor.role,
+    config.enabled,
+    config.archived,
+    config.previewOnly,
+    assignments
+  ];
+  return (match) => {
+    const value = [prefix, entries.get(match.a), entries.get(match.b), match];
+    const canonical = JSON.stringify(value, (_key, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+    return createHash8("sha256").update(canonical).digest("hex");
+  };
+}
+function validateScoreWrite(input, r, source2, match, actor) {
+  const op = input.command.operation;
+  if (!Object.hasOwn(input, "scoreVersion") || !fastOperations.has(op.type)) {
+    if (input.expected !== String(r.revision)) fail15("REVISION_CONFLICT");
+    return;
+  }
+  if (input.fastScore !== true || typeof input.expected !== "string" || !/^(0|[1-9]\d{0,29})$/.test(input.expected) || BigInt(input.expected) > BigInt(r.revision) || typeof input.scoreVersion !== "string" || !/^[a-f0-9]{64}$/.test(input.scoreVersion) || !match || !source2.id || !match.a || !match.b || (op.type === "open_match" ? !!match.battle : !match.battle || !match.stadiumId) || scoringContext(source2, r.config, actor)(match) !== input.scoreVersion) fail15("REVISION_CONFLICT");
+  if (op.type === "open_match") resolveOpenStadium(source2, r.config, actor, match, op.stadiumId);
+  else requireBattleJudge(r.config, actor, match.stadiumId);
+}
 function matchProjection(r, source2, actor, ready) {
   const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
   const scoringStaff = judgeStaff(actor) && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
   const playIndex = scoringStaff ? openStadiumIndex(source2) : null;
+  const versionFor = scoringStaff && ready ? scoringContext(source2, r.config, actor) : null;
   const privileged = scoringStaff && ["owner", "admin", "head_judge"].includes(actor.role);
   const assigned = r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor?.id)), own = assigned.filter((s) => s.active && s.available);
   const playStadium = own.length === 1 ? { id: own[0].id, number: own[0].number, label: own[0].label || null } : null;
@@ -2110,7 +2143,9 @@ function matchProjection(r, source2, actor, ready) {
       }
       if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
     }
-    return { id: match.id, a: match.a, b: match.b, playerAId: match.a, playerBId: match.b, sides: battle2?.sides || physicalSides(match), playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
+    const access = scoringStaff ? playAccess(match) : {};
+    const version = details && access.canPlay && versionFor && !battle2?.completed ? { scoreVersion: versionFor(match) } : {};
+    return { id: match.id, a: match.a, b: match.b, playerAId: match.a, playerBId: match.b, sides: battle2?.sides || physicalSides(match), playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...access, ...version };
   };
   return { scoringStaff, privileged, playStadium, playBlockedReason, matchGroup, projectMatch };
 }
@@ -2133,7 +2168,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
   }
   async function flushOutbox(id2) {
     return repo2.transaction(async (tx) => {
-      const pending = (await tx.query("SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100", [id2])).rows;
+      const pending = (await tx.query("SELECT event_id,text FROM br_room_outbox WHERE room_id=$1 AND NOT delivered LIMIT 100 FOR UPDATE SKIP LOCKED", [id2])).rows;
       for (const e of pending) {
         await system(tx, id2, e.event_id, e.text);
         await tx.query("UPDATE br_room_outbox SET delivered=true WHERE room_id=$1 AND event_id=$2", [id2, e.event_id]);
@@ -2198,9 +2233,9 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         if (receipt.fingerprint !== hash6) fail15("REQUEST_ID_REUSED");
         return receipt.result;
       }
-      if (input.expected !== String(r.revision)) fail15("REVISION_CONFLICT");
       context2 ??= await readCommandSource(tx, id2);
       const beforeSource = context2.source, beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
+      validateScoreWrite(input, r, beforeSource, beforeMatch, actor);
       const { source: source2, match } = await tournamentCommand(tx, id2, actor, command.operation, r.config, context2), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
       let event;
       const title = stadiumTitle(s), destination = stadiumDestination(s);
@@ -2230,7 +2265,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         const { r, source: source2, match, bindings: bindings2, revision } = acknowledgement;
         const view = bindings2.length ? applyPlayerBindings(source2, bindings2) : source2;
         const { scoringStaff, projectMatch } = matchProjection(r, view, actor, view.status === "live" && view.controlReady !== false);
-        if (scoringStaff) return { ok: true, scoreUpdate: { roomId: id2, requestId: input.requestId, revision, matchDetail: projectMatch(match, true) } };
+        if (scoringStaff) return { ok: true, scoreUpdate: { roomId: id2, requestId: input.requestId, revision, ...input.scoreVersion ? { acknowledgedVersion: input.scoreVersion } : {}, matchDetail: projectMatch(match, true) } };
       } catch {
       }
     }
