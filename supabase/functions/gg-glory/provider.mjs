@@ -27,6 +27,7 @@ export function productionProvider(repo,eventId,{key='',fetchImpl=fetch,deadline
   inspectSource:async slug=>{await owned(slug);return base.inspectSource(slug);},
   readForReview:async slug=>{await owned(slug);return base.readForReview(slug);},
   read:async slug=>{await owned(slug);return base.read(slug);},
+  readMatch:async(slug,id)=>{await owned(slug);return base.readMatch(slug,id);},
   create:async attributes=>{await owned(attributes?.url);return base.create(attributes);},
   participants:async(slug,...args)=>{await owned(slug);return base.participants(slug,...args);},
   updateSettings:async(slug,...args)=>{await owned(slug);return base.updateSettings(slug,...args);},

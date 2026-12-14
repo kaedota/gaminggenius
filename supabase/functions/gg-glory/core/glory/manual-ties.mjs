@@ -20,7 +20,7 @@ function available(source,strict){
  const r=source?.remote;if(!r||!finished.has(r.state)){if(strict)fail('CHALLONGE_ROUND_INCOMPLETE');return false;}
  if(!Array.isArray(r.matches))fail('CHALLONGE_INVALID_STANDINGS');
  if(r.matches.some(m=>m?.b!=null&&m.status!=='complete')){if(strict)fail('CHALLONGE_ROUND_INCOMPLETE');return false;}
- const standings=r.standings;if(standings?.available!==true||standings.stale!==false){if(strict)fail('CHALLONGE_STANDINGS_REQUIRED');return false;}
+ const standings=r.standings;if(standings?.available!==true||standings.stale!==false||r.standingsPending){if(strict)fail('CHALLONGE_STANDINGS_REQUIRED');return false;}
  return true;
 }
 function inspect(t,input,providedRows,{strict=false}={}){

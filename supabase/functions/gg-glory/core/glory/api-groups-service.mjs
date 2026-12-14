@@ -3,14 +3,22 @@
 import {createHash} from 'node:crypto';
 import {gloryState,save} from './store.mjs';
 import {applyBattleCommand,battleScores} from '../battle-scoring.mjs';
-import {prepareGroups,verifyAndRelease,refreshGroups,scoreGroup,prepareFinal,releaseFinal,finalizeFinal,updateProjection} from './api-groups-engine.mjs';
+import {prepareGroups,verifyAndRelease,refreshGroups,scoreGroup,prepareFinal,releaseFinal,finalizeFinal,updateProjection,assertSourceSettings} from './api-groups-engine.mjs';
 import {recoverSourceCreation} from './source-recovery.mjs';
 import {providerErrorMetadata} from './provider-errors.mjs';
 const fail=code=>{throw Error(code);};
 const uuid=value=>/^[0-9a-f-]{36}$/i.test(value||'');
 const operations=new Set(['api_prepare','api_start','api_refresh','api_score','api_final_prepare','api_final_start','api_finalize','api_review']);
 const metadata=input=>({operation:input.operation,matchId:input.matchId,a:input.a,b:input.b,previewFingerprint:input.previewFingerprint,seedOrder:input.seedOrder,expected:input.expected,completeBattle:input.completeBattle===true?true:undefined});
-const successful=(id,message='Challonge API 已保存并回读核对；无需主办方浏览器验证。')=>({ok:true,id,message});
+const successful=(id,message='已核对 Challonge 返回的比赛数据。')=>({ok:true,id,message});
+// Keep the exact pairing from the authorized revision even if an interrupted
+// score later requires a fresh read of an externally edited tournament.
+function scoreBinding(t,matchId){
+ const m=t.remote?.matches?.find(item=>item.id===matchId);
+ if(!m)return null;
+ const source=[...(t.apiGroups?.sources??[]),t.apiGroups?.finalSource].find(s=>s?.slug===m.sourceSlug);
+ return JSON.stringify([m.sourceSlug,source?.remote?.id,m.sourceMatchId,m.round,m.stage,m.sourceA,m.sourceB,m.a,m.b]);
+}
 async function queueVerifiedResults(tx,id,t,before,config){
  const previous=new Map((before?.remote?.matches||[]).map(m=>[m.id,m])),names=new Map(t.entries.map(e=>[e.id,e.name+(e.slot?' · '+e.slot:'')]));
  for(const m of t.remote?.matches||[]){
@@ -82,6 +90,10 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
     }
     if(input.expected==null||String(input.expected)!==String(room.revision))fail('REVISION_CONFLICT');
     if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
+    if(op==='api_score'){
+     authorization.pairing=scoreBinding(value,input.matchId);
+     if(!authorization.pairing)fail('MATCH_UNAVAILABLE');
+    }
     const info={request:metadata(input),authorization,...(rawProvider.connectionContext?{providerContext:rawProvider.connectionContext}:{})};
     await tx.query('INSERT INTO glory_sync_ops VALUES($1,$2,$3,$4,$5,$6)',[id,input.requestId,actor.id,fingerprint,'pending',JSON.stringify(info)]);
     return {t:value,expected:String(room.revision),ticket:true};
@@ -121,8 +133,11 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
     for(const row of pending){
      const request=row.result?.request;
      if(request?.operation==='api_score'){
+      const pairing=row.result?.authorization?.pairing;
+      if(pairing&&pairing!==scoreBinding(t,request.matchId))fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
       const m=t.remote?.matches.find(m=>m.id===request.matchId),source=[...(t.apiGroups?.sources||[]),...(t.apiGroups?.finalSource?[t.apiGroups.finalSource]:[])].find(source=>source.slug===m?.sourceSlug),actual=source?.remote?.matches.find(match=>match.id===m.sourceMatchId);
       if(!m||!actual||actual.status!=='complete'||actual.scoreA!==request.a||actual.scoreB!==request.b||actual.winner!==(request.a===request.b?null:request.a>request.b?m.sourceA:m.sourceB))fail('CHALLONGE_OPERATION_NEEDS_REVIEW');
+      assertSourceSettings(source,t);
       if(request.completeBattle){const ledger=t.battleHistory?.[request.matchId];if(!ledger)fail('BATTLE_NOT_OPEN');const scores=battleScores({battle:ledger});if(scores.a!==request.a||scores.b!==request.b)fail('DERIVED_BATTLE_SCORE_REQUIRED');ledger.syncState='verified';ledger.completedAt=new Date().toISOString();ledger.completionRequested=true;}
      }else if(request?.operation==='api_finalize'){
       const sources=t.format==='swiss_cut'?[t.apiGroups.finalSource]:t.apiGroups.sources;

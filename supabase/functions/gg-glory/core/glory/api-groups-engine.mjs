@@ -3,6 +3,7 @@
 // locked until an explicit release. Sources are never reset or deleted here.
 import {createHash,randomUUID} from 'node:crypto';
 import {providerSettings,checkTieBreaks} from './settings.mjs';
+import {singleMatch} from './challonge.mjs';
 import {orderedRows,tieCases} from './manual-ties.mjs';
 import {groupLabels,completeSeedOrder} from './group-plan.mjs';
 const fail=code=>{throw Error(code);};
@@ -132,7 +133,7 @@ async function newSource(t,provider,{label,kind,entries,fingerprint,token,onSour
 export function updateProjection(t){
  const g=state(t),sources=g.sources||[],final=g.finalSource,all=[...sources,...(final?[final]:[])];
  const entries=active(t).map(e=>({id:e.id,externalId:e.id,displayName:display(e),groupId:e.group||'A',seed:t.seedOrder?.indexOf(e.id)+1,statistics:{},rank:null}));
- const matches=[],stages=[],rows=[];let standingsAvailable=true;
+ const matches=[],stages=[],rows=[];let standingsAvailable=true,pendingRoundSync=false,oldest=Infinity;
  const decisions=t.tieBreaks&&t.manualTieOrders?tieCases(t).filter(c=>c.order):[];
  for(const source of all){
   if(!g.dirty)checkRounds(source,t);
@@ -146,10 +147,14 @@ export function updateProjection(t){
    matches.push({...clone(m),id,a:map.get(m.a),b:m.b?map.get(m.b):null,winner:resultReviewPending?null:m.winner?map.get(m.winner):null,scoreA:resultReviewPending?null:m.scoreA,scoreB:resultReviewPending?null:m.scoreB,status:resultReviewPending?'pending':m.status,...(resultReviewPending?{resultReviewPending:true}:{}),groupId:swiss?source.label:null,stage:swiss?'swiss':'elimination',sourceSlug:source.slug,sourceMatchId:m.id,sourceA:m.a,sourceB:m.b});
   }
   const standings=source.remote.standings;
+  const waiting=source.remote.standingsPending===true;
+  if(waiting)pendingRoundSync=true;
   if(!standings?.available||standings.stale){standingsAvailable=false;continue;}
+  const stamp=Date.parse(standings.fetchedAt||source.remote.syncedAt);
+  if(Number.isFinite(stamp))oldest=Math.min(oldest,stamp);
   const sourceStage=standings.stages.find(s=>s.stage==='final');
   if(!sourceStage){standingsAvailable=false;continue;}
-  stages.push({...clone(sourceStage),stage:grouped?'group':'final',groupId:grouped?source.label:null,name:grouped?'Group '+source.label:sourceStage.name});
+  stages.push({...clone(sourceStage),stage:grouped?'group':'final',groupId:grouped?source.label:null,name:grouped?'Group '+source.label:sourceStage.name,pendingRoundSync:waiting});
   const official=standings.rows.filter(r=>r.stage==='final');
   const applied=swiss?decisions.filter(c=>c.group===source.label):[];
   const displayed=applied.length?orderedRows(t,source,official):official;
@@ -162,6 +167,10 @@ export function updateProjection(t){
  }
  const remoteState={prepared:'pending',live:t.format==='swiss_cut'?'group_stages_underway':'underway',final_prepared:'group_stages_finalized',final_live:'underway',complete:'complete'}[g.status];
  t.remote={id:t.id,slug:null,title:t.title,state:remoteState,format:t.format,settings:{engineMode:'api-groups',...(t.format==='swiss_cut'?{groupStage:{swiss_rounds:t.swissRounds,participant_count_to_advance_per_group:t.cut}}:{})},entries,matches,standings:{available:standingsAvailable,source:'challonge-v2.1',fetchedAt:new Date().toISOString(),stale:false,finalStageReady:t.format==='elimination'||!!final,stages,rows},syncedAt:new Date().toISOString()};
+ // The table is a real provider snapshot, not a calculated live ranking.
+ // Only its display is stale. Retain its verified column order for this round.
+ if(Number.isFinite(oldest))t.remote.standings.fetchedAt=new Date(oldest).toISOString();
+ if(pendingRoundSync)Object.assign(t.remote.standings,{stale:true,pendingRoundSync:true});
  if(t.tieBreaks&&t.format!=='elimination'){
   const verified=!g.dirty&&sources.length===(t.format==='swiss_cut'?t.groupCount:1)&&sources.every(s=>s.kind==='swiss'&&checkTieBreaks(s.remote,t.tieBreaks)==='verified');
   t.remote.settings.swissTieBreaks={order:[...t.tieBreaks],verified};
@@ -201,6 +210,45 @@ export async function refreshGroups(t,provider){
  if(g.status==='prepared'&&previewFingerprint(g.sources)!==g.previewFingerprint)g.dirty=true;
  return updateProjection(t);
 }
+// Keep the exact provider roster and settings from release/round sync. Its
+// timestamp is never extended by a match write. On either read path
+// a score is sent only after a fresh check, and never automatically retried.
+const FULL_SNAPSHOT_MS=5*60*1000;
+const samePair=(a,b)=>a&&b&&a.id===b.id&&a.a===b.a&&a.b===b.b&&a.round===b.round&&a.stage===b.stage;
+function validateScoreSnapshot(source,t){
+ assertSource(source);
+ assertSourceSettings(source,t);
+ if(source.remote.slug!==source.slug)fail('CHALLONGE_STALE_MATCH');
+}
+async function verifiedMatchReceipt(provider,source,original,result){
+ const {data}=result||{},x=data?.attributes;
+ if(data?.id!=null&&String(data.id)!==original.id)fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ if(x?.state&&x.state!=='complete')fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ const complete=data?.id!=null&&x?.state==='complete'&&x.round!=null&&Object.hasOwn(x,'winner_id')
+  &&(x.points_by_participant?.length===2||x.score_in_sets?.length);
+ const receipt=complete?result:await provider.readMatch(source.slug,original.id);
+ return singleMatch(source.remote,receipt);
+}
+async function reloadScoreSource(source,t,provider){
+ const prior=source.remote;
+ const snapshot=await provider.read(source.slug);
+ if(prior.id!=null&&snapshot.id!==prior.id)fail('CHALLONGE_STALE_MATCH');
+ validateScoreSnapshot({...source,remote:snapshot},t);
+ source.remote=snapshot;
+}
+async function inspectScoreMatch(source,t,provider,cached){
+ const r=source.remote,age=Date.now()-Date.parse(r.syncedAt);
+ if(typeof provider.readMatch==='function'&&r.state==='underway'&&age>=0&&age<FULL_SNAPSHOT_MS){
+  validateScoreSnapshot(source,t);
+  return singleMatch(r,await provider.readMatch(source.slug,cached.id));
+ }
+ await reloadScoreSource(source,t,provider);
+ return source.remote.matches.find(x=>x.id===cached.id);
+}
+function hasMoreInRound(source,match){
+ return source.kind==='swiss'&&source.remote.matches.some(other=>
+  other.id!==match.id&&other.b&&other.round===match.round&&other.status==='pending');
+}
 export async function scoreGroup(t,provider,id,a,b,{onWriteAttempt=()=>{}}={}){
  const g=state(t);if(!['live','final_live'].includes(g.status)||g.dirty)fail('API_MATCHES_NOT_RELEASED');
  const m=t.remote?.matches.find(m=>m.id===id),expectedStage=g.status==='final_live'||t.format==='elimination'?'elimination':'swiss';if(!m?.b||m.status!=='pending'||m.stage!==expectedStage)fail('MATCH_UNAVAILABLE');
@@ -209,12 +257,28 @@ export async function scoreGroup(t,provider,id,a,b,{onWriteAttempt=()=>{}}={}){
  if(![a,b].every(n=>Number.isInteger(n)&&n>=0&&n<=target+2)||a===b&&!(m.stage==='swiss'&&t.allowDraws)||a!==b&&(Math.max(a,b)<target||Math.min(a,b)>=target))fail('INVALID_SCORE');
  const source=[...g.sources,...(g.finalSource?[g.finalSource]:[])].find(s=>s.slug===m.sourceSlug);if(!source)fail('CHALLONGE_PLAYER_MAPPING_REQUIRED');
  const cached=source.remote.matches.find(x=>x.id===m.sourceMatchId),matchHash=x=>hash([x?.id,x?.a,x?.b,x?.scoreA,x?.scoreB,x?.winner,x?.status]);
- const fresh=await provider.read(source.slug);source.remote=fresh;assertSource(source);assertSourceSettings(source,t);
- const original=fresh.matches.find(x=>x.id===m.sourceMatchId);
- if(!original?.b||original.status!=='pending'||original.a!==m.sourceA||original.b!==m.sourceB||matchHash(original)!==matchHash(cached))fail('CHALLONGE_STALE_MATCH');
- onWriteAttempt();await provider.score(source.slug,original,a,b);source.remote=await provider.read(source.slug);assertSource(source);checkRounds(source,t);
- const saved=source.remote.matches.find(x=>x.id===original.id);
- if(!saved||saved.status!=='complete'||saved.scoreA!==a||saved.scoreB!==b||saved.winner!==(a===b?null:a>b?original.a:original.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ if(!cached?.b||cached.status!=='pending'||cached.round!==m.round||cached.stage!==m.stage)fail('CHALLONGE_STALE_MATCH');
+ const original=await inspectScoreMatch(source,t,provider,cached);
+ if(!samePair(original,cached)||original.status!=='pending'||original.a!==m.sourceA||original.b!==m.sourceB||matchHash(original)!==matchHash(cached))fail('CHALLONGE_STALE_MATCH');
+ const partial=typeof provider.readMatch==='function'&&hasMoreInRound(source,original);
+ onWriteAttempt();
+ const result=await provider.score(source.slug,original,a,b);
+ let saved;
+ if(partial){
+  // A bare success acknowledgement is not evidence of a saved score.
+  // A read-only lookup is safe. A second PUT is not.
+  saved=await verifiedMatchReceipt(provider,source,original,result);
+ }else{
+  // Challonge alone generates the next Swiss round and elimination bracket.
+  await reloadScoreSource(source,t,provider);
+  saved=source.remote.matches.find(x=>x.id===original.id);
+ }
+ if(!samePair(saved,original)||saved.status!=='complete'||saved.scoreA!==a||saved.scoreB!==b||saved.winner!==(a===b?null:a>b?original.a:original.b))fail('CHALLONGE_WRITE_NOT_VERIFIED');
+ if(partial){
+  const target=source.remote.matches.find(x=>x.id===original.id);
+  Object.assign(target,saved);
+  source.remote.standingsPending=true;
+ }
  return updateProjection(t);
 }
 export function qualifiers(t){
@@ -222,7 +286,7 @@ export function qualifiers(t){
  for(const source of g.sources){
   checkRounds(source,t);
   if(!['awaiting_review','complete'].includes(source.remote.state)||source.remote.matches.some(m=>m.b&&m.status!=='complete'))fail('CHALLONGE_ROUND_INCOMPLETE');
-  const standings=source.remote.standings;if(!standings?.available||standings.stale)fail('CHALLONGE_STANDINGS_REQUIRED');
+  const standings=source.remote.standings;if(!standings?.available||standings.stale||source.remote.standingsPending)fail('CHALLONGE_STANDINGS_REQUIRED');
   const rows=standings.rows.filter(r=>r.stage==='final'),map=assertSource(source);
   // Preserve official order except for explicit, validated decisions
   // within a cohort tied across every one of the official criteria.
