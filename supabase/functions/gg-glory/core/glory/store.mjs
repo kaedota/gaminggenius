@@ -26,14 +26,26 @@ export function snapshot(t){const remote=t.remote;return{id:t.id,title:remote?.t
  })};}
 export async function save(tx,t,actor,command,before){t.revision=(t.revision||0)+1;await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(t),t.id]);await tx.query('INSERT INTO glory_audit(event_id,actor_id,command,before_state) VALUES($1,$2,$3,$4)',[t.id,actor.id,JSON.stringify(command),JSON.stringify(before)]);}
 export function applyRemote(t,remote){const history=new Map((t.remote?.matches||[]).map(m=>[m.id,m]));for(const m of remote.matches){const old=history.get(m.id);if(m.groupId==null&&old?.stage==='swiss'&&old.a===m.a&&old.b===m.b&&old.round===m.round)m.stage='swiss';}const prior=new Map(t.entries.map(e=>[e.id,e]));const previous=t.remote?.standings;if(remote.standings?.available===false&&t.remote?.slug===remote.slug&&previous?.available&&previous.rows.every(row=>remote.entries.some(e=>e.id===row.participantId))){remote.standings={...previous,stale:true,error:remote.standings.error};}t.remote=remote;t.title=remote.title;t.format=remote.format;t.entries=remote.entries.map(e=>({id:e.id,name:e.displayName,playerId:(prior.get(e.id)||prior.get(e.externalId))?.playerId||null,slot:'',checkedIn:true,group:e.groupId==null?'':String(e.groupId),withdrawn:false}));t.status=['complete'].includes(remote.state)?'ended':['pending','checking_in','checked_in'].includes(remote.state)?'draft':'live';t.stage=remote.state==='group_stages_underway'?'swiss':remote.format==='swiss'?'swiss':'elimination';t.rounds=[...new Set(remote.matches.map(m=>m.stage+':'+m.round))].map(key=>{const [stage,num]=key.split(':');return{stage,number:Number(num),matches:remote.matches.filter(m=>m.stage===stage&&m.round===Number(num))};});t.sourceSlug=remote.slug;return t;}
-export async function gloryTournamentCommand(tx,id,actor,op,config){
- const before=await gloryState(tx,id);if(!before)fail('SOURCE_NOT_CONFIGURED');if(!tournamentControlReady(before))fail('TOURNAMENT_NOT_LIVE');
+// Local score writes already own the room lock. Archive the database's
+// prior JSONB in the same statement instead of uploading a second tournament.
+async function saveLocalBattle(tx,t,actor,op){
+ t.revision=(t.revision||0)+1;
+ const change=await tx.query(`WITH audited AS (
+   INSERT INTO glory_audit(event_id,actor_id,command,before_state)
+   SELECT id,$2,$3,state FROM glory_events WHERE id=$1 RETURNING event_id
+ )
+ UPDATE glory_events e SET state=$4 FROM audited WHERE e.id=audited.event_id RETURNING e.id`,
+ [t.id,actor.id,JSON.stringify(op),JSON.stringify(t)]);
+ if(change.rows.length!==1)fail('EVENT_NOT_FOUND');
+}
+export async function gloryTournamentCommand(tx,id,actor,op,config,context){
+ const before=context?.before??await gloryState(tx,id);if(!before)fail('SOURCE_NOT_CONFIGURED');if(!tournamentControlReady(before))fail('TOURNAMENT_NOT_LIVE');
  if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
  const t=structuredClone(before);t.liveMatches||={};const m=matches(t).find(m=>m.id===op.matchId),admin=['admin','owner','head_judge'].includes(actor.role);
  if(!m?.a||!m.b||m.status!=='pending')fail('MATCH_UNAVAILABLE');
  if(m.stage==='swiss'&&Number(m.round)>t.swissRounds)fail('CHALLONGE_SWISS_EXTRA_ROUND');
  if(t.apiGroups?.mode==='challonge-api-groups'&&m.stage!==(t.apiGroups.status==='final_live'||t.format==='elimination'?'elimination':'swiss'))fail('MATCH_UNAVAILABLE');
- const current=t.liveMatches[m.id],stadium=config.stadiums.find(s=>s.id===(op.stadiumId||current?.stadiumId)),identitySource=applyPlayerBindings(snapshot(t),await loadPlayerBindings(tx,id));
+ const current=t.liveMatches[m.id],stadium=config.stadiums.find(s=>s.id===(op.stadiumId||current?.stadiumId)),identitySource=context?.source??applyPlayerBindings(snapshot(t),await loadPlayerBindings(tx,id));
  if(op.type==='assign'){
   if(!admin&&actor.role!=='mc')fail('MC_REQUIRED');if(!stadium?.active||!stadium.available)fail('STADIUM_UNAVAILABLE');
   if(current?.stadiumId||Object.entries(t.liveMatches).some(([key,v])=>key!==m.id&&v.stadiumId===stadium.id&&matches(t).some(x=>x.id===key&&x.status==='pending')))fail('STADIUM_BUSY');
@@ -61,7 +73,7 @@ export async function gloryTournamentCommand(tx,id,actor,op,config){
    if(!admin||op.confirmed!==true||typeof op.reason!=='string'||!op.reason.trim())fail('AUTHORIZED_TRANSFER_REQUIRED');if(!stadium?.active||!stadium.available||stadium.id===current.stadiumId||Object.entries(t.liveMatches).some(([key,v])=>key!==m.id&&v.stadiumId===stadium.id&&matches(t).some(x=>x.id===key&&x.status==='pending')))fail('TRANSFER_TARGET_UNAVAILABLE');current.stadiumId=stadium.id;
   }else fail('INVALID_SOURCE_COMMAND');
  }
- await save(tx,t,actor,op,before);const source=snapshot(t);return{source,match:source.matches.find(x=>x.id===m.id)};
+ await saveLocalBattle(tx,t,actor,op);const source=snapshot(t);return{source,match:source.matches.find(x=>x.id===m.id)};
 }
 export function gloryService(repo,{sync=null}={}){return async(action,id,actor,input)=>{
  if(['directory','directory_update','claim'].includes(action))return judgeDirectory(repo)(action,id,actor,input);
@@ -71,8 +83,10 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
   
   if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
-  const before=await gloryState(tx,id),r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
-  if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{manualTies:before.tieBreaks&&before.status!=='draft'?tieCases(before):[],matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+  if(action==='read'){
+   const r=(await tx.query('SELECT e.state,r.revision FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1',[id])).rows[0];
+   const before=r?.state;if(!before)fail('EVENT_NOT_FOUND');return{manualTies:before.tieBreaks&&before.status!=='draft'?tieCases(before):[],matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+  const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0],before=await gloryState(tx,id);
   if(actor.preview===true&&r&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}

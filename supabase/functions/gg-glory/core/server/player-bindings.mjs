@@ -18,8 +18,18 @@ export async function observeVerifiedPlayers(tx,id,actor){
  for(const profile of (Array.isArray(actor.playerProfiles)?actor.playerProfiles:[]).slice(0,128))if(playerId(profile?.playerId)&&actor.playerIds?.includes(profile.playerId))values.set(profile.playerId,cleanName(profile.displayName)||'GG Player');
  // Only this authenticated account's freshly verified dashboard may replace
  // its observations. A failed dashboard read is never treated as ownership.
- await tx.query('DELETE FROM br_player_presence WHERE room_id=$1 AND account_id=$2',[id,actor.id]);
- for(const [key,name]of values)await tx.query('INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name) VALUES($1,$2,$3,$4,$5)',[id,actor.id,key,name,cleanName(actor.displayName)||'GG Member']);
+ // One statement, including withdrawals. Update existing observations in place.
+ await tx.query(`WITH fresh AS (
+   SELECT key AS player_id,value AS display_name FROM jsonb_each_text($3::jsonb)
+ ), removed AS (
+   DELETE FROM br_player_presence p WHERE p.room_id=$1 AND p.account_id=$2
+    AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.player_id=p.player_id)
+ )
+ INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name)
+ SELECT $1,$2,player_id,display_name,$4 FROM fresh ORDER BY player_id
+ ON CONFLICT(room_id,account_id,player_id) DO UPDATE SET
+ display_name=excluded.display_name,account_name=excluded.account_name,verified_at=excluded.verified_at`,
+ [id,actor.id,JSON.stringify(Object.fromEntries(values)),cleanName(actor.displayName)||'GG Member']);
 }
 export async function loadPlayerBindings(tx,id){return(await tx.query('SELECT entry_id,account_id,player_id,assigned_by,assigned_at FROM br_entry_bindings WHERE room_id=$1 ORDER BY entry_id',[id])).rows;}
 export function applyPlayerBindings(source,bindings=[]){
@@ -32,10 +42,10 @@ export function personalEntryIds(source,actor,bindings=[]){
  return(source.entries||[]).filter(entry=>{const binding=map.get(entry.id);return binding?binding.account_id===actor.id&&owned.has(binding.player_id):!!entry.playerId&&owned.has(entry.playerId);}).map(entry=>entry.id);
 }
 function entryBusy(source,id){return(source.matches||[]).some(match=>[match.a,match.b].includes(id)&&!!match.stadiumId&&liveStatuses.has(match.status));}
-export async function listPlayerBindings(tx,id,source,actor,config){
+export async function listPlayerBindings(tx,id,source,actor,config,knownBindings){
  if(!canManagePlayerBindings(actor))return null;
  const candidates=(await tx.query("SELECT account_id,player_id,display_name,account_name FROM br_player_presence WHERE room_id=$1 AND verified_at>=now()-interval '30 minutes' ORDER BY display_name,account_id,player_id LIMIT 1000",[id])).rows;
- const bindings=await loadPlayerBindings(tx,id),byEntry=new Map(bindings.map(binding=>[binding.entry_id,binding]));
+ const bindings=knownBindings??await loadPlayerBindings(tx,id),byEntry=new Map(bindings.map(binding=>[binding.entry_id,binding]));
  const known=new Map(candidates.map(candidate=>[candidate.account_id+'\0'+candidate.player_id,candidate]));
  return{candidates:candidates.map(candidate=>({accountId:candidate.account_id,playerId:candidate.player_id,displayName:candidate.display_name,accountName:candidate.account_name})),entries:(source.entries||[]).map(entry=>{const binding=byEntry.get(entry.id),candidate=binding&&known.get(binding.account_id+'\0'+binding.player_id);return{id:entry.id,displayName:entry.displayName||entry.name||'GG Player',personKey:entry.playerId||entry.id,bound:!!binding,boundName:binding?(candidate?.display_name||'已绑定 GG 玩家'):null,locked:entryBusy(source,entry.id)};})};
 }

@@ -17,9 +17,9 @@ export function validateSubscription(subscription){
  const p=Buffer.from(p256dh,'base64url'),a=Buffer.from(auth,'base64url');if(p.length!==65||p[0]!==4||a.length!==16)fail('INVALID_PUSH_KEYS');
  return {endpoint:u.href,keys:{p256dh,auth}};
 }
-export async function queueCallPush(tx,roomId,source,match,stadium,operation){
+export async function queueCallPush(tx,roomId,source,match,stadium,operation,knownBindings){
  if(match?.status!=='called'||!stadium)return;
- const intents=planCallPush({roomId,match,stadium,operation,bindings:bindings(await loadPlayerBindings(tx,roomId))});
+ const intents=planCallPush({roomId,match,stadium,operation,bindings:bindings(knownBindings??await loadPlayerBindings(tx,roomId))});
  for(const intent of intents){
   await tx.query('INSERT INTO br_push_events(id,room_id,intent,expires_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[intent.id,roomId,JSON.stringify(intent),intent.expiresAt]);
   const devices=(await tx.query('SELECT d.endpoint_hash,d.device_id FROM br_push_devices d JOIN br_push_room_subscriptions s ON s.endpoint_hash=d.endpoint_hash WHERE d.account_id=$1 AND s.account_id=$1 AND s.room_id=$2 AND d.active AND s.enabled',[intent.accountId,roomId])).rows;

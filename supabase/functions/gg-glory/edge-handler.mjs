@@ -26,11 +26,11 @@ function safeError(error){
 // Only successful reads share a bounded 15s token-hash cache. Every mutation
 // revalidates Auth/RPC and current SQL permissions. Tokens are never retained.
 export function authReader(authenticate=authenticateGG,{now=Date.now,ttl=15000,max=128}={}){
- const cache=new Map();return async(header,cacheable)=>{
+ const cache=new Map();return async(header,cacheable,sourceWrite=false)=>{
   if(!header)return null;const hash=createHash('sha256').update(header).digest('hex'),entry=cache.get(hash);
-  if(cacheable&&entry&&entry.until>now())return entry.actor;
-  const actor=await authenticate(header);
-  if(cacheable&&actor){if(cache.size>=max)cache.delete(cache.keys().next().value);cache.set(hash,{actor,until:now()+ttl});}
+  if(!sourceWrite&&cacheable&&entry&&entry.until>now())return entry.actor;
+  const actor=await authenticate(header,{skipDashboard:sourceWrite});
+  if(!sourceWrite&&cacheable&&actor){if(cache.size>=max)cache.delete(cache.keys().next().value);cache.set(hash,{actor,until:now()+ttl});}
   else cache.delete(hash);
   return actor;
  };
@@ -59,7 +59,8 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    const id=scope==='glory'?input.id:input.roomId;
    if(!['connection','list','directory','directory_update','identity'].includes(action)&&!(action==='push_unsubscribe'&&input.allRooms===true)&&!uuid(id))fail('INVALID_EVENT_ID');
    const cacheable=scope==='room'&&['state','identity','heartbeat','push_config'].includes(action);
-   let actor=await auth(request.headers.get('authorization'),cacheable);
+   const sourceWrite=scope==='room'&&action==='command'&&input.command?.type==='source';
+   let actor=await auth(request.headers.get('authorization'),cacheable,sourceWrite);
    if(actor?.preview===true)fail('REAL_ACCOUNT_REQUIRED');
    if(scope==='room'&&(action==='state'||action==='command'&&input.command?.type==='source'))actor=await resolveJudgeLogin(repo,actor);
    let publicCacheKey;

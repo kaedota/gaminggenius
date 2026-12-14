@@ -85,7 +85,7 @@ import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
 var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
-async function authenticateGG(header, { fetchImpl = fetch } = {}) {
+async function authenticateGG(header, { fetchImpl = fetch, skipDashboard = false } = {}) {
   if (!header) return null;
   if (!/^Bearer [A-Za-z0-9_.-]+$/.test(header) || header.length > 12e3) throw Error("AUTH_REQUIRED");
   const headers = { Authorization: header, apikey: publicKey };
@@ -108,7 +108,7 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   } catch {
   }
   let players = [], playersVerified = false;
-  try {
+  if (!skipDashboard) try {
     const r = await fetchImpl(base + "/rest/v1/rpc/gg_dashboard", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
     if (r.ok) {
       const data = await r.json();
@@ -1600,8 +1600,19 @@ async function observeVerifiedPlayers(tx, id2, actor) {
   if (!actor || actor.preview === true || actor.emailVerified !== true || actor.playersVerified !== true || !uuid(actor.id)) return;
   const values = /* @__PURE__ */ new Map();
   for (const profile of (Array.isArray(actor.playerProfiles) ? actor.playerProfiles : []).slice(0, 128)) if (playerId(profile?.playerId) && actor.playerIds?.includes(profile.playerId)) values.set(profile.playerId, cleanName(profile.displayName) || "GG Player");
-  await tx.query("DELETE FROM br_player_presence WHERE room_id=$1 AND account_id=$2", [id2, actor.id]);
-  for (const [key, name] of values) await tx.query("INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name) VALUES($1,$2,$3,$4,$5)", [id2, actor.id, key, name, cleanName(actor.displayName) || "GG Member"]);
+  await tx.query(
+    `WITH fresh AS (
+   SELECT key AS player_id,value AS display_name FROM jsonb_each_text($3::jsonb)
+ ), removed AS (
+   DELETE FROM br_player_presence p WHERE p.room_id=$1 AND p.account_id=$2
+    AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.player_id=p.player_id)
+ )
+ INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name)
+ SELECT $1,$2,player_id,display_name,$4 FROM fresh ORDER BY player_id
+ ON CONFLICT(room_id,account_id,player_id) DO UPDATE SET
+ display_name=excluded.display_name,account_name=excluded.account_name,verified_at=excluded.verified_at`,
+    [id2, actor.id, JSON.stringify(Object.fromEntries(values)), cleanName(actor.displayName) || "GG Member"]
+  );
 }
 async function loadPlayerBindings(tx, id2) {
   return (await tx.query("SELECT entry_id,account_id,player_id,assigned_by,assigned_at FROM br_entry_bindings WHERE room_id=$1 ORDER BY entry_id", [id2])).rows;
@@ -1625,10 +1636,10 @@ function personalEntryIds(source2, actor, bindings2 = []) {
 function entryBusy(source2, id2) {
   return (source2.matches || []).some((match) => [match.a, match.b].includes(id2) && !!match.stadiumId && liveStatuses.has(match.status));
 }
-async function listPlayerBindings(tx, id2, source2, actor, config) {
+async function listPlayerBindings(tx, id2, source2, actor, config, knownBindings) {
   if (!canManagePlayerBindings(actor)) return null;
   const candidates = (await tx.query("SELECT account_id,player_id,display_name,account_name FROM br_player_presence WHERE room_id=$1 AND verified_at>=now()-interval '30 minutes' ORDER BY display_name,account_id,player_id LIMIT 1000", [id2])).rows;
-  const bindings2 = await loadPlayerBindings(tx, id2), byEntry = new Map(bindings2.map((binding) => [binding.entry_id, binding]));
+  const bindings2 = knownBindings ?? await loadPlayerBindings(tx, id2), byEntry = new Map(bindings2.map((binding) => [binding.entry_id, binding]));
   const known = new Map(candidates.map((candidate) => [candidate.account_id + "\0" + candidate.player_id, candidate]));
   return { candidates: candidates.map((candidate) => ({ accountId: candidate.account_id, playerId: candidate.player_id, displayName: candidate.display_name, accountName: candidate.account_name })), entries: (source2.entries || []).map((entry) => {
     const binding = byEntry.get(entry.id), candidate = binding && known.get(binding.account_id + "\0" + binding.player_id);
@@ -1693,8 +1704,20 @@ async function save(tx, t, actor, command, before) {
   await tx.query("UPDATE glory_events SET state=$1 WHERE id=$2", [JSON.stringify(t), t.id]);
   await tx.query("INSERT INTO glory_audit(event_id,actor_id,command,before_state) VALUES($1,$2,$3,$4)", [t.id, actor.id, JSON.stringify(command), JSON.stringify(before)]);
 }
-async function gloryTournamentCommand(tx, id2, actor, op, config) {
-  const before = await gloryState(tx, id2);
+async function saveLocalBattle(tx, t, actor, op) {
+  t.revision = (t.revision || 0) + 1;
+  const change = await tx.query(
+    `WITH audited AS (
+   INSERT INTO glory_audit(event_id,actor_id,command,before_state)
+   SELECT id,$2,$3,state FROM glory_events WHERE id=$1 RETURNING event_id
+ )
+ UPDATE glory_events e SET state=$4 FROM audited WHERE e.id=audited.event_id RETURNING e.id`,
+    [t.id, actor.id, JSON.stringify(op), JSON.stringify(t)]
+  );
+  if (change.rows.length !== 1) fail12("EVENT_NOT_FOUND");
+}
+async function gloryTournamentCommand(tx, id2, actor, op, config, context2) {
+  const before = context2?.before ?? await gloryState(tx, id2);
   if (!before) fail12("SOURCE_NOT_CONFIGURED");
   if (!tournamentControlReady(before)) fail12("TOURNAMENT_NOT_LIVE");
   if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id2])).rows.length) fail12("CHALLONGE_SYNC_BUSY");
@@ -1704,7 +1727,7 @@ async function gloryTournamentCommand(tx, id2, actor, op, config) {
   if (!m?.a || !m.b || m.status !== "pending") fail12("MATCH_UNAVAILABLE");
   if (m.stage === "swiss" && Number(m.round) > t.swissRounds) fail12("CHALLONGE_SWISS_EXTRA_ROUND");
   if (t.apiGroups?.mode === "challonge-api-groups" && m.stage !== (t.apiGroups.status === "final_live" || t.format === "elimination" ? "elimination" : "swiss")) fail12("MATCH_UNAVAILABLE");
-  const current = t.liveMatches[m.id], stadium = config.stadiums.find((s) => s.id === (op.stadiumId || current?.stadiumId)), identitySource = applyPlayerBindings(snapshot(t), await loadPlayerBindings(tx, id2));
+  const current = t.liveMatches[m.id], stadium = config.stadiums.find((s) => s.id === (op.stadiumId || current?.stadiumId)), identitySource = context2?.source ?? applyPlayerBindings(snapshot(t), await loadPlayerBindings(tx, id2));
   if (op.type === "assign") {
     if (!admin && actor.role !== "mc") fail12("MC_REQUIRED");
     if (!stadium?.active || !stadium.available) fail12("STADIUM_UNAVAILABLE");
@@ -1746,7 +1769,7 @@ async function gloryTournamentCommand(tx, id2, actor, op, config) {
       current.stadiumId = stadium.id;
     } else fail12("INVALID_SOURCE_COMMAND");
   }
-  await save(tx, t, actor, op, before);
+  await saveLocalBattle(tx, t, actor, op);
   const source2 = snapshot(t);
   return { source: source2, match: source2.matches.find((x) => x.id === m.id) };
 }
@@ -1761,11 +1784,13 @@ function gloryService(repo2, { sync = null } = {}) {
     return repo2.transaction(async (tx) => {
       if (action === "list") return { events: (await tx.query("SELECT id,state FROM glory_events ORDER BY id")).rows.map((x) => ({ id: x.id, title: x.state.title, status: x.state.status, entries: x.state.entries.length })) };
       if (!/^[0-9a-f-]{36}$/i.test(id2 || "")) fail12("INVALID_EVENT_ID");
-      const before = await gloryState(tx, id2), r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id2])).rows[0];
       if (action === "read") {
-        if (!before) fail12("EVENT_NOT_FOUND");
-        return { manualTies: before.tieBreaks && before.status !== "draft" ? tieCases(before) : [], matchBattles: Object.fromEntries(snapshot(before).matches.filter((m) => m.battle).map((m) => [m.id, publicBattle({ battle: m.battle, status: m.status }, { target: m.target || 4, match: m })])), state: before, revision: String(r.revision), standings: before.remote?.entries.map((e) => ({ id: e.id, rank: e.rank, group: e.groupId, ...e.statistics })) || [], results: before.remote?.entries.filter((e) => e.rank).map((e) => ({ id: e.id, rank: e.rank })) || [], groups: [...new Set(before.entries.map((e) => e.group).filter(Boolean))] };
+        const r2 = (await tx.query("SELECT e.state,r.revision FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1", [id2])).rows[0];
+        const before2 = r2?.state;
+        if (!before2) fail12("EVENT_NOT_FOUND");
+        return { manualTies: before2.tieBreaks && before2.status !== "draft" ? tieCases(before2) : [], matchBattles: Object.fromEntries(snapshot(before2).matches.filter((m) => m.battle).map((m) => [m.id, publicBattle({ battle: m.battle, status: m.status }, { target: m.target || 4, match: m })])), state: before2, revision: String(r2.revision), standings: before2.remote?.entries.map((e) => ({ id: e.id, rank: e.rank, group: e.groupId, ...e.statistics })) || [], results: before2.remote?.entries.filter((e) => e.rank).map((e) => ({ id: e.id, rank: e.rank })) || [], groups: [...new Set(before2.entries.map((e) => e.group).filter(Boolean))] };
       }
+      const r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id2])).rows[0], before = await gloryState(tx, id2);
       if (actor.preview === true && r && r.config.previewOnly !== true) fail12("DEMO_CANNOT_CHANGE_REAL_ROOM");
       if (action !== "command") fail12("INVALID_ACTION");
       if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail12("INVALID_REQUEST_ID");
@@ -1869,9 +1894,9 @@ function validateSubscription(subscription) {
   if (p.length !== 65 || p[0] !== 4 || a.length !== 16) fail13("INVALID_PUSH_KEYS");
   return { endpoint: u.href, keys: { p256dh, auth } };
 }
-async function queueCallPush(tx, roomId, source2, match, stadium, operation) {
+async function queueCallPush(tx, roomId, source2, match, stadium, operation, knownBindings) {
   if (match?.status !== "called" || !stadium) return;
-  const intents = planCallPush({ roomId, match, stadium, operation, bindings: bindings(await loadPlayerBindings(tx, roomId)) });
+  const intents = planCallPush({ roomId, match, stadium, operation, bindings: bindings(knownBindings ?? await loadPlayerBindings(tx, roomId)) });
   for (const intent of intents) {
     await tx.query("INSERT INTO br_push_events(id,room_id,intent,expires_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", [intent.id, roomId, JSON.stringify(intent), intent.expiresAt]);
     const devices = (await tx.query("SELECT d.endpoint_hash,d.device_id FROM br_push_devices d JOIN br_push_room_subscriptions s ON s.endpoint_hash=d.endpoint_hash WHERE d.account_id=$1 AND s.account_id=$1 AND s.room_id=$2 AND d.active AND s.enabled", [intent.accountId, roomId])).rows;
@@ -2008,9 +2033,14 @@ async function readRawSource(tx, id2) {
 async function readSource(tx, id2) {
   return applyPlayerBindings(await readRawSource(tx, id2), await loadPlayerBindings(tx, id2));
 }
-async function tournamentCommand(tx, id2, actor, command, config) {
-  if (!await gloryState(tx, id2)) throw Error("EVENT_NOT_FOUND");
-  return gloryTournamentCommand(tx, id2, actor, command, config);
+async function readCommandSource(tx, id2) {
+  const before = await gloryState(tx, id2);
+  if (!before) throw Error("EVENT_NOT_FOUND");
+  const bindings2 = await loadPlayerBindings(tx, id2), raw = snapshot(before);
+  return { before, bindings: bindings2, source: bindings2.length ? applyPlayerBindings(raw, bindings2) : raw };
+}
+async function tournamentCommand(tx, id2, actor, command, config, context2) {
+  return gloryTournamentCommand(tx, id2, actor, command, config, context2);
 }
 
 // backend/supabase/functions/gg-glory/core/server/service.mjs
@@ -2036,9 +2066,57 @@ function sourcePermission(actor, operation) {
   if (["administrative_result", "void_administrative_result"].includes(operation.type) && !admin) fail15("HEAD_JUDGE_REQUIRED");
   if (["start", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "complete_match"].includes(operation.type) && !admin && actor.role !== "judge") fail15("JUDGE_NOT_ASSIGNED");
 }
+var fastOperations = /* @__PURE__ */ new Set(["open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides"]);
+function matchProjection(r, source2, actor, ready) {
+  const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
+  const scoringStaff = judgeStaff(actor) && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
+  const playIndex = scoringStaff ? openStadiumIndex(source2) : null;
+  const privileged = scoringStaff && ["owner", "admin", "head_judge"].includes(actor.role);
+  const assigned = r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor?.id)), own = assigned.filter((s) => s.active && s.available);
+  const playStadium = own.length === 1 ? { id: own[0].id, number: own[0].number, label: own[0].label || null } : null;
+  const playBlockedReason = !ready ? "TOURNAMENT_NOT_LIVE" : !scoringStaff ? "JUDGE_NOT_ASSIGNED" : !privileged && !own.length ? assigned.length ? "STADIUM_UNAVAILABLE" : "JUDGE_NOT_ASSIGNED" : !privileged && own.length !== 1 ? "STADIUM_SELECTION_REQUIRED" : privileged && !playStadium ? "STADIUM_SELECTION_REQUIRED" : null;
+  function playAccess(match) {
+    if (!scoringStaff) return { canPlay: false, playBlockedReason: "JUDGE_NOT_ASSIGNED" };
+    if (!ready) return { canPlay: false, playBlockedReason: "TOURNAMENT_NOT_LIVE" };
+    if (!match.a || !match.b || ["complete", "cancelled", "bye"].includes(match.status)) return { canPlay: false, playBlockedReason: "MATCH_UNAVAILABLE" };
+    const choices = actor.role === "judge" ? [void 0] : match.stadiumId ? [match.stadiumId] : r.config.stadiums.filter((s) => s.active && s.available).map((s) => s.id);
+    let error = "STADIUM_UNAVAILABLE";
+    for (const stadiumId of choices) {
+      try {
+        resolveOpenStadium(source2, r.config, actor, match, stadiumId, playIndex);
+        return { canPlay: true, playBlockedReason: null };
+      } catch (reason) {
+        error = /^[A-Z_]+$/.test(reason.message || "") ? reason.message : "MATCH_UNAVAILABLE";
+      }
+    }
+    return { canPlay: false, playBlockedReason: error };
+  }
+  const matchGroup = (match) => match.stage === "elimination" ? "final" : match.groupId == null ? "A" : String(match.groupId);
+  const projectMatch = (match, details = false) => {
+    const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4, match }) : null;
+    if (battle2 && ready && scoringStaff && !battle2.completed && !battle2.targetReached && !battle2.administrativeResult && !ledger2.completionRequested && !["pending", "syncing", "verified", "needs_review"].includes(battle2.syncState) && ["called", "in_progress"].includes(match.status)) {
+      try {
+        requireBattleJudge(r.config, actor, match.stadiumId);
+        battle2.canSwapSides = true;
+      } catch {
+      }
+    }
+    if (battle2) {
+      battle2.historyAvailable = true;
+      if (!details) battle2.events = [];
+      if (!ready && !battle2.completed) {
+        battle2.canComplete = false;
+        if (battle2.targetReached) battle2.syncState = "needs_review";
+      }
+      if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
+    }
+    return { id: match.id, a: match.a, b: match.b, playerAId: match.a, playerBId: match.b, sides: battle2?.sides || physicalSides(match), playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
+  };
+  return { scoringStaff, privileged, playStadium, playBlockedReason, matchGroup, projectMatch };
+}
 function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = null } = {}) {
-  async function room(tx, id2) {
-    const { rows } = await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id2]);
+  async function room(tx, id2, write = true) {
+    const { rows } = await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1" + (write ? " FOR UPDATE" : ""), [id2]);
     if (!rows[0]?.config.enabled) fail15("ROOM_DISABLED");
     return rows[0];
   }
@@ -2095,6 +2173,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         return synchronizer("remote", id2, actor, { operation: remote.apiGroups ? "api_score" : "score", matchId: op.matchId, a, b, completeBattle: op.type === "complete_match" || void 0, expected: input.expected, requestId: input.requestId });
       }
     }
+    let acknowledgement = null, flushRequired = false;
     const result = await repo2.transaction(async (tx) => {
       const r = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id2])).rows[0];
       if (!r?.config.enabled) fail15("ROOM_DISABLED");
@@ -2106,8 +2185,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       sourcePermission(actor, command?.operation);
       const hash6 = createHash8("sha256").update(JSON.stringify(command)).digest("hex");
       const receipt = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id2, actor.id, input.requestId])).rows[0];
+      let context2;
       if (actor.role === "judge") {
-        const permissionSource = await readSource(tx, id2), match2 = permissionSource.matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
+        context2 = await readCommandSource(tx, id2);
+        const permissionSource = context2.source, match2 = permissionSource.matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
         if (command.operation?.type === "complete_match" && hasAdministrativeResult(match2)) fail15("HEAD_JUDGE_REQUIRED");
         if (opening && !match2) fail15("MATCH_UNAVAILABLE");
         const stadium = opening ? resolveOpenStadium(permissionSource, r.config, actor, match2, command.operation.stadiumId) : r.config.stadiums.find((s2) => s2.id === match2?.stadiumId);
@@ -2118,8 +2199,9 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         return receipt.result;
       }
       if (input.expected !== String(r.revision)) fail15("REVISION_CONFLICT");
-      const beforeSource = await readSource(tx, id2), beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
-      const { source: source2, match } = await tournamentCommand(tx, id2, actor, command.operation, r.config), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
+      context2 ??= await readCommandSource(tx, id2);
+      const beforeSource = context2.source, beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
+      const { source: source2, match } = await tournamentCommand(tx, id2, actor, command.operation, r.config, context2), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
       let event;
       const title = stadiumTitle(s), destination = stadiumDestination(s);
       if (["call", "open_match"].includes(command.operation.type)) event = { id: `call:${match.id}:${match.callSequence}`, text: `${names.get(match.a)} & ${names.get(match.b)}, please proceed to ${destination}.` };
@@ -2129,130 +2211,110 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       if (command.operation.type === "transfer") event = { id: `transfer:${match.id}:${source2.revision}`, text: `${names.get(match.a)} VS ${names.get(match.b)} \u2014 moved to ${destination}.` };
       if (["confirm_result", "complete_match"].includes(command.operation.type)) event = { id: `result:${match.id}:${match.resultRevision}`, text: `${title} \u2014 ${names.get(match.scoreA > match.scoreB ? match.a : match.b)} WINS ${Math.max(match.scoreA, match.scoreB)}\u2013${Math.min(match.scoreA, match.scoreB)} (PREVIEW).` };
       if (event) await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id2, event.id, event.text]);
-      if (["call", "open_match", "call_player", "transfer"].includes(command.operation.type)) await queueCallPush(tx, id2, source2, match, s, command.operation);
-      await tx.query("UPDATE br_rooms SET revision=revision+1 WHERE id=$1", [id2]);
+      if (["call", "open_match", "call_player", "transfer"].includes(command.operation.type)) await queueCallPush(tx, id2, source2, match, s, command.operation, context2.bindings);
+      const { rows: [updated] } = await tx.query(`UPDATE br_rooms SET revision=revision+1 WHERE id=$1
+    RETURNING revision,EXISTS(SELECT 1 FROM br_room_outbox WHERE room_id=$1 AND NOT delivered) AS pending`, [id2]);
+      if (updated?.revision == null) fail15("REVISION_CONFLICT");
       const out = { ok: true };
       await tx.query("INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)", [id2, actor.id, input.requestId, hash6, JSON.stringify(out)]);
+      flushRequired = updated.pending;
+      if (input.fastScore === true && fastOperations.has(command.operation.type) && match.battle) {
+        acknowledgement = { r, source: source2, match, bindings: context2.bindings, revision: String(updated.revision) };
+      }
       return out;
     });
-    await flushOutbox(id2).catch(() => {
+    if (flushRequired) await flushOutbox(id2).catch(() => {
     });
+    if (acknowledgement) {
+      try {
+        const { r, source: source2, match, bindings: bindings2, revision } = acknowledgement;
+        const view = bindings2.length ? applyPlayerBindings(source2, bindings2) : source2;
+        const { scoringStaff, projectMatch } = matchProjection(r, view, actor, view.status === "live" && view.controlReady !== false);
+        if (scoringStaff) return { ok: true, scoreUpdate: { roomId: id2, requestId: input.requestId, revision, matchDetail: projectMatch(match, true) } };
+      } catch {
+      }
+    }
     return result;
   }
   async function read(id2, actor, input = {}) {
     if (!cleanId(id2)) fail15("INVALID_ROOM");
-    return repo2.transaction(async (tx) => {
-      const r = await room(tx, id2), rawSource = await readRawSource(tx, id2), bindings2 = await loadPlayerBindings(tx, id2), source2 = applyPlayerBindings(rawSource, bindings2);
-      r.config = await hydrateJudges(tx, r.config);
-      actor = roomActor(actor, r.config);
-      let m = await member(tx, id2, actor);
-      await observeVerifiedPlayers(tx, id2, actor);
-      if (actor?.id && !m) {
-        m = { displayName: actor.displayName, synthetic: actor.preview === true, entryIds: source2.entries.filter((e) => actor.playerIds?.includes(e.playerId)).map((e) => e.id), canChat: false, ageApproval: "unknown" };
-        await tx.query("INSERT INTO br_members VALUES($1,$2,$3)", [id2, actor.id, JSON.stringify(m)]);
+    for (let retry = 0; ; retry++) {
+      try {
+        return await repo2.transaction((tx) => readSnapshot(tx, id2, actor, input));
+      } catch (error) {
+        if (retry >= 2 || !["40001", "40P01"].includes(error.code)) throw error;
       }
-      if (actor?.id && actor.preview !== true && m) {
-        const fresh = personalEntryIds(rawSource, actor, bindings2);
-        if (JSON.stringify(fresh) !== JSON.stringify(m.entryIds)) {
-          m.entryIds = fresh;
-          await tx.query("UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3", [JSON.stringify(m), id2, actor.id]);
-        }
+    }
+  }
+  async function readSnapshot(tx, id2, actor, input) {
+    await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    const r = await room(tx, id2, false), rawSource = await readRawSource(tx, id2), bindings2 = await loadPlayerBindings(tx, id2), source2 = bindings2.length ? applyPlayerBindings(rawSource, bindings2) : rawSource;
+    r.config = await hydrateJudges(tx, r.config);
+    actor = roomActor(actor, r.config);
+    let m = await member(tx, id2, actor);
+    await observeVerifiedPlayers(tx, id2, actor);
+    if (actor?.id && !m) {
+      const entries = actor.preview === true ? source2.entries.filter((e) => actor.playerIds?.includes(e.playerId)).map((e) => e.id) : personalEntryIds(rawSource, actor, bindings2);
+      m = { displayName: actor.displayName, synthetic: actor.preview === true, entryIds: entries, canChat: false, ageApproval: "unknown" };
+      await tx.query("INSERT INTO br_members VALUES($1,$2,$3) ON CONFLICT(room_id,account_id) DO NOTHING", [id2, actor.id, JSON.stringify(m)]);
+    } else if (actor?.id && actor.preview !== true && m) {
+      const fresh = personalEntryIds(rawSource, actor, bindings2);
+      if (JSON.stringify(fresh) !== JSON.stringify(m.entryIds)) {
+        m.entryIds = fresh;
+        await tx.query("UPDATE br_members SET profile=jsonb_set(profile,'{entryIds}',$1::jsonb) WHERE room_id=$2 AND account_id=$3", [JSON.stringify(fresh), id2, actor.id]);
       }
-      const entryIds = m?.entryIds || [];
-      const limit = 60, before = String(input.before || "0"), after = String(input.after || "0");
-      if (!/^\d{1,18}$/.test(before) || !/^\d{1,18}$/.test(after)) fail15("INVALID_CURSOR");
-      const query = before !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3" : after !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id>$2 ORDER BY id ASC LIMIT $3" : "SELECT id,record FROM br_messages WHERE room_id=$1 ORDER BY id DESC LIMIT $2";
-      const args = before !== "0" || after !== "0" ? [id2, before !== "0" ? before : after, limit] : [id2, limit];
-      let messages = (await tx.query(query, args)).rows;
-      if (before !== "0" || after === "0") messages.reverse();
-      const online = Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'", [id2])).rows[0].n);
-      const ready = source2.status === "live" && source2.controlReady !== false && !(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id2])).rows.length;
-      const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
-      const scoringStaff = judgeStaff(actor) && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
-      const playIndex = scoringStaff ? openStadiumIndex(source2) : null;
-      const privileged = scoringStaff && ["owner", "admin", "head_judge"].includes(actor.role);
-      const assigned = r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor?.id)), own = assigned.filter((s) => s.active && s.available);
-      const playStadium = own.length === 1 ? { id: own[0].id, number: own[0].number, label: own[0].label || null } : null;
-      const playBlockedReason = !ready ? "TOURNAMENT_NOT_LIVE" : !scoringStaff ? "JUDGE_NOT_ASSIGNED" : !privileged && !own.length ? assigned.length ? "STADIUM_UNAVAILABLE" : "JUDGE_NOT_ASSIGNED" : !privileged && own.length !== 1 ? "STADIUM_SELECTION_REQUIRED" : privileged && !playStadium ? "STADIUM_SELECTION_REQUIRED" : null;
-      function playAccess(match) {
-        if (!scoringStaff) return { canPlay: false, playBlockedReason: "JUDGE_NOT_ASSIGNED" };
-        if (!ready) return { canPlay: false, playBlockedReason: "TOURNAMENT_NOT_LIVE" };
-        if (!match.a || !match.b || ["complete", "cancelled", "bye"].includes(match.status)) return { canPlay: false, playBlockedReason: "MATCH_UNAVAILABLE" };
-        const choices = actor.role === "judge" ? [void 0] : match.stadiumId ? [match.stadiumId] : r.config.stadiums.filter((s) => s.active && s.available).map((s) => s.id);
-        let error = "STADIUM_UNAVAILABLE";
-        for (const stadiumId of choices) {
-          try {
-            resolveOpenStadium(source2, r.config, actor, match, stadiumId, playIndex);
-            return { canPlay: true, playBlockedReason: null };
-          } catch (reason) {
-            error = /^[A-Z_]+$/.test(reason.message || "") ? reason.message : "MATCH_UNAVAILABLE";
-          }
-        }
-        return { canPlay: false, playBlockedReason: error };
-      }
-      const matchGroup = (match) => match.stage === "elimination" ? "final" : match.groupId == null ? "A" : String(match.groupId);
-      const projectMatch = (match, details = false) => {
-        const ledger2 = match.battle, battle2 = ledger2 ? publicBattle({ battle: ledger2, status: match.status }, { target: match.target || 4, match }) : null;
-        if (battle2 && ready && scoringStaff && !battle2.completed && !battle2.targetReached && !battle2.administrativeResult && !ledger2.completionRequested && !["pending", "syncing", "verified", "needs_review"].includes(battle2.syncState) && ["called", "in_progress"].includes(match.status)) {
-          try {
-            requireBattleJudge(r.config, actor, match.stadiumId);
-            battle2.canSwapSides = true;
-          } catch {
-          }
-        }
-        if (battle2) {
-          battle2.historyAvailable = true;
-          if (!details) battle2.events = [];
-          if (!ready && !battle2.completed) {
-            battle2.canComplete = false;
-            if (battle2.targetReached) battle2.syncState = "needs_review";
-          }
-          if (match.status === "complete" && (battle2.scoreA !== match.scoreA || battle2.scoreB !== match.scoreB)) battle2.syncState = "mismatch";
-        }
-        return { id: match.id, a: match.a, b: match.b, playerAId: match.a, playerBId: match.b, sides: battle2?.sides || physicalSides(match), playerA: names.get(match.a) || "TBC", playerB: match.b ? names.get(match.b) || "TBC" : "BYE", groupId: matchGroup(match), round: match.round || 1, stage: match.stage || "swiss", status: match.status, stadiumId: match.stadiumId || null, scoreA: match.status === "complete" ? match.scoreA ?? battle2?.scoreA ?? null : battle2?.scoreA ?? match.scoreA ?? null, scoreB: match.status === "complete" ? match.scoreB ?? battle2?.scoreB ?? null : battle2?.scoreB ?? match.scoreB ?? null, target: match.target || 4, battle: battle2, ...scoringStaff ? playAccess(match) : {} };
-      };
-      const groups = [...new Set(source2.matches.map(matchGroup))], selectedGroup = groups.includes(String(input.competitionGroup)) ? String(input.competitionGroup) : source2.phase?.startsWith("final") && groups.includes("final") ? "final" : groups[0] || "A";
-      const competitionOffset = Number(input.competitionOffset || 0);
-      if (!Number.isSafeInteger(competitionOffset) || competitionOffset < 0) fail15("INVALID_CURSOR");
-      const groupMatches = source2.matches.filter((match) => matchGroup(match) === selectedGroup);
-      const out = {
-        id: id2,
-        title: source2.title,
-        live: ready,
-        archived: r.config.archived === true,
-        phase: source2.phase || source2.status,
-        round: source2.round,
-        rounds: source2.rounds,
-        online,
-        onlineMetric: "active room identities in last 75 seconds",
-        revision: String(r.revision),
-        sourceRevision: source2.revision,
-        stadiums: projectStadiums(r.config, source2, entryIds),
-        myCalls: personalCall(r.config, source2, entryIds),
-        messages: messages.map((x) => publicMessage({ id: x.id, ...x.record })),
-        emotes: OFFICIAL_EMOTES,
-        viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
-      };
-      out.competition = { groups, selectedGroup, phase: source2.phase || source2.status, format: source2.format || "swiss", swissRounds: source2.rounds, matches: groupMatches.slice(competitionOffset, competitionOffset + 256).map((match) => projectMatch(match)), totalMatches: groupMatches.length, offset: competitionOffset, hasMore: competitionOffset + 256 < groupMatches.length };
-      if (input.detailMatchId != null) {
-        if (typeof input.detailMatchId !== "string" || input.detailMatchId.length > 200) fail15("INVALID_MATCH_ID");
-        const match = source2.matches.find((match2) => match2.id === input.detailMatchId);
-        out.matchDetail = match ? projectMatch(match, true) : null;
-      }
-      out.judgeClaim = null;
-      out.removedMessageIds = (await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200", [id2])).rows.map((r2) => String(r2.id));
-      const matchOffset = Number(input.matchOffset || 0), memberOffset = Number(input.memberOffset || 0);
-      if (!Number.isSafeInteger(matchOffset) || matchOffset < 0 || !Number.isSafeInteger(memberOffset) || memberOffset < 0) fail15("INVALID_CURSOR");
-      if (judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
-        const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || !m2.stadiumId || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
-        out.control = { ready, playStadium: scoringStaff ? playStadium : null, playBlockedReason, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role), canChooseStadium: !!privileged }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id2, memberOffset])).rows : [] };
-      }
-      if (out.control) {
-        const privateBindings = await listPlayerBindings(tx, id2, rawSource, actor, r.config);
-        if (privateBindings) out.control.playerBindings = privateBindings;
-      }
-      return out;
-    });
+    }
+    const entryIds = m?.entryIds || [];
+    const limit = 60, before = String(input.before || "0"), after = String(input.after || "0");
+    if (!/^\d{1,18}$/.test(before) || !/^\d{1,18}$/.test(after)) fail15("INVALID_CURSOR");
+    const query = before !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id<$2 ORDER BY id DESC LIMIT $3" : after !== "0" ? "SELECT id,record FROM br_messages WHERE room_id=$1 AND id>$2 ORDER BY id ASC LIMIT $3" : "SELECT id,record FROM br_messages WHERE room_id=$1 ORDER BY id DESC LIMIT $2";
+    const args = before !== "0" || after !== "0" ? [id2, before !== "0" ? before : after, limit] : [id2, limit];
+    let messages = (await tx.query(query, args)).rows;
+    if (before !== "0" || after === "0") messages.reverse();
+    const online = Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'", [id2])).rows[0].n);
+    const ready = source2.status === "live" && source2.controlReady !== false && !(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id2])).rows.length;
+    const { scoringStaff, privileged, playStadium, playBlockedReason, matchGroup, projectMatch } = matchProjection(r, source2, actor, ready);
+    const groups = [...new Set(source2.matches.map(matchGroup))], selectedGroup = groups.includes(String(input.competitionGroup)) ? String(input.competitionGroup) : source2.phase?.startsWith("final") && groups.includes("final") ? "final" : groups[0] || "A";
+    const competitionOffset = Number(input.competitionOffset || 0);
+    if (!Number.isSafeInteger(competitionOffset) || competitionOffset < 0) fail15("INVALID_CURSOR");
+    const groupMatches = source2.matches.filter((match) => matchGroup(match) === selectedGroup);
+    const out = {
+      id: id2,
+      title: source2.title,
+      live: ready,
+      archived: r.config.archived === true,
+      phase: source2.phase || source2.status,
+      round: source2.round,
+      rounds: source2.rounds,
+      online,
+      onlineMetric: "active room identities in last 75 seconds",
+      revision: String(r.revision),
+      sourceRevision: source2.revision,
+      stadiums: projectStadiums(r.config, source2, entryIds),
+      myCalls: personalCall(r.config, source2, entryIds),
+      messages: messages.map((x) => publicMessage({ id: x.id, ...x.record })),
+      emotes: OFFICIAL_EMOTES,
+      viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
+    };
+    out.competition = { groups, selectedGroup, phase: source2.phase || source2.status, format: source2.format || "swiss", swissRounds: source2.rounds, matches: groupMatches.slice(competitionOffset, competitionOffset + 256).map((match) => projectMatch(match)), totalMatches: groupMatches.length, offset: competitionOffset, hasMore: competitionOffset + 256 < groupMatches.length };
+    if (input.detailMatchId != null) {
+      if (typeof input.detailMatchId !== "string" || input.detailMatchId.length > 200) fail15("INVALID_MATCH_ID");
+      const match = source2.matches.find((match2) => match2.id === input.detailMatchId);
+      out.matchDetail = match ? projectMatch(match, true) : null;
+    }
+    out.judgeClaim = null;
+    out.removedMessageIds = (await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200", [id2])).rows.map((r2) => String(r2.id));
+    const matchOffset = Number(input.matchOffset || 0), memberOffset = Number(input.memberOffset || 0);
+    if (!Number.isSafeInteger(matchOffset) || matchOffset < 0 || !Number.isSafeInteger(memberOffset) || memberOffset < 0) fail15("INVALID_CURSOR");
+    if (judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
+      const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || !m2.stadiumId || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
+      out.control = { ready, playStadium: scoringStaff ? playStadium : null, playBlockedReason, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role), canChooseStadium: !!privileged }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id2, memberOffset])).rows : [] };
+    }
+    if (out.control) {
+      const privateBindings = await listPlayerBindings(tx, id2, rawSource, actor, r.config, bindings2);
+      if (privateBindings) out.control.playerBindings = privateBindings;
+    }
+    return out;
   }
   async function mutate(id2, actor, input) {
     if (input.command?.type === "source") return control(id2, actor, input);
@@ -2343,7 +2405,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
           await tx.query("UPDATE br_messages SET record=$1 WHERE room_id=$2 AND id=$3", [JSON.stringify(target.record), id2, String(command.messageId)]);
         } else if (command.type === "member") {
           staff(actor, ["owner", "admin"]);
-          const target = (await tx.query("SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2", [id2, command.accountId])).rows[0];
+          const target = (await tx.query("SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2 FOR UPDATE", [id2, command.accountId])).rows[0];
           if (!target) fail15("MEMBER_NOT_FOUND");
           if (command.action === "approve_chat") {
             if (!["adult_verified", "guardian_approved"].includes(command.ageApproval) || command.confirmed !== true) fail15("AGE_APPROVAL_CONFIRMATION_REQUIRED");
@@ -2380,7 +2442,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
   async function heartbeat(id2, actor, sessionId) {
     if (!cleanId(id2) || !/^[0-9a-f-]{36}$/i.test(sessionId || "")) fail15("INVALID_SESSION");
     return repo2.transaction(async (tx) => {
-      await room(tx, id2);
+      await room(tx, id2, false);
       const identity = actor?.id ? "account:" + actor.id : "guest:" + sessionId;
       await tx.query("INSERT INTO br_presence VALUES($1,$2,now()) ON CONFLICT(room_id,identity) DO UPDATE SET seen_at=now()", [id2, identity]);
       await tx.query("DELETE FROM br_presence WHERE room_id=$1 AND seen_at<now()-interval '75 seconds'", [id2]);
@@ -2940,12 +3002,12 @@ function safeError(error) {
 }
 function authReader(authenticate = authenticateGG, { now = Date.now, ttl = 15e3, max = 128 } = {}) {
   const cache = /* @__PURE__ */ new Map();
-  return async (header, cacheable) => {
+  return async (header, cacheable, sourceWrite = false) => {
     if (!header) return null;
     const hash6 = createHash12("sha256").update(header).digest("hex"), entry = cache.get(hash6);
-    if (cacheable && entry && entry.until > now()) return entry.actor;
-    const actor = await authenticate(header);
-    if (cacheable && actor) {
+    if (!sourceWrite && cacheable && entry && entry.until > now()) return entry.actor;
+    const actor = await authenticate(header, { skipDashboard: sourceWrite });
+    if (!sourceWrite && cacheable && actor) {
       if (cache.size >= max) cache.delete(cache.keys().next().value);
       cache.set(hash6, { actor, until: now() + ttl });
     } else cache.delete(hash6);
@@ -2984,7 +3046,8 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
       const id2 = scope === "glory" ? input.id : input.roomId;
       if (!["connection", "list", "directory", "directory_update", "identity"].includes(action) && !(action === "push_unsubscribe" && input.allRooms === true) && !uuid4(id2)) fail20("INVALID_EVENT_ID");
       const cacheable = scope === "room" && ["state", "identity", "heartbeat", "push_config"].includes(action);
-      let actor = await auth(request.headers.get("authorization"), cacheable);
+      const sourceWrite = scope === "room" && action === "command" && input.command?.type === "source";
+      let actor = await auth(request.headers.get("authorization"), cacheable, sourceWrite);
       if (actor?.preview === true) fail20("REAL_ACCOUNT_REQUIRED");
       if (scope === "room" && (action === "state" || action === "command" && input.command?.type === "source")) actor = await resolveJudgeLogin(repo2, actor);
       let publicCacheKey;
