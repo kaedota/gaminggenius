@@ -1,4 +1,5 @@
-// Fourth manual tie-break only. Official metrics, scores, ranks and A/B stay intact.
+// Manual mode resolves equal statistics. With four automatic criteria the
+// provider's rank is authoritative unless it reports a shared rank.
 import {createHash} from 'node:crypto';
 import {validTieBreaks,swissRankingKeys} from './settings.mjs';
 const fail=code=>{throw Error(code);};
@@ -47,7 +48,11 @@ function inspect(t,input,providedRows,{strict=false}={}){
  }
  if(t.format==='swiss_cut'&&(!Number.isInteger(t.cut)||t.cut<1||t.cut>=rows.length))fail('CHALLONGE_INVALID_STANDINGS');
  const context={version:1,eventId:t.id,group:source.label,slug:source.slug,entryIds:source.entryIds,mapping:[...r.entries].sort((a,b)=>a.seed-b.seed).map(e=>({id:e.id,externalId:e.externalId,seed:e.seed})),config:{format:t.format,cut:t.format==='swiss_cut'?t.cut:null,tieBreaks:t.tieBreaks,groupCount:t.groupCount,swissRounds:t.swissRounds,points:t.points,targetScore:t.targetScore,swiss:r.settings?.swiss,tieBreaksReadback:r.settings?.tieBreaks},results:[...r.matches].sort((a,b)=>a.round-b.round||(a.id<b.id?-1:a.id>b.id?1:0)).map(m=>({id:m.id,a:m.a,b:m.b??null,round:m.round,status:m.status,scoreA:m.scoreA??null,scoreB:m.scoreB??null,winner:m.winner??null})),rows:rows.map(row=>({participantId:row.participantId,rank:row.rank,stats:row.stats}))};
- const vector=row=>[...metrics,...(optional?['tie_break_points']:[])].map(key=>row.stats[key]),cases=[];
+ const manual=t.tieBreaks[3]==='manual';
+ const vector=row=>manual
+   ?[...metrics.map(key=>row.stats[key]),...(optional?[row.stats.tie_break_points]:[])]
+   :[row.rank,...metrics.map(key=>row.stats[key])];
+ const cases=[];
  for(let start=0;start<rows.length;){let end=start+1;while(end<rows.length&&encode(vector(rows[start]))===encode(vector(rows[end])))end++;
   if(end-start>1){const ids=rows.slice(start,end).map(row=>mapping.get(row.participantId)),key=hash({context,start:start+1,ids}),required=t.format==='swiss'||start<t.cut&&end>t.cut,record=t.manualTieOrders?.[key],order=validRecord(record,ids)?[...record.order]:null;cases.push({group:source.label,key,start:start+1,ids,order,required});}start=end;
  }

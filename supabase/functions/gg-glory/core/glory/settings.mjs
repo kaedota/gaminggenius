@@ -7,16 +7,17 @@ const fields={
  points_difference:['points difference','points_difference']
 };
 export function validTieBreaks(order){
- return Array.isArray(order)&&order.length===4&&order[3]==='manual'&&new Set(order).size===4&&
-    [0,1,2].every(i=>typeof order[i]==='string'&&Object.hasOwn(fields,order[i]));
+ return Array.isArray(order)&&order.length===4&&new Set(order).size===4&&
+    [0,1,2,3].every(i=>typeof order[i]==='string'&&
+      (Object.hasOwn(fields,order[i])||(i===3&&order[i]==='manual')));
 }
 export function validateTieBreaks(order){
  if(!validTieBreaks(order))fail('INVALID_TIE_BREAKS');
  return [...order];
 }
-// The v2.1 tournament input supports three criteria. The fourth is a
-// Glory Go decision among players tied on all official statistics.
-const criteria=(order,field)=>validateTieBreaks(order).slice(0,3).map(k=>fields[k][field]);
+// Send and verify every selected statistic in priority order. Only the
+// optional organizer ruling is local and has no provider statistic.
+const criteria=(order,field)=>validateTieBreaks(order).filter(k=>k!=='manual').map(k=>fields[k][field]);
 // Swiss Score (custom) is always first. Points Scored is a separate
 // cumulative match statistic only when the tournament chooses it.
 export const swissRankingKeys=order=>['custom',...criteria(order,1)];
