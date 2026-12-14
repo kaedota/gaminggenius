@@ -216,20 +216,6 @@
         "width": 1080,
         "height": 1920
       }
-    ],
-    "homepagePromo": "assets/videos/elmina-home-promo-20261102.mp4",
-    "homepageVideo": {
-      "title": "Elmina Cup · New Official Promo",
-      "description": "Elmina Cup 2026 official promotional film.",
-      "src": "assets/videos/elmina-home-promo-20261102.mp4",
-      "poster": "assets/videos/elmina-home-promo-20261102.jpg",
-      "type": "video/mp4",
-      "width": 1080,
-      "height": 1920
-    },
-    "homepageFilms": [
-      "assets/videos/elmina-recap-20261123.mp4",
-      "assets/videos/elmina-recap-bgm-20261123.mp4"
     ]
   },
   {
@@ -860,6 +846,22 @@
     "kind": "weekly",
     "time": "8:30 PM",
     "poster": "assets/posters/weekly-night-battle-20261215.jpg",
-    "thumbnail": "assets/posters/weekly-night-battle-20261215-thumb.jpg"
+    "thumbnail": "assets/posters/weekly-night-battle-20261215-thumb.jpg",
+    "videos": [
+      {
+        "title": "Night Battle · 15 December 2026 · Regular Points ×1",
+        "titleZh": "对战之夜 · 2026年12月15日 · 普通积分 ×1",
+        "description": "Weekly Night Battle at Gaming Genius Station. See the event details for times, entry fee and prizes.",
+        "src": "assets/videos/weekly-night-battle-20261215-promo.mp4",
+        "poster": "assets/videos/weekly-night-battle-20261215-promo.jpg",
+        "type": "video/mp4",
+        "width": 720,
+        "height": 1280,
+        "durationSeconds": 36.224
+      }
+    ],
+    "homepageFilms": [
+      "assets/videos/weekly-night-battle-20261215-promo.mp4"
+    ]
   }
 ]
