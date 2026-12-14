@@ -31,6 +31,7 @@ export async function gloryTournamentCommand(tx,id,actor,op,config){
  if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
  const t=structuredClone(before);t.liveMatches||={};const m=matches(t).find(m=>m.id===op.matchId),admin=['admin','owner','head_judge'].includes(actor.role);
  if(!m?.a||!m.b||m.status!=='pending')fail('MATCH_UNAVAILABLE');
+ if(m.stage==='swiss'&&Number(m.round)>t.swissRounds)fail('CHALLONGE_SWISS_EXTRA_ROUND');
  if(t.apiGroups?.mode==='challonge-api-groups'&&m.stage!==(t.apiGroups.status==='final_live'||t.format==='elimination'?'elimination':'swiss'))fail('MATCH_UNAVAILABLE');
  const current=t.liveMatches[m.id],stadium=config.stadiums.find(s=>s.id===(op.stadiumId||current?.stadiumId)),identitySource=applyPlayerBindings(snapshot(t),await loadPlayerBindings(tx,id));
  if(op.type==='assign'){

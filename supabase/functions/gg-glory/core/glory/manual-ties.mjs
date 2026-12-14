@@ -1,16 +1,15 @@
 // Fourth manual tie-break only. Official metrics, scores, ranks and A/B stay intact.
 import {createHash} from 'node:crypto';
+import {validTieBreaks,swissRankingKeys} from './settings.mjs';
 const fail=code=>{throw Error(code);};
 const id=value=>typeof value==='string'&&value.length>0&&value.length<=200;
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const number=value=>typeof value==='number'&&Number.isFinite(value);
 const finished=new Set(['awaiting_review','complete']);
-const metrics=['custom','match_wins_vs_tied','median_buchholz','points_difference'];
-const profile=['wins_vs_tied','median_buchholz','points_difference'];
 const stable=value=>Array.isArray(value)?value.map(stable):object(value)?Object.fromEntries(Object.keys(value).sort().filter(k=>value[k]!==undefined).map(k=>[k,stable(value[k])])):value;
 const encode=value=>JSON.stringify(stable(value));
 const hash=value=>createHash('sha256').update(encode(value)).digest('hex');
-function enabled(t){return ['swiss','swiss_cut'].includes(t?.format)&&Array.isArray(t.tieBreaks)&&t.tieBreaks.length===4&&t.tieBreaks[3]==='manual'&&new Set(t.tieBreaks.slice(0,3)).size===3&&profile.every(key=>t.tieBreaks.slice(0,3).includes(key));}
+function enabled(t){return ['swiss','swiss_cut'].includes(t?.format)&&validTieBreaks(t.tieBreaks);}
 function sources(t,strict=false){const g=t?.apiGroups;if(g?.mode!=='challonge-api-groups'||!Array.isArray(g.sources)){if(strict)fail('API_GROUPS_NOT_PREPARED');return [];}return g.sources;}
 function currentSource(t,input,strict){
  const list=sources(t,strict),found=list.filter(s=>s?.slug===input?.slug&&s?.kind==='swiss');
@@ -41,6 +40,7 @@ function inspect(t,input,providedRows,{strict=false}={}){
  if(!Array.isArray(s.rows)||!Array.isArray(s.stages)||!s.stages.some(stage=>stage?.stage==='final'))fail('CHALLONGE_INVALID_STANDINGS');
  const rows=s.rows.filter(row=>row?.stage==='final');
  if(rows.length!==source.entryIds.length||providedRows&&encode(providedRows)!==encode(rows))fail('CHALLONGE_INVALID_STANDINGS');
+ const metrics=swissRankingKeys(t.tieBreaks);
  const rowIDs=new Set(),optional=rows.some(row=>object(row.stats)&&Object.hasOwn(row.stats,'tie_break_points'));
  for(let index=0;index<rows.length;index++){
   const row=rows[index];if(!mapping.has(row.participantId)||rowIDs.has(row.participantId)||row.groupId!=null||!Number.isInteger(row.rank)||row.rank<1||index>0&&row.rank<rows[index-1].rank||!object(row.stats)||Object.values(row.stats).some(x=>!number(x))||metrics.some(key=>!Object.hasOwn(row.stats,key)||!number(row.stats[key]))||optional&&(!Object.hasOwn(row.stats,'tie_break_points')||!number(row.stats.tie_break_points)))fail('CHALLONGE_INVALID_STANDINGS');rowIDs.add(row.participantId);

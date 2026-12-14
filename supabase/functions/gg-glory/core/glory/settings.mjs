@@ -3,22 +3,29 @@ export const DEFAULT_TIE_BREAKS=Object.freeze(['wins_vs_tied','median_buchholz',
 const fields={
  wins_vs_tied:['match wins vs tied','match_wins_vs_tied'],
  median_buchholz:['median buchholz','median_buchholz'],
+ points_scored:['points scored','points_scored'],
  points_difference:['points difference','points_difference']
 };
+export function validTieBreaks(order){
+ return Array.isArray(order)&&order.length===4&&order[3]==='manual'&&new Set(order).size===4&&
+    [0,1,2].every(i=>typeof order[i]==='string'&&Object.hasOwn(fields,order[i]));
+}
 export function validateTieBreaks(order){
- if(!Array.isArray(order)||order.length!==4||order[3]!=='manual'||new Set(order).size!==4||
-    !order.slice(0,3).every(k=>typeof k==='string'&&Object.hasOwn(fields,k)))fail('INVALID_TIE_BREAKS');
+ if(!validTieBreaks(order))fail('INVALID_TIE_BREAKS');
  return [...order];
 }
 // The v2.1 tournament input supports three criteria. The fourth is a
 // Glory Go decision among players tied on all official statistics.
 const criteria=(order,field)=>validateTieBreaks(order).slice(0,3).map(k=>fields[k][field]);
+// Swiss Score (custom) is always first. Points Scored is a separate
+// cumulative match statistic only when the tournament chooses it.
+export const swissRankingKeys=order=>['custom',...criteria(order,1)];
 export function checkTieBreaks(remote,order){
- const expected=criteria(order,0),stats=criteria(order,1);
+ const expected=criteria(order,0),ranking=swissRankingKeys(order);
  const raw=remote.settings?.tieBreaks;
  if(raw!=null&&!Array.isArray(raw))return 'mismatch';
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
- if(raw?.length&&!same(raw,expected)&&!same(raw,stats))return 'mismatch';
+ if(raw?.length&&!same(raw,expected)&&!same(raw,ranking.slice(1)))return 'mismatch';
  const table=remote.standings;
  const cols=table?.available&&!table.stale?table.stages?.find(s=>s.stage==='final')?.columns?.map(c=>c.key):null;
  if(cols?.length){
@@ -26,7 +33,7 @@ export function checkTieBreaks(remote,order){
   // columns are the only evidence. Never treat a missing value as a match.
   const keys=cols[0]==='match_wins'?cols.slice(1):[...cols];
   if(keys.at(-1)==='tie_break_points')keys.pop();
-  if(!same(keys,['custom',...stats]))return 'mismatch';
+  if(!same(keys,ranking))return 'mismatch';
   return 'verified';
  }
  return raw?.length?'verified':'unknown';

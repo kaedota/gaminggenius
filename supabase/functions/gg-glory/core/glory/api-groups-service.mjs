@@ -34,7 +34,7 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
   let t,expected,ticket=false,writeStarted=false,opMeta,reviewRow=null;
   const authorization=op==='api_score'?{matchId:input.matchId,stadiumId:authorized.liveMatches?.[input.matchId]?.stadiumId||null}:null;
   const provider={...rawProvider};
-  for(const method of ['create','participants','control','score'])if(typeof rawProvider[method]==='function')provider[method]=async(...args)=>{
+  for(const method of ['create','participants','control','score','updateSettings'])if(typeof rawProvider[method]==='function')provider[method]=async(...args)=>{
    // A provider read can take seconds. Recheck assignment, role and revision
    // immediately before the actual write, rather than trusting that old read.
    await authorize(id,actor,{...input,expected},{judge:op==='api_score'});

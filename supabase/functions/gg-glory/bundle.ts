@@ -257,25 +257,25 @@ function judgeDirectory(repo2) {
         if (!/^[0-9a-f-]{36}$/i.test(accountId || "")) fail2("INVALID_ACCOUNT_ID");
         const existing = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1 FOR UPDATE", [accountId])).rows[0]?.profile;
         if (actor.preview === true && existing && !existing.synthetic) fail2("DEMO_CANNOT_CHANGE_REAL_DIRECTORY");
-        let profile2 = existing;
+        let profile = existing;
         if (input.operation === "add") {
           const member = (await tx.query("SELECT profile FROM br_members WHERE account_id=$1 LIMIT 1", [accountId])).rows[0]?.profile;
           if (!member) fail2("ACCOUNT_MUST_LOGIN_FIRST");
           if (typeof input.displayName !== "string" || !input.displayName.trim() || input.displayName.length > 80) fail2("INVALID_DISPLAY_NAME");
-          profile2 = { displayName: input.displayName.trim(), active: true, headJudge: input.headJudge === true, synthetic: actor.preview === true };
+          profile = { displayName: input.displayName.trim(), active: true, headJudge: input.headJudge === true, synthetic: actor.preview === true };
         } else if (["activate", "deactivate", "head", "judge"].includes(input.operation)) {
-          if (!profile2) fail2("JUDGE_NOT_IN_DIRECTORY");
-          profile2 = { ...profile2 };
+          if (!profile) fail2("JUDGE_NOT_IN_DIRECTORY");
+          profile = { ...profile };
           if (input.operation === "deactivate") {
             for (const r of (await tx.query("SELECT id,config FROM br_rooms ORDER BY id FOR UPDATE")).rows) {
               const snap = await source(tx, r.id);
               if (r.config.stadiums.some((s) => [s.assignedJudge, s.backupJudge].includes(accountId) && snap?.matches.some((m) => m.stadiumId === s.id && !["complete", "cancelled"].includes(m.status)))) fail2("JUDGE_HANDOVER_REQUIRED");
             }
-            profile2.active = false;
-          } else if (input.operation === "activate") profile2.active = true;
-          else profile2.headJudge = input.operation === "head";
+            profile.active = false;
+          } else if (input.operation === "activate") profile.active = true;
+          else profile.headJudge = input.operation === "head";
         } else fail2("INVALID_DIRECTORY_COMMAND");
-        await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [accountId, JSON.stringify(profile2)]);
+        await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [accountId, JSON.stringify(profile)]);
         return { ok: true };
       }
       if (action === "claim") {
@@ -409,25 +409,30 @@ var DEFAULT_TIE_BREAKS = Object.freeze(["wins_vs_tied", "median_buchholz", "poin
 var fields = {
   wins_vs_tied: ["match wins vs tied", "match_wins_vs_tied"],
   median_buchholz: ["median buchholz", "median_buchholz"],
+  points_scored: ["points scored", "points_scored"],
   points_difference: ["points difference", "points_difference"]
 };
+function validTieBreaks(order) {
+  return Array.isArray(order) && order.length === 4 && order[3] === "manual" && new Set(order).size === 4 && [0, 1, 2].every((i) => typeof order[i] === "string" && Object.hasOwn(fields, order[i]));
+}
 function validateTieBreaks(order) {
-  if (!Array.isArray(order) || order.length !== 4 || order[3] !== "manual" || new Set(order).size !== 4 || !order.slice(0, 3).every((k) => typeof k === "string" && Object.hasOwn(fields, k))) fail4("INVALID_TIE_BREAKS");
+  if (!validTieBreaks(order)) fail4("INVALID_TIE_BREAKS");
   return [...order];
 }
 var criteria = (order, field) => validateTieBreaks(order).slice(0, 3).map((k) => fields[k][field]);
+var swissRankingKeys = (order) => ["custom", ...criteria(order, 1)];
 function checkTieBreaks(remote, order) {
-  const expected = criteria(order, 0), stats = criteria(order, 1);
+  const expected = criteria(order, 0), ranking = swissRankingKeys(order);
   const raw = remote.settings?.tieBreaks;
   if (raw != null && !Array.isArray(raw)) return "mismatch";
   const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  if (raw?.length && !same2(raw, expected) && !same2(raw, stats)) return "mismatch";
+  if (raw?.length && !same2(raw, expected) && !same2(raw, ranking.slice(1))) return "mismatch";
   const table = remote.standings;
   const cols = table?.available && !table.stale ? table.stages?.find((s) => s.stage === "final")?.columns?.map((c) => c.key) : null;
   if (cols?.length) {
     const keys = cols[0] === "match_wins" ? cols.slice(1) : [...cols];
     if (keys.at(-1) === "tie_break_points") keys.pop();
-    if (!same2(keys, ["custom", ...stats])) return "mismatch";
+    if (!same2(keys, ranking)) return "mismatch";
     return "verified";
   }
   return raw?.length ? "verified" : "unknown";
@@ -469,13 +474,11 @@ var id = (value) => typeof value === "string" && value.length > 0 && value.lengt
 var object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var number = (value) => typeof value === "number" && Number.isFinite(value);
 var finished = /* @__PURE__ */ new Set(["awaiting_review", "complete"]);
-var metrics = ["custom", "match_wins_vs_tied", "median_buchholz", "points_difference"];
-var profile = ["wins_vs_tied", "median_buchholz", "points_difference"];
 var stable = (value) => Array.isArray(value) ? value.map(stable) : object(value) ? Object.fromEntries(Object.keys(value).sort().filter((k) => value[k] !== void 0).map((k) => [k, stable(value[k])])) : value;
 var encode = (value) => JSON.stringify(stable(value));
 var hash2 = (value) => createHash2("sha256").update(encode(value)).digest("hex");
 function enabled(t) {
-  return ["swiss", "swiss_cut"].includes(t?.format) && Array.isArray(t.tieBreaks) && t.tieBreaks.length === 4 && t.tieBreaks[3] === "manual" && new Set(t.tieBreaks.slice(0, 3)).size === 3 && profile.every((key) => t.tieBreaks.slice(0, 3).includes(key));
+  return ["swiss", "swiss_cut"].includes(t?.format) && validTieBreaks(t.tieBreaks);
 }
 function sources(t, strict = false) {
   const g = t?.apiGroups;
@@ -536,6 +539,7 @@ function inspect(t, input, providedRows, { strict = false } = {}) {
   if (!Array.isArray(s.rows) || !Array.isArray(s.stages) || !s.stages.some((stage) => stage?.stage === "final")) fail5("CHALLONGE_INVALID_STANDINGS");
   const rows = s.rows.filter((row) => row?.stage === "final");
   if (rows.length !== source2.entryIds.length || providedRows && encode(providedRows) !== encode(rows)) fail5("CHALLONGE_INVALID_STANDINGS");
+  const metrics = swissRankingKeys(t.tieBreaks);
   const rowIDs = /* @__PURE__ */ new Set(), optional = rows.some((row) => object(row.stats) && Object.hasOwn(row.stats, "tie_break_points"));
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index];
@@ -649,14 +653,51 @@ function assertSource(source2) {
 function scored(source2) {
   return source2.remote.matches.some((m) => m.b && m.status === "complete");
 }
+var numberValue = (value) => typeof value === "number" || typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+function checkRounds(source2, t) {
+  if (source2.kind !== "swiss") return;
+  if (numberValue(source2.remote.settings?.swiss?.rounds) !== t.swissRounds) fail6("CHALLONGE_SWISS_ROUNDS_UNVERIFIED");
+  for (const m of source2.remote.matches || []) {
+    const round = numberValue(m.round);
+    if (!Number.isInteger(round) || round < 1) fail6("CHALLONGE_SWISS_ROUNDS_UNVERIFIED");
+    if (round > t.swissRounds) fail6("CHALLONGE_SWISS_EXTRA_ROUND");
+  }
+}
+async function readForPreparation(source2, t, provider, phase, { onSource, onWriteAttempt, reuse = false }) {
+  const r = await provider.read(source2.slug);
+  source2.remote = r;
+  assertSource(source2);
+  if (source2.kind !== "swiss" || r.format !== "swiss") return;
+  const rounds = numberValue(r.settings?.swiss?.rounds);
+  if (rounds === t.swissRounds) return;
+  if (!Number.isInteger(rounds) || rounds < 0 || r.state !== phase || !provider.updateSettings || !/^gg_glory_[a-f0-9]{32}_(?:[a-z]|g\d+)$/.test(source2.slug) || source2.providerContext && source2.providerContext !== provider.connectionContext || r.matches.some((m) => numberValue(m.round) !== 1 || m.b && (m.status !== "pending" || m.scoreA != null || m.scoreB != null || m.winner != null || m.sourceStatus === "underway")))
+    fail6("CHALLONGE_SWISS_ROUNDS_UNVERIFIED");
+  assertSwissPoints(source2, t);
+  if (reuse) {
+    t.apiGroups.pendingSources ??= [];
+    const checkpoint = { ...source2, status: "correcting_rounds" };
+    t.apiGroups.pendingSources.push(checkpoint);
+    await onSource?.(checkpoint, t);
+  }
+  onWriteAttempt?.();
+  await provider.updateSettings(source2.slug, { swiss_options: { rounds: t.swissRounds } });
+  source2.remote = await provider.read(source2.slug);
+  assertSource(source2);
+  checkRounds(source2, t);
+  if (source2.remote.state !== phase) fail6("CHALLONGE_STATE_CONFLICT");
+}
+function assertSwissPoints(source2, t) {
+  const actual = source2.remote.settings?.swiss, expected = { pts_for_match_win: t.points.win, pts_for_match_tie: t.points.tie, pts_for_game_win: t.points.gameWin, pts_for_game_tie: t.points.gameTie };
+  if (!actual || Object.entries(expected).some(([key, value]) => numberValue(actual[key]) !== value)) fail6("CHALLONGE_SWISS_SETTINGS_UNVERIFIED");
+  if (source2.entryIds.length % 2 && numberValue(actual.pts_for_bye) !== t.points.bye) fail6("CHALLONGE_BYE_SETTING_UNVERIFIED");
+}
 function assertSourceSettings(source2, t, { draftPreview = false } = {}) {
   const r = source2.remote;
   if (r.format !== (source2.kind === "swiss" ? "swiss" : "elimination")) fail6("CHALLONGE_SOURCE_FORMAT_UNVERIFIED");
   const matchesNumber = (actual, expected) => actual != null && ["number", "string"].includes(typeof actual) && String(actual).trim() !== "" && Number(actual) === expected;
   if (source2.kind === "swiss") {
-    const actual = r.settings?.swiss, expected = { rounds: t.swissRounds, pts_for_match_win: t.points.win, pts_for_match_tie: t.points.tie, pts_for_game_win: t.points.gameWin, pts_for_game_tie: t.points.gameTie };
-    if (!actual || Object.entries(expected).some(([key, value]) => !matchesNumber(actual[key], value))) fail6("CHALLONGE_SWISS_SETTINGS_UNVERIFIED");
-    if (source2.entryIds.length % 2 && !matchesNumber(actual.pts_for_bye, t.points.bye)) fail6("CHALLONGE_BYE_SETTING_UNVERIFIED");
+    checkRounds(source2, t);
+    assertSwissPoints(source2, t);
     if (t.tieBreaks && !draftPreview && checkTieBreaks(r, t.tieBreaks) !== "verified") fail6("CHALLONGE_TIE_BREAKS_UNVERIFIED");
   } else if (t.placementThrough && !matchesNumber(r.settings?.matchOptions?.consolation_matches_target_rank, t.placementThrough)) fail6("CHALLONGE_PLACEMENT_SETTING_UNVERIFIED");
 }
@@ -711,13 +752,12 @@ async function newSource(t, provider, { label, kind, entries, fingerprint, token
   await onSource(source2, t);
   onWriteAttempt();
   await provider.participants(source2.slug, entries);
-  source2.remote = await provider.read(source2.slug);
-  assertSource(source2);
+  await readForPreparation(source2, t, provider, "pending", { onSource, onWriteAttempt });
   assertSourceSettings(source2, t, { draftPreview: true });
   if (source2.remote.state !== "pending") fail6("CHALLONGE_STATE_CONFLICT");
   onWriteAttempt();
   await provider.control(source2.slug, "start");
-  source2.remote = await provider.read(source2.slug);
+  await readForPreparation(source2, t, provider, "underway", { onSource, onWriteAttempt });
   requireFreshPreview(source2, t, { draftPreview: true });
   source2.status = "prepared";
   await onSource(source2, t);
@@ -730,6 +770,7 @@ function updateProjection(t) {
   let standingsAvailable = true;
   const decisions = t.tieBreaks && t.manualTieOrders ? tieCases(t).filter((c) => c.order) : [];
   for (const source2 of all) {
+    if (!g.dirty) checkRounds(source2, t);
     const map = assertSource(source2), swiss = source2.kind === "swiss", grouped = swiss && t.format === "swiss_cut";
     for (const m of source2.remote.matches) {
       const id2 = source2.slug + ":" + m.id, live = t.liveMatches?.[id2], battle2 = t.battleHistory?.[id2] || live?.battle;
@@ -786,7 +827,7 @@ async function prepareGroups(t, provider, { generationToken = randomUUID(), onSo
   for (const p of plan) {
     const existing = g.sources.find((s) => s.kind === p.kind && s.label === p.label && s.planFingerprint === p.fingerprint);
     if (existing) {
-      existing.remote = await provider.read(existing.slug);
+      await readForPreparation(existing, t, provider, "underway", { onSource, onWriteAttempt, reuse: true });
       requireFreshPreview(existing, t, { draftPreview: true });
       prepared.push(existing);
     } else prepared.push(await newSource(t, provider, { label: p.label, kind: p.kind, entries: p.entries, fingerprint: p.fingerprint, token: generationToken, onSource, onWriteAttempt }));
@@ -813,6 +854,7 @@ async function refreshGroups(t, provider) {
   for (const source2 of [...g.sources, ...g.finalSource ? [g.finalSource] : []]) {
     source2.remote = await provider.read(source2.slug);
     assertSource(source2);
+    checkRounds(source2, t);
   }
   if (g.status === "prepared" && previewFingerprint(g.sources) !== g.previewFingerprint) g.dirty = true;
   return updateProjection(t);
@@ -823,6 +865,7 @@ async function scoreGroup(t, provider, id2, a, b, { onWriteAttempt = () => {
   if (!["live", "final_live"].includes(g.status) || g.dirty) fail6("API_MATCHES_NOT_RELEASED");
   const m = t.remote?.matches.find((m2) => m2.id === id2), expectedStage = g.status === "final_live" || t.format === "elimination" ? "elimination" : "swiss";
   if (!m?.b || m.status !== "pending" || m.stage !== expectedStage) fail6("MATCH_UNAVAILABLE");
+  if (m.stage === "swiss" && numberValue(m.round) > t.swissRounds) fail6("CHALLONGE_SWISS_EXTRA_ROUND");
   const target = m.stage === "swiss" ? t.targetScore || 4 : t.finalTargetScore || 4;
   if (![a, b].every((n) => Number.isInteger(n) && n >= 0 && n <= target + 2) || a === b && !(m.stage === "swiss" && t.allowDraws) || a !== b && (Math.max(a, b) < target || Math.min(a, b) >= target)) fail6("INVALID_SCORE");
   const source2 = [...g.sources, ...g.finalSource ? [g.finalSource] : []].find((s) => s.slug === m.sourceSlug);
@@ -838,6 +881,7 @@ async function scoreGroup(t, provider, id2, a, b, { onWriteAttempt = () => {
   await provider.score(source2.slug, original, a, b);
   source2.remote = await provider.read(source2.slug);
   assertSource(source2);
+  checkRounds(source2, t);
   const saved = source2.remote.matches.find((x) => x.id === original.id);
   if (!saved || saved.status !== "complete" || saved.scoreA !== a || saved.scoreB !== b || saved.winner !== (a === b ? null : a > b ? original.a : original.b)) fail6("CHALLONGE_WRITE_NOT_VERIFIED");
   return updateProjection(t);
@@ -845,6 +889,7 @@ async function scoreGroup(t, provider, id2, a, b, { onWriteAttempt = () => {
 function qualifiers(t) {
   const g = state(t), groups = [];
   for (const source2 of g.sources) {
+    checkRounds(source2, t);
     if (!["awaiting_review", "complete"].includes(source2.remote.state) || source2.remote.matches.some((m) => m.b && m.status !== "complete")) fail6("CHALLONGE_ROUND_INCOMPLETE");
     const standings = source2.remote.standings;
     if (!standings?.available || standings.stale) fail6("CHALLONGE_STANDINGS_REQUIRED");
@@ -1204,7 +1249,7 @@ function requireManager(actor) {
 async function observeVerifiedPlayers(tx, id2, actor) {
   if (!actor || actor.preview === true || actor.emailVerified !== true || actor.playersVerified !== true || !uuid(actor.id)) return;
   const values = /* @__PURE__ */ new Map();
-  for (const profile2 of (Array.isArray(actor.playerProfiles) ? actor.playerProfiles : []).slice(0, 128)) if (playerId(profile2?.playerId) && actor.playerIds?.includes(profile2.playerId)) values.set(profile2.playerId, cleanName(profile2.displayName) || "GG Player");
+  for (const profile of (Array.isArray(actor.playerProfiles) ? actor.playerProfiles : []).slice(0, 128)) if (playerId(profile?.playerId) && actor.playerIds?.includes(profile.playerId)) values.set(profile.playerId, cleanName(profile.displayName) || "GG Player");
   await tx.query("DELETE FROM br_player_presence WHERE room_id=$1 AND account_id=$2", [id2, actor.id]);
   for (const [key, name] of values) await tx.query("INSERT INTO br_player_presence(room_id,account_id,player_id,display_name,account_name) VALUES($1,$2,$3,$4,$5)", [id2, actor.id, key, name, cleanName(actor.displayName) || "GG Member"]);
 }
@@ -1307,6 +1352,7 @@ async function gloryTournamentCommand(tx, id2, actor, op, config) {
   t.liveMatches ||= {};
   const m = matches(t).find((m2) => m2.id === op.matchId), admin = ["admin", "owner", "head_judge"].includes(actor.role);
   if (!m?.a || !m.b || m.status !== "pending") fail10("MATCH_UNAVAILABLE");
+  if (m.stage === "swiss" && Number(m.round) > t.swissRounds) fail10("CHALLONGE_SWISS_EXTRA_ROUND");
   if (t.apiGroups?.mode === "challonge-api-groups" && m.stage !== (t.apiGroups.status === "final_live" || t.format === "elimination" ? "elimination" : "swiss")) fail10("MATCH_UNAVAILABLE");
   const current = t.liveMatches[m.id], stadium = config.stadiums.find((s) => s.id === (op.stadiumId || current?.stadiumId)), identitySource = applyPlayerBindings(snapshot(t), await loadPlayerBindings(tx, id2));
   if (op.type === "assign") {
@@ -1910,11 +1956,11 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
           staff(actor, ["owner", "admin"]);
           if (command.action === "bind_account") {
             if (!/^[0-9a-f-]{36}$/i.test(command.accountId || "")) fail13("INVALID_ACCOUNT_ID");
-            const profile2 = await member(tx, id2, { id: command.accountId });
-            if (!profile2?.displayName) fail13("ACCOUNT_MUST_LOGIN_FIRST");
+            const profile = await member(tx, id2, { id: command.accountId });
+            if (!profile?.displayName) fail13("ACCOUNT_MUST_LOGIN_FIRST");
             if (config.judges.some((j) => j.id === command.accountId)) fail13("JUDGE_ALREADY_EXISTS");
-            config.judges.push({ id: command.accountId, displayName: profile2.displayName, active: true });
-            await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [command.accountId, JSON.stringify({ displayName: profile2.displayName, active: true, headJudge: false, synthetic: actor.preview === true })]);
+            config.judges.push({ id: command.accountId, displayName: profile.displayName, active: true });
+            await tx.query("INSERT INTO br_judge_directory VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile", [command.accountId, JSON.stringify({ displayName: profile.displayName, active: true, headJudge: false, synthetic: actor.preview === true })]);
           } else {
             if (command.action === "add" && actor.preview !== true) fail13("JUDGE_DIRECTORY_NOT_CONFIGURED");
             if (!/^demo-judge-[1-9]\d*$/.test(command.judgeId || "") && !/^[0-9a-f-]{36}$/i.test(command.judgeId || "")) fail13("INVALID_JUDGE_ID");
@@ -2222,7 +2268,8 @@ async function recoverSourceCreation(value, provider, row, actor, input = {}) {
   const evidence = [], observed = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), now = (/* @__PURE__ */ new Date()).toISOString();
   const definiteRejection = row.result?.error === "CHALLONGE_RATE_LIMITED" || Number(row.result?.providerStatus) === 429;
   for (const source2 of g.pendingSources) {
-    if (!source2 || seen.has(source2.slug) || source2.slug !== sourceSlug(t, row.request_id, source2.label)) fail16("API_SOURCE_CHECKPOINT_MISMATCH", "\u539F\u6765\u6E90\u68C0\u67E5\u70B9\u4E0D\u5339\u914D\u8BE5\u8D5B\u4E8B\u4E0E\u8BF7\u6C42\uFF0C\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002");
+    const repair = operation === "api_prepare" && source2?.status === "correcting_rounds" && source2.kind === "swiss" && g.status === "prepared" && g.sources.some((s) => s.kind === "swiss" && s.slug === source2.slug && s.label === source2.label && s.planFingerprint === source2.planFingerprint && s.providerContext === source2.providerContext && same(s.entryIds, source2.entryIds));
+    if (!source2 || seen.has(source2.slug) || !repair && source2.slug !== sourceSlug(t, row.request_id, source2.label)) fail16("API_SOURCE_CHECKPOINT_MISMATCH", "\u539F\u6765\u6E90\u68C0\u67E5\u70B9\u4E0D\u5339\u914D\u8BE5\u8D5B\u4E8B\u4E0E\u8BF7\u6C42\uFF0C\u8BB0\u5F55\u5DF2\u4FDD\u7559\u3002");
     seen.add(source2.slug);
     evidence.push({ slug: source2.slug, label: source2.label, context: checkContext(source2, row, provider, actor, input) });
   }
@@ -2374,7 +2421,7 @@ function makeAPIGroupsService(repo2, { getProvider, authorize }) {
     let t, expected, ticket = false, writeStarted = false, opMeta, reviewRow = null;
     const authorization = op === "api_score" ? { matchId: input.matchId, stadiumId: authorized.liveMatches?.[input.matchId]?.stadiumId || null } : null;
     const provider = { ...rawProvider };
-    for (const method of ["create", "participants", "control", "score"]) if (typeof rawProvider[method] === "function") provider[method] = async (...args) => {
+    for (const method of ["create", "participants", "control", "score", "updateSettings"]) if (typeof rawProvider[method] === "function") provider[method] = async (...args) => {
       await authorize(id2, actor, { ...input, expected }, { judge: op === "api_score" });
       writeStarted = true;
       return rawProvider[method](...args);

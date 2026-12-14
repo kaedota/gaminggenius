@@ -38,7 +38,9 @@ export async function recoverSourceCreation(value,provider,row,actor,input={}){
  const definiteRejection=row.result?.error==='CHALLONGE_RATE_LIMITED'||Number(row.result?.providerStatus)===429;
  // Validate all scope/context checks BEFORE spending even a read request.
  for(const source of g.pendingSources){
-  if(!source||seen.has(source.slug)||source.slug!==sourceSlug(t,row.request_id,source.label))fail('API_SOURCE_CHECKPOINT_MISMATCH','原来源检查点不匹配该赛事与请求，记录已保留。');
+  const repair=operation==='api_prepare'&&source?.status==='correcting_rounds'&&source.kind==='swiss'&&g.status==='prepared'&&
+   g.sources.some(s=>s.kind==='swiss'&&s.slug===source.slug&&s.label===source.label&&s.planFingerprint===source.planFingerprint&&s.providerContext===source.providerContext&&same(s.entryIds,source.entryIds));
+  if(!source||seen.has(source.slug)||(!repair&&source.slug!==sourceSlug(t,row.request_id,source.label)))fail('API_SOURCE_CHECKPOINT_MISMATCH','原来源检查点不匹配该赛事与请求，记录已保留。');
   seen.add(source.slug);evidence.push({slug:source.slug,label:source.label,context:checkContext(source,row,provider,actor,input)});
  }
  let expectedPlans;
