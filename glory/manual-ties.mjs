@@ -9,7 +9,10 @@ export function renderTieRulings(panel, current, save){
   return el;
  };
  const hint=panel.querySelector('p.muted');
- if(hint)hint.textContent='Swiss 积分与前三项同分指标由 Challonge 提供。人工裁定只在 Glory Go 生效。';
+ const manual=t.tieBreaks[3]==='manual';
+ if(hint)hint.textContent=manual
+  ?'Swiss 积分与前三项同分指标由 Challonge 提供。人工裁定只在 Glory Go 生效。'
+  :'四项指标仍相同时，按 Challonge 官方名次排序。晋级线上的官方名次也并列时，才需要主办方确认。';
  if(!ties.length)return;
  const canSet=t.status==='live'&&t.apiGroups?.status==='live'&&!t.apiGroups?.dirty&&!t.apiGroups?.pendingSources?.length;
  const names=new Map(t.entries.map(e=>[e.id,e.name+(e.slot?' · '+e.slot:'')]));
@@ -21,7 +24,8 @@ export function renderTieRulings(panel, current, save){
   const group='Group '+tie.group;
   const summary=group+' · 第 '+tie.start+'–'+(tie.start+order.length-1)+' 名';
   card.append(make('summary',summary+' · '+(tie.order?'已裁定':tie.required?'待裁定':'同分，沿用原排名')));
-  card.append(make('p','Swiss 积分与本场设置的前三项同分指标均相同。'+(canSet?'按现场裁定调整顺序，排在前面的选手优先。':''),'muted'));
+  const reason=manual?'Swiss 积分与前三项同分指标均相同。':'四项指标相同，Challonge 官方名次也并列。';
+  card.append(make('p',reason+(canSet?'按现场裁定调整顺序，排在前面的选手优先。':''),'muted'));
   const list=make('div');card.append(list);
   const draw=()=>{
    list.replaceChildren();
