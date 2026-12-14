@@ -9,6 +9,7 @@ import { connect, rpc, verified, safeError } from "./api.js?v=20261116-notes";
 import { exchangeEmailCallback, readRecoveryToken, verifyRecoveryToken } from "./auth-callback.js?v=20261112-crossbrowser";
 import { $, node, playerCard, jsonPanel } from "./ui.js";
 import { publicPlayerDirectory, searchPublicPlayers } from "./model.js?v=20261111-directory";
+import { mountClaimForm } from "./claim-feedback.mjs?v=20261215-v1";
 const opsAlerts=createOpsAlerts({rpc,t:(zh,en)=>{try{return localStorage.getItem('gg-language')==='en'?en:zh;}catch{return zh;}},onFailure:error=>status(safeError(error),true)});
 const authReturn=resolveAuthReturn(new URLSearchParams(location.search).get('from'),sessionStorage);
 const bookingContext=authReturn==='booking';
@@ -93,6 +94,8 @@ function showRecovery(userId) {
 }
 const hidePrivate = () => {
   opsAlerts?.stop();
+  claimForm.clear();
+  $("claim-evidence").value = "";
   for (const id of ["account", "admin", "mfa", "owner"]) $(id).hidden = true;
   for (const id of [
     "players",
@@ -110,7 +113,7 @@ const hidePrivate = () => {
 async function perform(fn) {
   if (busy) return;
   busy = true;
-  document.querySelectorAll("form:not(#directory-form) button, #google-login").forEach((b) => (b.disabled = true));
+  document.querySelectorAll("form:not(#directory-form):not(#claim-form) button, #google-login").forEach((b) => (b.disabled = true));
   status("正在处理…");
   try {
     await fn();
@@ -182,6 +185,7 @@ function renderDirectory() {
     const select = node("button", "选择这个档案", "secondary");
     select.type = "button";
     select.onclick = () => {
+      claimForm.clear();
       selectedPlayer = player;
       $("claim-id").value = player.player_id;
       $("selected-player").hidden = false;
@@ -269,6 +273,7 @@ async function loadAccount() {
     } else await loadAdmin();
   }
   if ($("mfa").hidden) status("会员登录成功。");
+  return data;
 }
 async function loadAdmin() {
   await verified();
@@ -487,18 +492,14 @@ $("verify-recovery-link").onclick = () => perform(async () => {
   $("recovery-link").hidden = true;
   showRecovery(session.user.id);
 });
-$("claim-form").onsubmit = (e) => {
-  e.preventDefault();
-  perform(async () => {
-    await rpc("gg_claim", {
-      p_player_id: $("claim-id").value.trim(),
-      p_evidence: $("claim-evidence").value.trim(),
-    });
-    $("claim-evidence").value = "";
-    await loadAccount();
-    status("认领已提交，等待管理员核对。重复提交不会建立重复申请。");
-  });
-};
+const claimForm = mountClaimForm({
+  $, perform, isBusy: () => busy, rpc, loadAccount,
+  isListed: id => directory.length ? directory.some(entry => entry.player_id === id) : undefined,
+  onIdEdit() {
+    selectedPlayer = undefined;
+    $("selected-player").hidden = true;
+  },
+});
 $("create-form").onsubmit = (e) => {
   e.preventDefault();
   perform(async () => {
