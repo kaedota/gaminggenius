@@ -165,6 +165,8 @@ export function makeAPIGroupsService(repo,{getProvider,authorize}){
    await commit({type:op,matchId:input.matchId});
    const message=op==='api_prepare'?(t.format==='elimination'?'淘汰赛真实签位已由 Challonge API 生成。Glory Go 尚未开赛，录分仍锁定。':'各组真实对手已由 Challonge API 生成。Glory Go 尚未开赛，录分仍锁定。'):op==='api_start'?'Glory Go 已开赛；当前对手已与 Challonge API 再次核对。':op==='api_final_prepare'?'晋级选手已按 Challonge 排名产生，决赛真实对阵已生成；请核对签位后确认决赛开赛。':undefined;
    const result=successful(id,message);
+   if(op==='api_prepare'&&t.remote?.settings?.swissTieBreaks?.verified===false)result.message='对手预览已保存。Swiss 同分规则还未核对通过，暂不能开赛。请刷新比赛及排名并检查赛事设置。';
+   if(op==='api_final_prepare'&&t.manualTieOrders)result.message='已按 Challonge 排名及本场同分裁定生成淘汰赛预览，请核对签位。';
    await repo.transaction(tx=>tx.query("UPDATE glory_sync_ops SET stage='verified',result=$1 WHERE event_id=$2 AND request_id=$3",[JSON.stringify({response:result,authorization}),id,input.requestId]));
    return result;
   }catch(error){

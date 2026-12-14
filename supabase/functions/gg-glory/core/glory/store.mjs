@@ -4,7 +4,9 @@ import {editOrganizerPlan} from './organizer-plan.mjs';
 import {judgeDirectory} from './judges.mjs';
 import {configFixture} from '../server/room-config.mjs';
 import {createHash} from 'node:crypto';
-import {validateSettings,providerSettings} from './settings.mjs';
+import {draftSettings} from './settings.mjs';
+import {tieCases,recordTieOrder} from './manual-ties.mjs';
+import {updateProjection,assertSourceSettings} from './api-groups-engine.mjs';
 import {applyBattleCommand,publicBattle} from '../battle-scoring.mjs';
 import {resolveOpenStadium,requireBattleJudge} from '../server/stadium-control.mjs';
 import {applyPlayerBindings,loadPlayerBindings} from '../server/player-bindings.mjs';
@@ -69,21 +71,33 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
   if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
   const before=await gloryState(tx,id),r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];
-  if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+  if(action==='read'){if(!before)fail('EVENT_NOT_FOUND');return{manualTies:before.tieBreaks&&before.status!=='draft'?tieCases(before):[],matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
   if(actor.preview===true&&r&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}
   if(c?.type==='create'){
-   if(before)fail('EVENT_ALREADY_EXISTS');const settings=validateSettings(c.config);if(!Number.isInteger(c.stadiumQuantity)||c.stadiumQuantity<1||c.stadiumQuantity>12)fail('INVALID_STADIUM_QUANTITY');
+   if(before)fail('EVENT_ALREADY_EXISTS');const settings=draftSettings(c.config);if(!Number.isInteger(c.stadiumQuantity)||c.stadiumQuantity<1||c.stadiumQuantity>12)fail('INVALID_STADIUM_QUANTITY');
    const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=configFixture(c.stadiumQuantity);cfg.judges=[];cfg.previewOnly=actor.preview===true;
    await tx.query('INSERT INTO glory_events VALUES($1,$2)',[id,JSON.stringify(t)]);await tx.query('INSERT INTO br_rooms(id,config) VALUES($1,$2)',[id,JSON.stringify(cfg)]);
+  }else if(c?.type==='manual_tie'){
+   if(!before||!r?.config?.enabled)fail('EVENT_NOT_FOUND');
+   if(actor.preview||actor.emailVerified!==true)fail('REAL_GG_STAFF_MFA_REQUIRED');
+   if(String(r.revision)!==String(input.expected))fail('REVISION_CONFLICT');
+   if(before.status!=='live'||before.apiGroups?.status!=='live'||!before.tieBreaks||before.apiGroups.finalSource||before.apiGroups.dirty)fail('API_MANUAL_TIE_NOT_ENABLED');
+   if(before.apiGroups.pendingSources?.length||(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
+   const t=structuredClone(before);
+   for(const source of t.apiGroups.sources)assertSourceSettings(source,t);
+   recordTieOrder(t,c,actor.id);
+   updateProjection(t);
+   await save(tx,t,actor,{type:c.type,key:c.key,order:c.order},before);
+   await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);
   }else{
    if(!before)fail('EVENT_NOT_FOUND');if(String(r.revision)!==String(input.expected))fail('REVISION_CONFLICT');if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');if(before.sourceSlug&&c.type!=='organizer_plan')fail('CHALLONGE_IS_AUTHORITATIVE');if(before.status!=='draft')fail('DRAFT_REQUIRED');let t=structuredClone(before);
    if(c.type==='organizer_plan'){
     if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
     editOrganizerPlan(t,c.command);
    }
-   else if(c.type==='edit'){const settings=validateSettings(c.config);if(t.entries.some(e=>e.group&&!groupLabels(settings.groupCount).includes(e.group)))fail('GROUP_STILL_HAS_ENTRIES');t={...t,...settings};}
+   else if(c.type==='edit'){const settings=draftSettings(c.config);if(t.entries.some(e=>e.group&&!groupLabels(settings.groupCount).includes(e.group)))fail('GROUP_STILL_HAS_ENTRIES');t={...t,...settings};if(t.format==='elimination')delete t.tieBreaks;}
    else if(c.type==='add'){
     if(!Array.isArray(c.entries)||!c.entries.length||t.entries.length+c.entries.length>4096)fail('INVALID_ROSTER');
     for(const e of c.entries){if(!/^[a-f0-9-]{36}$/i.test(e.id)||t.entries.some(x=>x.id===e.id)||typeof e.name!=='string'||!e.name.trim()||e.name.length>80||String(e.playerId||'').length>100||String(e.slot||'').length>40||e.group&& !/^(?:[A-Z]|G\d+)$/.test(e.group))fail('INVALID_ENTRY');t.entries.push({id:e.id,name:e.name.trim(),playerId:e.playerId||null,slot:e.slot||'',group:e.group||'',checkedIn:false,withdrawn:false});}
