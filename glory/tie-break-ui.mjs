@@ -1,11 +1,35 @@
 export const DEFAULT_TIE_BREAKS=Object.freeze(['wins_vs_tied','median_buchholz','points_difference','manual']);
-const criteria=[['wins_vs_tied','Wins vs Tied Participants · 同分选手间胜场'],['median_buchholz','Median-Buchholz system · 中位布赫兹'],['points_difference','Points Difference · 得分差']];
-const providerNames={'match wins vs tied':'wins_vs_tied','median buchholz':'median_buchholz','points difference':'points_difference'};
-const standingsNames={match_wins_vs_tied:'wins_vs_tied',median_buchholz:'median_buchholz',points_difference:'points_difference'};
+const criteria=[['wins_vs_tied','Wins vs Tied Participants · 同分选手间胜场'],['median_buchholz','Median-Buchholz system · 中位布赫兹'],['points_difference','Points Difference · 得分差'],['points_scored','Points Scored · 总得分']];
+const providerNames={'match wins vs tied':'wins_vs_tied','median buchholz':'median_buchholz','points difference':'points_difference','points scored':'points_scored'};
+const standingsNames={match_wins_vs_tied:'wins_vs_tied',median_buchholz:'median_buchholz',points_difference:'points_difference',points_scored:'points_scored'};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label=value=>criteria.find(([id])=>id===value)?.[1]||(value==='manual'?'Manual Tie Break · 主办方在 Glory Go 裁定':String(value));
 export function validTieBreaks(value){return Array.isArray(value)&&value.length===4&&value[3]==='manual'&&new Set(value.slice(0,3)).size===3&&value.slice(0,3).every(id=>criteria.some(([key])=>key===id));}
 export function tieBreaksFromForm(data){const result=[data.tieBreak1,data.tieBreak2,data.tieBreak3,'manual'];if(!validTieBreaks(result))throw Error('INVALID_TIE_BREAKS');return result;}
+// The draft is saved independently of any later readback from Challonge.
+export function swissSaveNotice(config,saved){
+ if(!config||config.format==='elimination')return '';
+ if(config.format!==saved?.format||config.swissRounds!==saved?.swissRounds)
+  return 'Swiss 轮数未通过保存核对。提交了 '+config.swissRounds+' 轮，读回 '+(saved?.swissRounds??'未知')+' 轮。请检查赛事设置后再生成对手。';
+ if(JSON.stringify(config.tieBreaks)!==JSON.stringify(saved.tieBreaks))
+  return '读回的同分顺序与提交值不同。请检查赛事设置后再生成对手。';
+ return '已保存 Swiss '+saved.swissRounds+' 轮及同分顺序。生成预览时会核对 Challonge 设置。';
+}
+const swissSignature=form=>JSON.stringify(['format','swissRounds','tieBreak1','tieBreak2','tieBreak3'].map(name=>form.elements[name]?.value));
+export const hasSwissChanges=form=>Boolean(form?.dataset?.initialSwiss&&form.dataset.initialSwiss!==swissSignature(form));
+export function swissRoundSummary(t){
+ if(t.format==='elimination'||!Number.isInteger(t.swissRounds))return '';
+ const sources=(t.apiGroups?.sources||[]).filter(s=>s.kind==='swiss');
+ const prefix='Swiss '+t.swissRounds+' 轮';
+ if(t.apiGroups?.dirty)return prefix+' · 待重新预览';
+ if(!sources.length)return prefix;
+ const rounds=sources.map(s=>s.remote?.settings?.swiss?.rounds);
+ if(rounds.some(n=>n==null||n===''))return prefix+' · 等待引擎确认轮数';
+ const mismatch=rounds.some(n=>Number(n)!==t.swissRounds);
+ if(mismatch)return prefix+' · 引擎轮数不符，请核对设置';
+ if(sources.some(s=>s.remote?.matches?.some(m=>m.round>t.swissRounds)))return prefix+' · 引擎出现额外轮次，请核对赛程';
+ return prefix;
+}
 export function tieBreakStatus(t={}){
  if(t.format==='elimination')return null;
  const configured=validTieBreaks(t.tieBreaks),readback=t.remote?.settings?.swissTieBreaks;
@@ -25,6 +49,15 @@ export function renderTieBreakFields(t={}){
 }
 export function initializeTieBreakFields(form){
  const editor=form?.querySelector('[data-tie-breaks-editor]');if(!editor)return;
+ if(!form.dataset.initialSwiss){
+  form.dataset.initialSwiss=swissSignature(form);
+  const hint=form.querySelector('[data-swiss-unsaved]');
+  if(hint){
+   const update=()=>{hint.hidden=!hasSwissChanges(form);};
+   form.addEventListener('input',update);
+   form.addEventListener('change',update);
+  }
+ }
  const inputs=[...editor.querySelectorAll('select')];
  for(const input of inputs){if(input.dataset.tieBreakBound)continue;input.dataset.tieBreakBound='true';input.dataset.previous=input.value;input.addEventListener('change',()=>{const old=input.dataset.previous,duplicate=inputs.find(other=>other!==input&&other.value===input.value);if(duplicate)duplicate.value=old;inputs.forEach(other=>other.dataset.previous=other.value);const note=editor.querySelector('[data-tie-break-message]');if(note)note.textContent='同分顺序已调整；保存后须重新生成并核对预览。';});}
  const hidden=form.elements.format?.value==='elimination';editor.hidden=hidden;inputs.forEach(input=>input.disabled=hidden);

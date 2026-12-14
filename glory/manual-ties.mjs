@@ -21,7 +21,7 @@ export function renderTieRulings(panel, current, save){
   const group='Group '+tie.group;
   const summary=group+' · 第 '+tie.start+'–'+(tie.start+order.length-1)+' 名';
   card.append(make('summary',summary+' · '+(tie.order?'已裁定':tie.required?'待裁定':'同分，沿用原排名')));
-  card.append(make('p','Swiss 积分、相互胜场、Median-Buchholz 和净胜分均相同。'+(canSet?'按现场裁定调整顺序，排在前面的选手优先。':''),'muted'));
+  card.append(make('p','Swiss 积分与本场设置的前三项同分指标均相同。'+(canSet?'按现场裁定调整顺序，排在前面的选手优先。':''),'muted'));
   const list=make('div');card.append(list);
   const draw=()=>{
    list.replaceChildren();
