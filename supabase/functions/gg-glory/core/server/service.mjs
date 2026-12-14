@@ -172,6 +172,16 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
    viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
   out.competition={groups,selectedGroup,phase:source.phase||source.status,format:source.format||'swiss',swissRounds:source.rounds,matches:groupMatches.slice(competitionOffset,competitionOffset+256).map(match=>projectMatch(match)),totalMatches:groupMatches.length,offset:competitionOffset,hasMore:competitionOffset+256<groupMatches.length};
+  // Warm the other tabs only for small, complete snapshots. Keep the same
+  // per-viewer capabilities and omit event history just like the active tab.
+  if(input.includeGroups===true&&competitionOffset===0&&groups.length>1&&source.matches.length<=128){
+   const others=new Map(groups.filter(group=>group!==selectedGroup).map(group=>[group,[]]));
+   for(const match of source.matches){
+    const rows=others.get(matchGroup(match));
+    if(rows)rows.push(projectMatch(match,false));
+   }
+   out.competition.otherGroups=Array.from(others,([group,matches])=>({group,matches}));
+  }
   if(input.detailMatchId!=null){if(typeof input.detailMatchId!=='string'||input.detailMatchId.length>200)fail('INVALID_MATCH_ID');const match=source.matches.find(match=>match.id===input.detailMatchId);out.matchDetail=match?projectMatch(match,true):null;}
   out.judgeClaim=null; // Assignments are made before play by Owner/Admin.
   out.removedMessageIds=(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200",[id])).rows.map(r=>String(r.id));

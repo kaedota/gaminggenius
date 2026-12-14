@@ -63,11 +63,18 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    let actor=await auth(request.headers.get('authorization'),cacheable,sourceWrite);
    if(actor?.preview===true)fail('REAL_ACCOUNT_REQUIRED');
    if(scope==='room'&&(action==='state'||action==='command'&&input.command?.type==='source'))actor=await resolveJudgeLogin(repo,actor);
+   // Check the full viewer-specific response after authorization. A room revision
+   // alone cannot represent roster changes, chat moderation, or a different view.
+   const reply=value=>{
+    if(scope!=='room'||action!=='state'||typeof input.ifRoomDigest!=='string')return json(200,value);
+    const roomDigest=createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    return json(200,input.ifRoomDigest===roomDigest?{id,roomDigest,unchanged:true}:{...value,roomDigest});
+   };
    let publicCacheKey;
    if(scope==='room'&&['state','heartbeat'].includes(action)&&!actor){
     if(action==='state'){
-     publicCacheKey=id+':'+createHash('sha256').update(JSON.stringify(input)).digest('hex');
-     const cached=publicSnapshots.get(publicCacheKey);if(cached&&cached.until>Date.now())return json(200,cached.value);
+     publicCacheKey=id+':'+createHash('sha256').update(JSON.stringify({...input,ifRoomDigest:undefined})).digest('hex');
+     const cached=publicSnapshots.get(publicCacheKey);if(cached&&cached.until>Date.now())return reply(cached.value);
     }
     const published=await repo.transaction(async tx=>(await tx.query("SELECT 1 FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1 AND e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false'",[id])).rows.length>0);
     if(!published)fail('PUBLIC_EVENT_REQUIRED');
@@ -91,7 +98,7 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    }
    // Background sends never roll back a score or keep a response pending.
    if(notifications.enabled)waitUntil(notifications.flush(3));
-   return json(200,result);
+   return reply(result);
   }catch(error){const safe=safeError(error);return json(safe.status,safe.body);}
  };
 }

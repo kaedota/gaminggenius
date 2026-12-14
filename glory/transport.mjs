@@ -1,4 +1,4 @@
-import {apiConfiguration} from './api-config.mjs';
+import {apiConfiguration,gloryFetch} from './api-config.mjs?v=20261215-region';
 const actions=new Set(['read','list','public_list','command','remote','connection','directory','directory_update','claim']);
 
 // A timed-out provider write is uncertain and must never be automatically retried.
@@ -7,7 +7,7 @@ export function createAPI({getToken=()=>null,fetchImpl=fetch,timeoutMs=action=>a
   if(!actions.has(action))throw Error('SERVER_CONFIGURATION_REQUIRED');
   const {endpoint,publicKey}=apiConfiguration(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),typeof timeoutMs==='function'?timeoutMs(action):timeoutMs);
   try{
-   const token=getToken(),response=await fetchImpl(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,...(token?{Authorization:'Bearer '+token}:{})},credentials:'omit',cache:'no-store',signal:controller.signal,body:JSON.stringify({...data,scope:'glory',action})});
+   const token=getToken(),response=await gloryFetch(fetchImpl,endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,...(token?{Authorization:'Bearer '+token}:{})},credentials:'omit',cache:'no-store',signal:controller.signal,body:JSON.stringify({...data,scope:'glory',action})});
    const result=await response.json();
    if(getToken()!==token)throw Object.assign(Error('GG_SESSION_CHANGED'),{serverResponse:true});
    if(!response.ok)throw Object.assign(Error(typeof result?.error==='string'?result.error:'GG_REQUEST_FAILED'),{serverResponse:true,providerStatus:result.providerStatus,providerDetail:result.providerDetail});

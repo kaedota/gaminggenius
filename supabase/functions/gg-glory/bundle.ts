@@ -2297,6 +2297,14 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
     };
     out.competition = { groups, selectedGroup, phase: source2.phase || source2.status, format: source2.format || "swiss", swissRounds: source2.rounds, matches: groupMatches.slice(competitionOffset, competitionOffset + 256).map((match) => projectMatch(match)), totalMatches: groupMatches.length, offset: competitionOffset, hasMore: competitionOffset + 256 < groupMatches.length };
+    if (input.includeGroups === true && competitionOffset === 0 && groups.length > 1 && source2.matches.length <= 128) {
+      const others = new Map(groups.filter((group) => group !== selectedGroup).map((group) => [group, []]));
+      for (const match of source2.matches) {
+        const rows = others.get(matchGroup(match));
+        if (rows) rows.push(projectMatch(match, false));
+      }
+      out.competition.otherGroups = Array.from(others, ([group, matches2]) => ({ group, matches: matches2 }));
+    }
     if (input.detailMatchId != null) {
       if (typeof input.detailMatchId !== "string" || input.detailMatchId.length > 200) fail15("INVALID_MATCH_ID");
       const match = source2.matches.find((match2) => match2.id === input.detailMatchId);
@@ -3050,12 +3058,17 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
       let actor = await auth(request.headers.get("authorization"), cacheable, sourceWrite);
       if (actor?.preview === true) fail20("REAL_ACCOUNT_REQUIRED");
       if (scope === "room" && (action === "state" || action === "command" && input.command?.type === "source")) actor = await resolveJudgeLogin(repo2, actor);
+      const reply = (value) => {
+        if (scope !== "room" || action !== "state" || typeof input.ifRoomDigest !== "string") return json(200, value);
+        const roomDigest = createHash12("sha256").update(JSON.stringify(value)).digest("hex");
+        return json(200, input.ifRoomDigest === roomDigest ? { id: id2, roomDigest, unchanged: true } : { ...value, roomDigest });
+      };
       let publicCacheKey;
       if (scope === "room" && ["state", "heartbeat"].includes(action) && !actor) {
         if (action === "state") {
-          publicCacheKey = id2 + ":" + createHash12("sha256").update(JSON.stringify(input)).digest("hex");
+          publicCacheKey = id2 + ":" + createHash12("sha256").update(JSON.stringify({ ...input, ifRoomDigest: void 0 })).digest("hex");
           const cached = publicSnapshots.get(publicCacheKey);
-          if (cached && cached.until > Date.now()) return json(200, cached.value);
+          if (cached && cached.until > Date.now()) return reply(cached.value);
         }
         const published = await repo2.transaction(async (tx) => (await tx.query("SELECT 1 FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1 AND e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false'", [id2])).rows.length > 0);
         if (!published) fail20("PUBLIC_EVENT_REQUIRED");
@@ -3078,7 +3091,7 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
         for (const cacheKey of publicSnapshots.keys()) if (!id2 || cacheKey.startsWith(id2 + ":")) publicSnapshots.delete(cacheKey);
       }
       if (notifications.enabled) waitUntil(notifications.flush(3));
-      return json(200, result);
+      return reply(result);
     } catch (error) {
       const safe = safeError(error);
       return json(safe.status, safe.body);

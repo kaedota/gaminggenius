@@ -1,7 +1,7 @@
-import {createAPI as createGloryAPI} from '/glory/transport.mjs';
+import {createAPI as createGloryAPI} from '/glory/transport.mjs?v=20261215-region';
 import {matchPush} from '/glory/push.mjs';
 import {receiveBattleSession} from './staff-session.mjs';
-import {createBattleAPI} from './battle-transport.mjs';
+import {createBattleAPI} from './battle-transport.mjs?v=20261215-region';
 import {stadiumTitle} from './stadium-names.mjs?v=20261214-stage-names';
 import {gridColumns} from './stadiums.mjs';
 const announcedPersonalCalls=new Set();
@@ -137,7 +137,7 @@ async function refresh(){
  clearTimeout(pollTimer);
  const serial=++refreshSerial,identity=refreshIdentity(),context=refreshContext(),current=()=>serial===refreshSerial&&context===refreshContext();
  try{
-  const data=await api('state',{matchOffset,memberOffset,...(selectedGroup?{competitionGroup:selectedGroup}:{}),competitionOffset,...(judgeMatchId||detailMatchId?{detailMatchId:judgeMatchId||detailMatchId}:{})});
+  const data=await api('state',{includeGroups:true,matchOffset,memberOffset,...(selectedGroup?{competitionGroup:selectedGroup}:{}),competitionOffset,...(judgeMatchId||detailMatchId?{detailMatchId:judgeMatchId||detailMatchId}:{})});
   if(!current())return;
   if(data.id!==roomId||!/^\d{1,30}$/.test(String(data.revision)))throw Error('INVALID_ROOM_STATE');
   if(appliedRefreshIdentity===identity&&state&&BigInt(data.revision)<BigInt(state.revision))return;
@@ -211,8 +211,29 @@ function matchStatus(m){return({pending:'待比赛',assigned:'已排场',called:
 function activateRoom(view){if(!['competition','chat'].includes(view))return;if(view==='chat')for(const id of ['judge-dialog','match-dialog','controls'])if($('#'+id).open)$('#'+id).close();for(const key of ['competition','chat']){const active=key===view;$('#'+key+'-view').hidden=!active;$('#tab-room-'+key).setAttribute('aria-selected',String(active));$('#tab-room-'+key).tabIndex=active?0:-1;}if(view==='chat')drawMessages();workspaceNotice('gg-battle-view-changed',{view});}
 $('#tab-room-competition').onclick=()=>activateRoom('competition');$('#tab-room-chat').onclick=()=>activateRoom('chat');
 let boardRows=new Map();
+function chooseBoard(group,offset=0){
+ const current=state?.competition;
+ if(!current)return;
+ const local=offset===0&&!current.offset&&!current.hasMore&&appliedRefreshIdentity===refreshIdentity();
+ if(local&&current.selectedGroup===group&&selectedGroup===group&&competitionOffset===0)return;
+ selectedGroup=group;competitionOffset=offset;
+ const next=local&&current.otherGroups?.find(item=>item.group===group);
+ if(next&&Array.isArray(next.matches)){
+  // All groups here came from a single permission-checked room snapshot.
+  // Keep the modified board when a confirmed score arrives before the next poll.
+  current.otherGroups=current.otherGroups.map(item=>item===next?{group:current.selectedGroup,matches:current.matches}:item);
+  current.selectedGroup=group;current.matches=next.matches;current.totalMatches=next.matches.length;
+  renderCompetition();return;
+ }
+ const root=$('#competition-board');
+ root.inert=true;root.setAttribute('aria-busy','true');
+ root.replaceChildren(el('p','正在读取最新对阵…','empty'));
+ boardRows.clear();stamps.delete('board-structure');
+ void refresh();
+}
 function renderCompetition(){
  const root=$('#competition-board'),tabs=$('#competition-groups');
+ if(root.inert){root.inert=false;root.setAttribute('aria-busy','false');}
  const data=state?.competition,matches=competitionMatches(),groups=data?.groups||[...new Set(matches.map(m=>String(m.groupId||'A')))];
  if(!selectedGroup||!groups.includes(selectedGroup))selectedGroup=data?.selectedGroup||groups[0]||null;
  const mine=new Set(state.myCalls?.map(c=>c.matchId));
@@ -236,9 +257,9 @@ function renderCompetition(){
  }
  const scroll=root.scrollLeft,top=root.scrollTop;
  boardRows.clear();root.replaceChildren();tabs.replaceChildren();
- for(const value of groups){const label=value==='final'?'淘汰赛 / 排位赛':'Group '+String(value).replace(/^Group\s+/i,'');const button=btn(label,()=>{selectedGroup=value;competitionOffset=0;void refresh();});button.className='group-tab';button.setAttribute('aria-pressed',String(selectedGroup===value));tabs.append(button);}
- if(competitionOffset>0)tabs.append(btn('上一页对局',()=>{competitionOffset=Math.max(0,competitionOffset-256);void refresh();}));
- if(data?.hasMore)tabs.append(btn('下一页对局',()=>{competitionOffset+=256;void refresh();}));
+ for(const value of groups){const label=value==='final'?'淘汰赛 / 排位赛':'Group '+String(value).replace(/^Group\s+/i,'');const button=btn(label,()=>chooseBoard(value));button.className='group-tab';button.setAttribute('aria-pressed',String(selectedGroup===value));tabs.append(button);}
+ if(competitionOffset>0)tabs.append(btn('上一页对局',()=>chooseBoard(selectedGroup,Math.max(0,competitionOffset-256))));
+ if(data?.hasMore)tabs.append(btn('下一页对局',()=>chooseBoard(selectedGroup,competitionOffset+256)));
  if(!matches.length){root.append(el('p','尚无对阵。比赛生成后会在这里显示各轮选手。','empty'));return;}
  const swiss=matches.some(m=>m.stage==='swiss'),numbers=[...new Set(matches.map(m=>m.round||1))].sort((a,b)=>a-b),rounds=swiss?Array.from({length:Math.max(data?.swissRounds||state.rounds||1,...numbers)},(_,i)=>i+1):numbers;
  for(const number of rounds){const column=el('section',undefined,'swiss-column');column.append(el('h2',(swiss?'Swiss ':'Round ')+number));const rows=matches.filter(m=>(m.round||1)===number);
