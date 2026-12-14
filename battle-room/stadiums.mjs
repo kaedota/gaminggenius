@@ -1,3 +1,4 @@
+import {defaultStadiumLabel} from './stadium-names.mjs';
 // Stadiums hold configuration only. Match status always comes from the tournament adapter.
 const fail=code=>{throw Error(code);};
 export function positive(value){if(!Number.isSafeInteger(value)||value<1)fail('POSITIVE_INTEGER_REQUIRED');return value;}
@@ -12,7 +13,13 @@ export function configureStadiums(input,command,snapshot,judges){
   if(command.quantity<stadiums.length){const removed=stadiums.slice(command.quantity);if(removed.some(s=>matchAt(snapshot,s.id)))fail('STADIUM_BUSY');config.stadiums=stadiums.slice(0,command.quantity);}
   else for(let n=stadiums.length;n<command.quantity;n++){
    const number=Math.max(0,...config.stadiums.map(s=>s.number))+1;
-   config.stadiums.push(stadiumConfig(crypto.randomUUID(),number));
+   const stadium=stadiumConfig(crypto.randomUUID(),number);
+   if(config.stadiumNaming==='stage-alpha'){
+    const used=new Set(config.stadiums.map(s=>s.label?.trim().toUpperCase()).filter(Boolean));
+    let position=n+1;
+    do{stadium.label=defaultStadiumLabel(position++);}while(used.has(stadium.label));
+   }
+   config.stadiums.push(stadium);
   }
  }else{
   const s=byId(command.stadiumId);if(!s)fail('STADIUM_NOT_FOUND');
@@ -21,7 +28,7 @@ export function configureStadiums(input,command,snapshot,judges){
    const p=command.patch||{};
    if(p.number!==undefined){positive(p.number);if(stadiums.some(other=>other.id!==s.id&&other.number===p.number))fail('DUPLICATE_STADIUM_NUMBER');}
    for(const field of ['active','available'])if(p[field]!==undefined&&typeof p[field]!=='boolean')fail('INVALID_BOOLEAN');
-   if(p.label!==undefined&&(typeof p.label!=='string'||p.label.length>12||p.label&&!/^[A-Za-z0-9 -]+$/.test(p.label)))fail('INVALID_STADIUM_LABEL');if(p.label&&stadiums.some(other=>other.id!==s.id&&other.label===p.label))fail('DUPLICATE_STADIUM_LABEL');const match=matchAt(snapshot,s.id);
+   if(p.label!==undefined&&(typeof p.label!=='string'||p.label.length>12||p.label&&!/^[A-Za-z0-9 -]+$/.test(p.label)))fail('INVALID_STADIUM_LABEL');if(p.label&&stadiums.some(other=>other.id!==s.id&&other.label?.trim().toUpperCase()===p.label.trim().toUpperCase()))fail('DUPLICATE_STADIUM_LABEL');const match=matchAt(snapshot,s.id);
    if(match&&(p.active===false||p.available===false))fail('STADIUM_BUSY');
    if(match?.status==='in_progress'&&p.number!==undefined&&p.number!==s.number)fail('LIVE_STADIUM_RENUMBER_REQUIRED_TRANSFER');
    for(const field of ['assignedJudge','backupJudge'])if(p[field]!==undefined&&p[field]!==null&&!judges.some(j=>j.id===p[field]&&j.active))fail('JUDGE_NOT_IN_ROSTER');

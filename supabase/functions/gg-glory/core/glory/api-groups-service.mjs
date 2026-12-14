@@ -1,3 +1,4 @@
+import {stadiumTitle} from '../stadium-names.mjs';
 import {judgeCompletion} from '../server/judge-login.mjs';
 // Transaction/journal boundary for official Challonge API group orchestration.
 // Never retries an uncertain provider write and never clears it on mere refresh.
@@ -25,7 +26,7 @@ async function queueVerifiedResults(tx,id,t,before,config){
  for(const m of t.remote?.matches||[]){
   if(m.status!=='complete'||!m.b||![m.scoreA,m.scoreB].every(Number.isInteger))continue;
   const old=previous.get(m.id);if(old?.status==='complete'&&old.scoreA===m.scoreA&&old.scoreB===m.scoreB&&old.winner===m.winner)continue;
-  const stadium=config.stadiums.find(s=>s.id===before?.liveMatches?.[m.id]?.stadiumId),prefix=stadium?'STADIUM '+(stadium.label||stadium.number)+' — ':'';
+  const stadium=config.stadiums.find(s=>s.id===before?.liveMatches?.[m.id]?.stadiumId),prefix=stadium?stadiumTitle(stadium)+' — ':'';
   const text=m.scoreA===m.scoreB?prefix+names.get(m.a)+' '+m.scoreA+'–'+m.scoreB+' '+names.get(m.b)+' · DRAW.':prefix+names.get(m.winner)+' WINS '+Math.max(m.scoreA,m.scoreB)+'–'+Math.min(m.scoreA,m.scoreB)+'.';
   const key='api-result:'+m.id+':'+createHash('sha256').update(JSON.stringify([m.scoreA,m.scoreB,m.winner])).digest('hex');
   await tx.query('INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,key,text]);

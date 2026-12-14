@@ -123,6 +123,28 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   return { id: user.id, role, aal, emailVerified: true, verifiedEmailHash: typeof user.email === "string" ? createHash("sha256").update(user.email.trim().toLowerCase()).digest("hex") : null, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
 }
 
+// backend/supabase/functions/gg-glory/core/stadium-names.mjs
+var STAGE_TITLE = "\u{1F451} STAGE STADIUM\uFF08\u821E\u53F0\uFF09";
+function defaultStadiumLabel(position) {
+  if (!Number.isSafeInteger(position) || position < 1) throw Error("INVALID_STADIUM_POSITION");
+  if (position === 1) return "STAGE";
+  let n = position - 1, letters = "";
+  while (n > 0) {
+    n--;
+    letters = String.fromCharCode(65 + n % 26) + letters;
+    n = Math.floor(n / 26);
+  }
+  return letters;
+}
+function stadiumTitle(stadium, pad = false) {
+  if (stadium?.label === "STAGE") return STAGE_TITLE;
+  const fallback = String(stadium?.number ?? "\u2014");
+  return "STADIUM " + (stadium?.label || (pad ? fallback.padStart(2, "0") : fallback));
+}
+function stadiumDestination(stadium) {
+  return stadium.label === "STAGE" ? STAGE_TITLE : "Stadium " + (stadium.label || stadium.number);
+}
+
 // backend/supabase/functions/gg-glory/push-runtime.mjs
 import { createHash as createHash7 } from "node:crypto";
 import { Buffer as Buffer2 } from "node:buffer";
@@ -204,7 +226,7 @@ function prepareCallPush(intent, { roomId, match, stadium, bindings: bindings2 =
       eventId: intent.id,
       type: "match_call",
       title: "Glory Go \xB7 Your match is called",
-      body: "Please proceed to Stadium " + label + ".",
+      body: "Please proceed to " + stadiumDestination({ label }) + ".",
       roomId,
       matchId: match.id,
       stadiumId: stadium.id,
@@ -389,7 +411,15 @@ function configureStadiums(input, command, snapshot2, judges) {
       config.stadiums = stadiums.slice(0, command.quantity);
     } else for (let n = stadiums.length; n < command.quantity; n++) {
       const number2 = Math.max(0, ...config.stadiums.map((s) => s.number)) + 1;
-      config.stadiums.push(stadiumConfig(crypto.randomUUID(), number2));
+      const stadium = stadiumConfig(crypto.randomUUID(), number2);
+      if (config.stadiumNaming === "stage-alpha") {
+        const used = new Set(config.stadiums.map((s) => s.label?.trim().toUpperCase()).filter(Boolean));
+        let position = n + 1;
+        do {
+          stadium.label = defaultStadiumLabel(position++);
+        } while (used.has(stadium.label));
+      }
+      config.stadiums.push(stadium);
     }
   } else {
     const s = byId(command.stadiumId);
@@ -403,7 +433,7 @@ function configureStadiums(input, command, snapshot2, judges) {
       }
       for (const field of ["active", "available"]) if (p[field] !== void 0 && typeof p[field] !== "boolean") fail3("INVALID_BOOLEAN");
       if (p.label !== void 0 && (typeof p.label !== "string" || p.label.length > 12 || p.label && !/^[A-Za-z0-9 -]+$/.test(p.label))) fail3("INVALID_STADIUM_LABEL");
-      if (p.label && stadiums.some((other) => other.id !== s.id && other.label === p.label)) fail3("DUPLICATE_STADIUM_LABEL");
+      if (p.label && stadiums.some((other) => other.id !== s.id && other.label?.trim().toUpperCase() === p.label.trim().toUpperCase())) fail3("DUPLICATE_STADIUM_LABEL");
       const match = matchAt(snapshot2, s.id);
       if (match && (p.active === false || p.available === false)) fail3("STADIUM_BUSY");
       if (match?.status === "in_progress" && p.number !== void 0 && p.number !== s.number) fail3("LIVE_STADIUM_RENUMBER_REQUIRED_TRANSFER");
@@ -447,6 +477,14 @@ function personalCall(config, snapshot2, myEntryIds) {
 }
 
 // backend/supabase/functions/gg-glory/core/server/room-config.mjs
+function newTournamentRoom(count) {
+  const config = configFixture(count);
+  config.stadiumNaming = "stage-alpha";
+  config.stadiums.forEach((stadium, index) => {
+    stadium.label = defaultStadiumLabel(index + 1);
+  });
+  return config;
+}
 function configFixture(count) {
   return { previewOnly: false, enabled: true, archived: false, slowModeSeconds: 3, overlayEnabled: false, overlayPaused: false, strictMode: true, stadiums: Array.from({ length: count }, (_, i) => stadiumConfig("stadium-" + (i + 1), i + 1)), judges: [] };
 }
@@ -1740,9 +1778,9 @@ function gloryService(repo2, { sync = null } = {}) {
       if (c?.type === "create") {
         if (before) fail12("EVENT_ALREADY_EXISTS");
         const settings = draftSettings(c.config);
-        if (!Number.isInteger(c.stadiumQuantity) || c.stadiumQuantity < 1 || c.stadiumQuantity > 12) fail12("INVALID_STADIUM_QUANTITY");
+        if (!Number.isInteger(c.stadiumQuantity) || c.stadiumQuantity < 1 || c.stadiumQuantity > 256) fail12("INVALID_STADIUM_QUANTITY");
         const t = { ...settings, id: id2, status: "draft", stage: "registration", entries: [], rounds: [], warnings: [], seedOrder: [], placementRounds: [], liveMatches: {}, engine: "challonge-v2.1" };
-        const cfg = configFixture(c.stadiumQuantity);
+        const cfg = newTournamentRoom(c.stadiumQuantity);
         cfg.judges = [];
         cfg.previewOnly = actor.preview === true;
         await tx.query("INSERT INTO glory_events VALUES($1,$2)", [id2, JSON.stringify(t)]);
@@ -2083,13 +2121,13 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       const beforeSource = await readSource(tx, id2), beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
       const { source: source2, match } = await tournamentCommand(tx, id2, actor, command.operation, r.config), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
       let event;
-      const stadiumNumber = s.label || s.number;
-      if (["call", "open_match"].includes(command.operation.type)) event = { id: `call:${match.id}:${match.callSequence}`, text: `${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${stadiumNumber}.` };
-      if (command.operation.type === "call_player") event = { id: `call-player:${match.id}:${match.callSequence}`, text: `${names.get(command.operation.side === "a" ? match.a : match.b)}, please proceed to Stadium ${stadiumNumber}.` };
-      if (command.operation.type === "arrival" && beforeMatch?.status !== "in_progress" && match.status === "in_progress") event = { id: `start:${match.id}:${source2.revision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
-      if (command.operation.type === "start") event = { id: `start:${match.id}:${source2.revision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
-      if (command.operation.type === "transfer") event = { id: `transfer:${match.id}:${source2.revision}`, text: `${names.get(match.a)} VS ${names.get(match.b)} \u2014 moved to Stadium ${stadiumNumber}.` };
-      if (["confirm_result", "complete_match"].includes(command.operation.type)) event = { id: `result:${match.id}:${match.resultRevision}`, text: `STADIUM ${stadiumNumber} \u2014 ${names.get(match.scoreA > match.scoreB ? match.a : match.b)} WINS ${Math.max(match.scoreA, match.scoreB)}\u2013${Math.min(match.scoreA, match.scoreB)} (PREVIEW).` };
+      const title = stadiumTitle(s), destination = stadiumDestination(s);
+      if (["call", "open_match"].includes(command.operation.type)) event = { id: `call:${match.id}:${match.callSequence}`, text: `${names.get(match.a)} & ${names.get(match.b)}, please proceed to ${destination}.` };
+      if (command.operation.type === "call_player") event = { id: `call-player:${match.id}:${match.callSequence}`, text: `${names.get(command.operation.side === "a" ? match.a : match.b)}, please proceed to ${destination}.` };
+      if (command.operation.type === "arrival" && beforeMatch?.status !== "in_progress" && match.status === "in_progress") event = { id: `start:${match.id}:${source2.revision}`, text: `${title} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
+      if (command.operation.type === "start") event = { id: `start:${match.id}:${source2.revision}`, text: `${title} \u2014 ${names.get(match.a)} VS ${names.get(match.b)} \xB7 \u6BD4\u8D5B\u8FDB\u884C\u4E2D` };
+      if (command.operation.type === "transfer") event = { id: `transfer:${match.id}:${source2.revision}`, text: `${names.get(match.a)} VS ${names.get(match.b)} \u2014 moved to ${destination}.` };
+      if (["confirm_result", "complete_match"].includes(command.operation.type)) event = { id: `result:${match.id}:${match.resultRevision}`, text: `${title} \u2014 ${names.get(match.scoreA > match.scoreB ? match.a : match.b)} WINS ${Math.max(match.scoreA, match.scoreB)}\u2013${Math.min(match.scoreA, match.scoreB)} (PREVIEW).` };
       if (event) await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id2, event.id, event.text]);
       if (["call", "open_match", "call_player", "transfer"].includes(command.operation.type)) await queueCallPush(tx, id2, source2, match, s, command.operation);
       await tx.query("UPDATE br_rooms SET revision=revision+1 WHERE id=$1", [id2]);
@@ -2527,7 +2565,7 @@ async function queueVerifiedResults(tx, id2, t, before, config) {
     if (m.status !== "complete" || !m.b || ![m.scoreA, m.scoreB].every(Number.isInteger)) continue;
     const old = previous.get(m.id);
     if (old?.status === "complete" && old.scoreA === m.scoreA && old.scoreB === m.scoreB && old.winner === m.winner) continue;
-    const stadium = config.stadiums.find((s) => s.id === before?.liveMatches?.[m.id]?.stadiumId), prefix = stadium ? "STADIUM " + (stadium.label || stadium.number) + " \u2014 " : "";
+    const stadium = config.stadiums.find((s) => s.id === before?.liveMatches?.[m.id]?.stadiumId), prefix = stadium ? stadiumTitle(stadium) + " \u2014 " : "";
     const text = m.scoreA === m.scoreB ? prefix + names.get(m.a) + " " + m.scoreA + "\u2013" + m.scoreB + " " + names.get(m.b) + " \xB7 DRAW." : prefix + names.get(m.winner) + " WINS " + Math.max(m.scoreA, m.scoreB) + "\u2013" + Math.min(m.scoreA, m.scoreB) + ".";
     const key = "api-result:" + m.id + ":" + createHash10("sha256").update(JSON.stringify([m.scoreA, m.scoreB, m.winner])).digest("hex");
     await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id2, key, text]);

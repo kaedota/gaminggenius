@@ -2,7 +2,7 @@
 import {planGroup,planGroups,moveGroupPosition,groupLabels} from './group-plan.mjs';
 import {editOrganizerPlan} from './organizer-plan.mjs';
 import {judgeDirectory} from './judges.mjs';
-import {configFixture} from '../server/room-config.mjs';
+import {newTournamentRoom} from '../server/room-config.mjs';
 import {createHash} from 'node:crypto';
 import {draftSettings} from './settings.mjs';
 import {tieCases,recordTieOrder} from './manual-ties.mjs';
@@ -77,8 +77,8 @@ export function gloryService(repo,{sync=null}={}){return async(action,id,actor,i
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}
   if(c?.type==='create'){
-   if(before)fail('EVENT_ALREADY_EXISTS');const settings=draftSettings(c.config);if(!Number.isInteger(c.stadiumQuantity)||c.stadiumQuantity<1||c.stadiumQuantity>12)fail('INVALID_STADIUM_QUANTITY');
-   const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=configFixture(c.stadiumQuantity);cfg.judges=[];cfg.previewOnly=actor.preview===true;
+   if(before)fail('EVENT_ALREADY_EXISTS');const settings=draftSettings(c.config);if(!Number.isInteger(c.stadiumQuantity)||c.stadiumQuantity<1||c.stadiumQuantity>256)fail('INVALID_STADIUM_QUANTITY');
+   const t={...settings,id,status:'draft',stage:'registration',entries:[],rounds:[],warnings:[],seedOrder:[],placementRounds:[],liveMatches:{},engine:'challonge-v2.1'};const cfg=newTournamentRoom(c.stadiumQuantity);cfg.judges=[];cfg.previewOnly=actor.preview===true;
    await tx.query('INSERT INTO glory_events VALUES($1,$2)',[id,JSON.stringify(t)]);await tx.query('INSERT INTO br_rooms(id,config) VALUES($1,$2)',[id,JSON.stringify(cfg)]);
   }else if(c?.type==='manual_tie'){
    if(!before||!r?.config?.enabled)fail('EVENT_NOT_FOUND');

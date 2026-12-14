@@ -1,3 +1,4 @@
+import {stadiumDestination,stadiumTitle} from '../stadium-names.mjs';
 import {judgeStaff} from './judge-login.mjs';
 import {queueCallPush} from '../../push-runtime.mjs';
 import {hydrateJudges} from '../glory/judges.mjs';
@@ -61,13 +62,13 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
    if(input.expected!==String(r.revision))fail('REVISION_CONFLICT');
    const beforeSource=await readSource(tx,id),beforeMatch=beforeSource.matches.find(m=>m.id===command.operation.matchId);
    const {source,match}=await tournamentCommand(tx,id,actor,command.operation,r.config),s=r.config.stadiums.find(s=>s.id===(match.stadiumId||beforeMatch?.stadiumId)),names=new Map(source.entries.map(e=>[e.id,e.displayName]));
-   let event;const stadiumNumber=s.label||s.number;
-   if(['call','open_match'].includes(command.operation.type))event={id:`call:${match.id}:${match.callSequence}`,text:`${names.get(match.a)} & ${names.get(match.b)}, please proceed to Stadium ${stadiumNumber}.`};
-   if(command.operation.type==='call_player')event={id:`call-player:${match.id}:${match.callSequence}`,text:`${names.get(command.operation.side==='a'?match.a:match.b)}, please proceed to Stadium ${stadiumNumber}.`};
-   if(command.operation.type==='arrival'&&beforeMatch?.status!=='in_progress'&&match.status==='in_progress')event={id:`start:${match.id}:${source.revision}`,text:`STADIUM ${stadiumNumber} — ${names.get(match.a)} VS ${names.get(match.b)} · 比赛进行中`};
-   if(command.operation.type==='start')event={id:`start:${match.id}:${source.revision}`,text:`STADIUM ${stadiumNumber} — ${names.get(match.a)} VS ${names.get(match.b)} · 比赛进行中`};
-   if(command.operation.type==='transfer')event={id:`transfer:${match.id}:${source.revision}`,text:`${names.get(match.a)} VS ${names.get(match.b)} — moved to Stadium ${stadiumNumber}.`};
-   if(['confirm_result','complete_match'].includes(command.operation.type))event={id:`result:${match.id}:${match.resultRevision}`,text:`STADIUM ${stadiumNumber} — ${names.get(match.scoreA>match.scoreB?match.a:match.b)} WINS ${Math.max(match.scoreA,match.scoreB)}–${Math.min(match.scoreA,match.scoreB)} (PREVIEW).`};
+   let event;const title=stadiumTitle(s),destination=stadiumDestination(s);
+   if(['call','open_match'].includes(command.operation.type))event={id:`call:${match.id}:${match.callSequence}`,text:`${names.get(match.a)} & ${names.get(match.b)}, please proceed to ${destination}.`};
+   if(command.operation.type==='call_player')event={id:`call-player:${match.id}:${match.callSequence}`,text:`${names.get(command.operation.side==='a'?match.a:match.b)}, please proceed to ${destination}.`};
+   if(command.operation.type==='arrival'&&beforeMatch?.status!=='in_progress'&&match.status==='in_progress')event={id:`start:${match.id}:${source.revision}`,text:`${title} — ${names.get(match.a)} VS ${names.get(match.b)} · 比赛进行中`};
+   if(command.operation.type==='start')event={id:`start:${match.id}:${source.revision}`,text:`${title} — ${names.get(match.a)} VS ${names.get(match.b)} · 比赛进行中`};
+   if(command.operation.type==='transfer')event={id:`transfer:${match.id}:${source.revision}`,text:`${names.get(match.a)} VS ${names.get(match.b)} — moved to ${destination}.`};
+   if(['confirm_result','complete_match'].includes(command.operation.type))event={id:`result:${match.id}:${match.resultRevision}`,text:`${title} — ${names.get(match.scoreA>match.scoreB?match.a:match.b)} WINS ${Math.max(match.scoreA,match.scoreB)}–${Math.min(match.scoreA,match.scoreB)} (PREVIEW).`};
    if(event)await tx.query('INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[id,event.id,event.text]);
    if(['call','open_match','call_player','transfer'].includes(command.operation.type))await queueCallPush(tx,id,source,match,s,command.operation);
    await tx.query('UPDATE br_rooms SET revision=revision+1 WHERE id=$1',[id]);const out={ok:true};await tx.query('INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)',[id,actor.id,input.requestId,hash,JSON.stringify(out)]);return out;

@@ -4,7 +4,7 @@ function notificationPayload(data){
  if(data?.version!==1||data.type!=='match_call'||!validId(data.eventId)||!validId(data.roomId)||!validId(data.matchId)||!validId(data.stadiumId))return null;
  if(!/^[A-Za-z0-9_-]{1,100}$/.test(data.roomId)||typeof data.stadiumLabel!=='string'||!/^[A-Za-z0-9 -]{1,12}$/.test(data.stadiumLabel))return null;
  if(!Number.isFinite(Date.parse(data.expiresAt))||Date.parse(data.expiresAt)<=Date.now())return null;
- return{title:'Glory Go · 轮到你了',options:{body:'请前往 Stadium '+data.stadiumLabel+'。',icon:'/glory/icons/icon-192.png',badge:'/glory/icons/icon-192.png',tag:'glory-call-'+data.roomId+'-'+data.matchId,renotify:true,data:{roomId:data.roomId,matchId:data.matchId,eventId:data.eventId,expiresAt:data.expiresAt}}};
+ return{title:'Glory Go · 轮到你了',options:{body:'请前往 '+(data.stadiumLabel==='STAGE'?'👑 STAGE STADIUM（舞台）':'Stadium '+data.stadiumLabel)+'。',icon:'/glory/icons/icon-192.png',badge:'/glory/icons/icon-192.png',tag:'glory-call-'+data.roomId+'-'+data.matchId,renotify:true,data:{roomId:data.roomId,matchId:data.matchId,eventId:data.eventId,expiresAt:data.expiresAt}}};
 }
 async function firstDelivery(id,expiresAt){
  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open('gg-glory-push',1);request.onupgradeneeded=()=>{const store=request.result.createObjectStore('seen',{keyPath:'id'});store.createIndex('expiry','expiry');};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});

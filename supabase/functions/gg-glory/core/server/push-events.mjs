@@ -1,3 +1,4 @@
+import {stadiumDestination} from '../stadium-names.mjs';
 // Server-side preparation only. No subscriptions, sender, routes or credentials.
 // `bindings` must come from the server's verified tournament/account bindings,
 // never from a browser-supplied list of recipients.
@@ -62,7 +63,7 @@ export function prepareCallPush(intent,{roomId,match,stadium,bindings=[],now=Dat
  // No account/player ID, email, phone, subscription endpoint or auth token is
  // included in the payload shown to the browser/lock screen.
  return {ttlSeconds:Math.max(1,Math.ceil((time(intent.expiresAt)-now)/1000)),topic:hash([roomId,match.id,intent.accountId]).slice(0,32),
-  payload:{version:1,eventId:intent.id,type:'match_call',title:'Glory Go · Your match is called',body:'Please proceed to Stadium '+label+'.',
+  payload:{version:1,eventId:intent.id,type:'match_call',title:'Glory Go · Your match is called',body:'Please proceed to '+stadiumDestination({label})+'.',
    roomId,matchId:match.id,stadiumId:stadium.id,stadiumLabel:label,url,tag,expiresAt:intent.expiresAt},
  };
 }
