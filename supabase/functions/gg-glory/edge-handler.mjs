@@ -1,3 +1,4 @@
+import {resolveJudgeLogin} from './core/server/judge-login.mjs';
 import {createHash} from 'node:crypto';
 import {authenticateGG} from './core/server/auth.mjs';
 import {roomService} from './core/server/service.mjs';
@@ -58,8 +59,9 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    const id=scope==='glory'?input.id:input.roomId;
    if(!['connection','list','directory','directory_update','identity'].includes(action)&&!(action==='push_unsubscribe'&&input.allRooms===true)&&!uuid(id))fail('INVALID_EVENT_ID');
    const cacheable=scope==='room'&&['state','identity','heartbeat','push_config'].includes(action);
-   const actor=await auth(request.headers.get('authorization'),cacheable);
+   let actor=await auth(request.headers.get('authorization'),cacheable);
    if(actor?.preview===true)fail('REAL_ACCOUNT_REQUIRED');
+   if(scope==='room'&&(action==='state'||action==='command'&&input.command?.type==='source'))actor=await resolveJudgeLogin(repo,actor);
    let publicCacheKey;
    if(scope==='room'&&['state','heartbeat'].includes(action)&&!actor){
     if(action==='state'){

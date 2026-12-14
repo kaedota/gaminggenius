@@ -1,3 +1,4 @@
+import {judgeCompletion} from '../server/judge-login.mjs';
 // Transaction/journal boundary for official Challonge API group orchestration.
 // Never retries an uncertain provider write and never clears it on mere refresh.
 import {createHash} from 'node:crypto';
@@ -33,7 +34,7 @@ async function queueVerifiedResults(tx,id,t,before,config){
 export function makeAPIGroupsService(repo,{getProvider,authorize}){
  const inFlight=new Set();
  return async function apiGroupsService(id,actor,input={}){
-  if(!actor?.id||actor.preview||actor.emailVerified!==true||actor.aal!=='aal2')fail('REAL_GG_STAFF_MFA_REQUIRED');
+  if(!actor?.id||actor.preview||actor.emailVerified!==true||actor.aal!=='aal2'&&!judgeCompletion(actor,input))fail('REAL_GG_STAFF_MFA_REQUIRED');
   if(!uuid(id))fail('INVALID_EVENT_ID');
   const op=input.operation;if(!operations.has(op))fail('INVALID_CHALLONGE_OPERATION');
   const authorized=await authorize(id,actor,{...input,expected:null},{judge:op==='api_score',allowReplay:true});

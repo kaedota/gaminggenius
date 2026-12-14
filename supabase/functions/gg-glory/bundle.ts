@@ -26,10 +26,62 @@ var gloryJsonType = {
   parse: JSON.parse
 };
 
+// backend/supabase/functions/gg-glory/core/server/judge-login.mjs
+function judgeStaff(actor) {
+  return actor?.aal === "aal2" || actor?.role === "judge" && ordinaryLogin(actor);
+}
+function ordinaryLogin(actor) {
+  return actor?.preview === false && actor.aal === "aal1" && actor.emailVerified === true && actor.judgeLoginVerified === true;
+}
+function judgeCompletion(actor, input) {
+  return ordinaryLogin(actor) && ["player", "judge"].includes(actor.role) && input?.operation === "api_score" && input.completeBattle === true;
+}
+async function resolveJudgeLogin(repo2, actor) {
+  if (!actor?.id || actor.preview !== false || actor.role !== "player" || actor.emailVerified !== true || !actor.verifiedEmailHash) return actor;
+  const verified = await repo2.transaction(async (tx) => {
+    const { rows } = await tx.query(
+      `SELECT d.account_id,d.profile,
+    EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id=u.id AND f.status='verified') AS enrolled
+   FROM br_judge_directory d JOIN auth.users u ON u.id=$1::uuid
+   WHERE u.email_confirmed_at IS NOT NULL AND u.deleted_at IS NULL
+    AND (u.banned_until IS NULL OR u.banned_until<=now())
+    AND encode(sha256(convert_to(lower(btrim(u.email)),'UTF8')),'hex')=$2
+    AND (d.account_id=u.id::text OR (d.profile->>'pending'='true' AND d.profile->>'pendingEmailHash'=$2))
+    AND d.profile @> '{"active":true,"synthetic":false,"headJudge":false,"ggEmailLogin":true}'::jsonb`,
+      [actor.id, actor.verifiedEmailHash]
+    );
+    if (rows.length !== 1) return false;
+    const entry = rows[0];
+    if (entry.profile.pending === true) {
+      const locked = await tx.query("SELECT account_id,profile FROM br_judge_directory WHERE account_id=$1 FOR UPDATE", [entry.account_id]);
+      const p = locked.rows[0]?.profile;
+      if (!p?.pending || p.pendingEmailHash !== actor.verifiedEmailHash || p.active !== true || p.synthetic !== false || p.headJudge !== false || p.ggEmailLogin !== true) return false;
+      if ((await tx.query("SELECT 1 FROM br_judge_directory WHERE account_id=$1", [actor.id])).rows.length) return false;
+      const rooms = await tx.query("SELECT id,config FROM br_rooms ORDER BY id FOR UPDATE");
+      await tx.query("UPDATE br_judge_directory SET account_id=$1,profile=profile-'pending'-'pendingEmailHash' WHERE account_id=$2", [actor.id, entry.account_id]);
+      for (const { id: id2, config } of rooms.rows) {
+        let changed = false;
+        for (const s of config.stadiums || []) for (const field of ["assignedJudge", "backupJudge"]) {
+          if (s[field] === entry.account_id) {
+            s[field] = actor.id;
+            changed = true;
+          }
+        }
+        if (!changed) continue;
+        config.judges = (config.judges || []).map((j) => j.id === entry.account_id ? { id: actor.id, active: true, headJudge: false, displayName: p.displayName } : j);
+        await tx.query("UPDATE br_rooms SET config=$1,revision=revision+1 WHERE id=$2", [JSON.stringify(config), id2]);
+      }
+    }
+    return entry.enrolled === false;
+  });
+  return { ...actor, judgeLoginVerified: verified };
+}
+
 // backend/supabase/functions/gg-glory/edge-handler.mjs
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/server/auth.mjs
+import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 var base = "https://fpogdariltzvqzbhrhnl.supabase.co";
 var publicKey = "sb_publishable_GVtoTEZ2FvqIm2wHBhUObQ_X6VGkBJe";
@@ -68,17 +120,17 @@ async function authenticateGG(header, { fetchImpl = fetch } = {}) {
   } catch {
   }
   const playerProfiles = players.map((p) => ({ playerId: p.player_id, displayName: typeof p.display_name === "string" ? p.display_name.slice(0, 100) : "GG Player" }));
-  return { id: user.id, role, aal, emailVerified: true, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
+  return { id: user.id, role, aal, emailVerified: true, verifiedEmailHash: typeof user.email === "string" ? createHash("sha256").update(user.email.trim().toLowerCase()).digest("hex") : null, displayName: playerProfiles[0]?.displayName || "GG Member", playerIds: playerProfiles.map((p) => p.playerId), playerProfiles, playersVerified, preview: false };
 }
 
 // backend/supabase/functions/gg-glory/push-runtime.mjs
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { Buffer as Buffer2 } from "node:buffer";
 
 // backend/supabase/functions/gg-glory/core/server/push-events.mjs
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 var DEFAULT_CALL_PUSH_TTL_MS = 9e4;
-var hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url");
+var hash = (value) => createHash2("sha256").update(JSON.stringify(value)).digest("base64url");
 var fail = (code) => {
   throw Error(code);
 };
@@ -231,7 +283,7 @@ var fail2 = (c) => {
 };
 async function hydrateJudges(tx, config) {
   const rows = (await tx.query("SELECT account_id,profile FROM br_judge_directory WHERE profile->>'active'='true'")).rows;
-  const judges = [...(config.judges || []).filter((j) => j.id.startsWith("demo-")), ...rows.filter((r) => config.previewOnly === true || !r.profile.synthetic).map((r) => ({ id: r.account_id, displayName: r.profile.displayName, active: true, headJudge: r.profile.headJudge === true }))];
+  const judges = [...(config.judges || []).filter((j) => j.id.startsWith("demo-")), ...rows.filter((r) => config.previewOnly === true || !r.profile.synthetic).map((r) => ({ id: r.account_id, displayName: r.profile.displayName, active: true, headJudge: r.profile.headJudge === true, ...r.profile.pending === true ? { pending: true } : {}, ...r.profile.ggEmailLogin === true ? { ggEmailLogin: true } : {} }))];
   return { ...config, judges };
 }
 async function source(tx, id2) {
@@ -246,9 +298,9 @@ function judgeDirectory(repo2) {
       const admin = ["owner", "admin"].includes(actor.role) && actor.aal === "aal2", entry = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1", [actor.id])).rows[0]?.profile;
       if (action === "directory") {
         if (admin) {
-          return { canManage: true, judges: (await tx.query("SELECT account_id,profile FROM br_judge_directory ORDER BY account_id")).rows, candidates: (await tx.query("SELECT DISTINCT ON(account_id) account_id,profile FROM br_members ORDER BY account_id")).rows };
+          return { canManage: true, judges: (await tx.query("SELECT account_id,profile-'pendingEmailHash'-'ggEmailLogin' AS profile FROM br_judge_directory ORDER BY account_id")).rows, candidates: (await tx.query("SELECT DISTINCT ON(account_id) account_id,profile FROM br_members ORDER BY account_id")).rows };
         }
-        if (!entry?.active) fail2("JUDGE_NOT_IN_DIRECTORY");
+        if (!entry?.active || entry.pending) fail2("JUDGE_NOT_IN_DIRECTORY");
         return { canManage: false, judges: [{ account_id: actor.id, profile: entry }] };
       }
       if (action === "directory_update") {
@@ -258,11 +310,12 @@ function judgeDirectory(repo2) {
         const existing = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1 FOR UPDATE", [accountId])).rows[0]?.profile;
         if (actor.preview === true && existing && !existing.synthetic) fail2("DEMO_CANNOT_CHANGE_REAL_DIRECTORY");
         let profile = existing;
+        if (existing?.pending && !["activate", "deactivate"].includes(input.operation)) fail2("JUDGE_VERIFICATION_REQUIRED");
         if (input.operation === "add") {
           const member = (await tx.query("SELECT profile FROM br_members WHERE account_id=$1 LIMIT 1", [accountId])).rows[0]?.profile;
           if (!member) fail2("ACCOUNT_MUST_LOGIN_FIRST");
           if (typeof input.displayName !== "string" || !input.displayName.trim() || input.displayName.length > 80) fail2("INVALID_DISPLAY_NAME");
-          profile = { displayName: input.displayName.trim(), active: true, headJudge: input.headJudge === true, synthetic: actor.preview === true };
+          profile = { ...existing?.ggEmailLogin === true ? { ggEmailLogin: true } : {}, displayName: input.displayName.trim(), active: true, headJudge: input.headJudge === true, synthetic: actor.preview === true };
         } else if (["activate", "deactivate", "head", "judge"].includes(input.operation)) {
           if (!profile) fail2("JUDGE_NOT_IN_DIRECTORY");
           profile = { ...profile };
@@ -279,7 +332,7 @@ function judgeDirectory(repo2) {
         return { ok: true };
       }
       if (action === "claim") {
-        if (actor.aal !== "aal2" || entry?.active !== true || actor.preview !== true && entry.synthetic === true) fail2("JUDGE_DIRECTORY_AND_MFA_REQUIRED");
+        if (entry?.pending || actor.aal !== "aal2" || entry?.active !== true || actor.preview !== true && entry.synthetic === true) fail2("JUDGE_DIRECTORY_AND_MFA_REQUIRED");
         if (entry.headJudge === true) fail2("HEAD_JUDGE_CAN_CONTROL_ALL");
         const row = (await tx.query("SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE", [id2])).rows[0];
         if (!row?.config.enabled) fail2("ROOM_DISABLED");
@@ -399,7 +452,7 @@ function configFixture(count) {
 }
 
 // backend/supabase/functions/gg-glory/core/glory/store.mjs
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/glory/settings.mjs
 var fail4 = (c) => {
@@ -466,7 +519,7 @@ function providerSettings(c, count) {
 }
 
 // backend/supabase/functions/gg-glory/core/glory/manual-ties.mjs
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 var fail5 = (code) => {
   throw Error(code);
 };
@@ -476,7 +529,7 @@ var number = (value) => typeof value === "number" && Number.isFinite(value);
 var finished = /* @__PURE__ */ new Set(["awaiting_review", "complete"]);
 var stable = (value) => Array.isArray(value) ? value.map(stable) : object(value) ? Object.fromEntries(Object.keys(value).sort().filter((k) => value[k] !== void 0).map((k) => [k, stable(value[k])])) : value;
 var encode = (value) => JSON.stringify(stable(value));
-var hash2 = (value) => createHash2("sha256").update(encode(value)).digest("hex");
+var hash2 = (value) => createHash3("sha256").update(encode(value)).digest("hex");
 function enabled(t) {
   return ["swiss", "swiss_cut"].includes(t?.format) && validTieBreaks(t.tieBreaks);
 }
@@ -611,10 +664,10 @@ function orderedRows(t, source2, rows, { requireDecision = false } = {}) {
 }
 
 // backend/supabase/functions/gg-glory/core/glory/api-groups-engine.mjs
-import { createHash as createHash4, randomUUID } from "node:crypto";
+import { createHash as createHash5, randomUUID } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/glory/challonge.mjs
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/glory/standings.mjs
 var fail6 = () => {
@@ -826,7 +879,7 @@ function normalizeMatches(a, entries, ms) {
 var fail8 = (code) => {
   throw Error(code);
 };
-var hash3 = (value) => createHash4("sha256").update(JSON.stringify(value)).digest("hex");
+var hash3 = (value) => createHash5("sha256").update(JSON.stringify(value)).digest("hex");
 var clone = (value) => structuredClone(value);
 var active = (t) => t.entries.filter((e) => e.checkedIn && !e.withdrawn);
 var display = (e) => e.name + (e.slot ? " \xB7 " + e.slot : "");
@@ -1462,8 +1515,8 @@ function openStadiumIndex(source2) {
 }
 function resolveOpenStadium(source2, config, actor, match, requestedId, index = null) {
   const admin = ["owner", "admin", "head_judge"].includes(actor.role);
-  if (actor.aal !== "aal2" || !admin && actor.role !== "judge") fail10("JUDGE_NOT_ASSIGNED");
-  if (actor.role === "judge" && !config.judges.some((j) => j.id === actor.id && j.active)) fail10("JUDGE_NOT_ASSIGNED");
+  if (!judgeStaff(actor) || !admin && actor.role !== "judge") fail10("JUDGE_NOT_ASSIGNED");
+  if (actor.role === "judge" && !config.judges.some((j) => j.id === actor.id && j.active && !j.pending)) fail10("JUDGE_NOT_ASSIGNED");
   const existing = match.stadiumId;
   let stadium;
   if (!admin) {
@@ -1487,7 +1540,7 @@ function resolveOpenStadium(source2, config, actor, match, requestedId, index = 
 function requireBattleJudge(config, actor, stadiumId) {
   const stadium = config.stadiums.find((s) => s.id === stadiumId);
   if (!stadium?.active || !stadium.available) fail10("STADIUM_UNAVAILABLE");
-  if (actor.aal !== "aal2" || !["owner", "admin", "head_judge"].includes(actor.role) && !(actor.role === "judge" && config.judges.some((j) => j.id === actor.id && j.active) && judgesStadium(stadium, actor))) fail10("JUDGE_NOT_ASSIGNED");
+  if (!judgeStaff(actor) || !["owner", "admin", "head_judge"].includes(actor.role) && !(actor.role === "judge" && config.judges.some((j) => j.id === actor.id && j.active && !j.pending) && judgesStadium(stadium, actor))) fail10("JUDGE_NOT_ASSIGNED");
   return stadium;
 }
 
@@ -1678,7 +1731,7 @@ function gloryService(repo2, { sync = null } = {}) {
       if (actor.preview === true && r && r.config.previewOnly !== true) fail12("DEMO_CANNOT_CHANGE_REAL_ROOM");
       if (action !== "command") fail12("INVALID_ACTION");
       if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail12("INVALID_REQUEST_ID");
-      const c = input.command, hash6 = createHash5("sha256").update(JSON.stringify(c)).digest("hex");
+      const c = input.command, hash6 = createHash6("sha256").update(JSON.stringify(c)).digest("hex");
       const old = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id2, actor.id, input.requestId])).rows[0];
       if (old) {
         if (old.fingerprint !== hash6) fail12("REQUEST_ID_REUSED");
@@ -1758,7 +1811,7 @@ function gloryService(repo2, { sync = null } = {}) {
 var fail13 = (code) => {
   throw Error(code);
 };
-var hash4 = (value) => createHash6("sha256").update(value).digest("hex");
+var hash4 = (value) => createHash7("sha256").update(value).digest("hex");
 var bindings = (rows) => rows.map((r) => ({ entryId: r.entry_id, accountId: r.account_id }));
 var uuid2 = (value) => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 function validateSubscription(subscription) {
@@ -1860,7 +1913,7 @@ function pushRuntime(repo2, { publicKey: publicKey2 = "", privateKey = "", subje
 }
 
 // backend/supabase/functions/gg-glory/core/server/service.mjs
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/chat.mjs
 var fail14 = (code) => {
@@ -1928,14 +1981,14 @@ var fail15 = (code) => {
 };
 function staff(actor, roles = ["owner", "admin", "mc"]) {
   if (!actor?.id) fail15("AUTH_REQUIRED");
-  if (actor.aal !== "aal2" || !roles.includes(actor.role)) fail15("STAFF_MFA_REQUIRED");
+  if (!judgeStaff(actor) || !roles.includes(actor.role)) fail15("STAFF_MFA_REQUIRED");
 }
 var cleanId = (id2) => typeof id2 === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id2);
 function roomActor(actor, config) {
   if (!actor) return null;
   if (["owner", "admin", "mc"].includes(actor.role)) return actor;
-  const judge = config.judges.find((j) => j.id === actor.id && j.active);
-  return { ...actor, role: actor.emailVerified && judge ? judge.headJudge ? "head_judge" : "judge" : "player" };
+  const judge = config.judges.find((j) => j.id === actor.id && j.active && !j.pending);
+  return { ...actor, judgeLoginVerified: actor.judgeLoginVerified === true && judge?.ggEmailLogin === true && !judge.headJudge, role: actor.emailVerified && judge ? judge.headJudge ? "head_judge" : "judge" : "player" };
 }
 function sourcePermission(actor, operation) {
   if (!operation || !["assign", "call", "start", "transfer", "confirm_result", "open_match", "arrival", "call_player", "finish", "void_finish", "swap_sides", "administrative_result", "void_administrative_result", "complete_match"].includes(operation.type)) fail15("INVALID_SOURCE_COMMAND");
@@ -2013,7 +2066,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       staff(actor, ["owner", "admin", "mc", "judge", "head_judge"]);
       const command = input.command;
       sourcePermission(actor, command?.operation);
-      const hash6 = createHash7("sha256").update(JSON.stringify(command)).digest("hex");
+      const hash6 = createHash8("sha256").update(JSON.stringify(command)).digest("hex");
       const receipt = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id2, actor.id, input.requestId])).rows[0];
       if (actor.role === "judge") {
         const permissionSource = await readSource(tx, id2), match2 = permissionSource.matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
@@ -2077,7 +2130,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       const online = Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'", [id2])).rows[0].n);
       const ready = source2.status === "live" && source2.controlReady !== false && !(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1", [id2])).rows.length;
       const names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
-      const scoringStaff = actor?.aal === "aal2" && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
+      const scoringStaff = judgeStaff(actor) && ["owner", "admin", "head_judge", "judge"].includes(actor.role);
       const playIndex = scoringStaff ? openStadiumIndex(source2) : null;
       const privileged = scoringStaff && ["owner", "admin", "head_judge"].includes(actor.role);
       const assigned = r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor?.id)), own = assigned.filter((s) => s.active && s.available);
@@ -2140,7 +2193,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         myCalls: personalCall(r.config, source2, entryIds),
         messages: messages.map((x) => publicMessage({ id: x.id, ...x.record })),
         emotes: OFFICIAL_EMOTES,
-        viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: actor.aal === "aal2" && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
+        viewer: actor ? { displayName: actor.displayName, role: actor.role, accountId: actor.id, entryIds: [...entryIds], canChat: !!m?.canChat && ["adult_verified", "guardian_approved"].includes(m.ageApproval) && !(Date.parse(m.mutedUntil || 0) > Date.now()) && m.bannedUntil !== "permanent" && !(Date.parse(m.bannedUntil || 0) > Date.now()), staff: judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role) } : null
       };
       out.competition = { groups, selectedGroup, phase: source2.phase || source2.status, format: source2.format || "swiss", swissRounds: source2.rounds, matches: groupMatches.slice(competitionOffset, competitionOffset + 256).map((match) => projectMatch(match)), totalMatches: groupMatches.length, offset: competitionOffset, hasMore: competitionOffset + 256 < groupMatches.length };
       if (input.detailMatchId != null) {
@@ -2152,7 +2205,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       out.removedMessageIds = (await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200", [id2])).rows.map((r2) => String(r2.id));
       const matchOffset = Number(input.matchOffset || 0), memberOffset = Number(input.memberOffset || 0);
       if (!Number.isSafeInteger(matchOffset) || matchOffset < 0 || !Number.isSafeInteger(memberOffset) || memberOffset < 0) fail15("INVALID_CURSOR");
-      if (actor?.aal === "aal2" && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
+      if (judgeStaff(actor) && ["owner", "admin", "mc", "judge", "head_judge"].includes(actor.role)) {
         const pending = source2.matches.filter((m2) => m2.a && m2.b && !["complete", "cancelled", "bye"].includes(m2.status) && (actor.role !== "judge" || !m2.stadiumId || r.config.stadiums.some((s) => s.id === m2.stadiumId && [s.assignedJudge, s.backupJudge].includes(actor.id))));
         out.control = { ready, playStadium: scoringStaff ? playStadium : null, playBlockedReason, permissions: { canArrange: ["owner", "admin", "mc", "head_judge"].includes(actor.role), canScoreAll: ["owner", "admin", "head_judge"].includes(actor.role), canChooseStadium: !!privileged }, config: actor.role === "judge" ? { ...r.config, stadiums: r.config.stadiums.filter((s) => [s.assignedJudge, s.backupJudge].includes(actor.id)) } : r.config, matchOffset, totalPending: pending.length, matches: pending.slice(matchOffset, matchOffset + 50).map((m2) => ({ ...projectMatch(m2, true), a: source2.entries.find((e) => e.id === m2.a)?.displayName, b: source2.entries.find((e) => e.id === m2.b)?.displayName })), memberOffset, members: actor.role === "admin" || actor.role === "owner" ? (await tx.query("SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2", [id2, memberOffset])).rows : [] };
       }
@@ -2173,7 +2226,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       actor = roomActor(actor, r.config);
       const config = r.config, command = input.command || {}, source2 = await readSource(tx, id2), m = await member(tx, id2, actor), now = Date.now();
       if (!/^[0-9a-f-]{36}$/i.test(input.requestId || "")) fail15("INVALID_REQUEST_ID");
-      const hash6 = createHash7("sha256").update(JSON.stringify(command)).digest("hex");
+      const hash6 = createHash8("sha256").update(JSON.stringify(command)).digest("hex");
       if (command.type === "send") requireChat(actor, m, now);
       else if (command.type === "report") {
         if (!actor.emailVerified) fail15("VERIFIED_ACCOUNT_REQUIRED");
@@ -2300,11 +2353,11 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
 }
 
 // backend/supabase/functions/gg-glory/core/glory/api-groups-service.mjs
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 
 // backend/supabase/functions/gg-glory/core/glory/source-recovery.mjs
-import { createHash as createHash8 } from "node:crypto";
-var hash5 = (value) => createHash8("sha256").update(JSON.stringify(value)).digest("hex");
+import { createHash as createHash9 } from "node:crypto";
+var hash5 = (value) => createHash9("sha256").update(JSON.stringify(value)).digest("hex");
 var fail16 = (code, text) => {
   throw Error(code + "\uFF1A" + text);
 };
@@ -2476,14 +2529,14 @@ async function queueVerifiedResults(tx, id2, t, before, config) {
     if (old?.status === "complete" && old.scoreA === m.scoreA && old.scoreB === m.scoreB && old.winner === m.winner) continue;
     const stadium = config.stadiums.find((s) => s.id === before?.liveMatches?.[m.id]?.stadiumId), prefix = stadium ? "STADIUM " + (stadium.label || stadium.number) + " \u2014 " : "";
     const text = m.scoreA === m.scoreB ? prefix + names.get(m.a) + " " + m.scoreA + "\u2013" + m.scoreB + " " + names.get(m.b) + " \xB7 DRAW." : prefix + names.get(m.winner) + " WINS " + Math.max(m.scoreA, m.scoreB) + "\u2013" + Math.min(m.scoreA, m.scoreB) + ".";
-    const key = "api-result:" + m.id + ":" + createHash9("sha256").update(JSON.stringify([m.scoreA, m.scoreB, m.winner])).digest("hex");
+    const key = "api-result:" + m.id + ":" + createHash10("sha256").update(JSON.stringify([m.scoreA, m.scoreB, m.winner])).digest("hex");
     await tx.query("INSERT INTO br_room_outbox(room_id,event_id,text) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [id2, key, text]);
   }
 }
 function makeAPIGroupsService(repo2, { getProvider, authorize }) {
   const inFlight = /* @__PURE__ */ new Set();
   return async function apiGroupsService(id2, actor, input = {}) {
-    if (!actor?.id || actor.preview || actor.emailVerified !== true || actor.aal !== "aal2") fail17("REAL_GG_STAFF_MFA_REQUIRED");
+    if (!actor?.id || actor.preview || actor.emailVerified !== true || actor.aal !== "aal2" && !judgeCompletion(actor, input)) fail17("REAL_GG_STAFF_MFA_REQUIRED");
     if (!uuid3(id2)) fail17("INVALID_EVENT_ID");
     const op = input.operation;
     if (!operations.has(op)) fail17("INVALID_CHALLONGE_OPERATION");
@@ -2536,7 +2589,7 @@ function makeAPIGroupsService(repo2, { getProvider, authorize }) {
           return { t: value, expected: String(room.revision) };
         }
         if (!uuid3(input.requestId)) fail17("INVALID_REQUEST_ID");
-        const fingerprint = createHash9("sha256").update(JSON.stringify(metadata(input))).digest("hex");
+        const fingerprint = createHash10("sha256").update(JSON.stringify(metadata(input))).digest("hex");
         const old = (await tx.query("SELECT * FROM glory_sync_ops WHERE event_id=$1 AND request_id=$2", [id2, input.requestId])).rows[0];
         if (old) {
           if (old.actor_id !== actor.id || old.fingerprint !== fingerprint) fail17("REQUEST_ID_REUSED");
@@ -2705,8 +2758,8 @@ var fail18 = (code) => {
 function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (options) => makeChallonge(options), nativeOrganizerFactory = null, nativeAuth = null, apiGroupsEnabled = false } = {}) {
   let provider = providerFactory({ key, allowed });
   const inFlight = /* @__PURE__ */ new Set();
-  function realStaff(actor) {
-    if (!actor?.id || actor.preview === true || actor.emailVerified !== true || actor.aal !== "aal2") fail18("REAL_GG_STAFF_MFA_REQUIRED");
+  function realStaff(actor, input) {
+    if (!actor?.id || actor.preview === true || actor.emailVerified !== true || actor.aal !== "aal2" && !judgeCompletion(actor, input)) fail18("REAL_GG_STAFF_MFA_REQUIRED");
   }
   async function inspect2(id2, actor, input, { judge = false, allowReplay = false } = {}) {
     return repo2.transaction(async (tx) => {
@@ -2714,6 +2767,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
       if (!r?.config.enabled || !t) fail18("EVENT_NOT_FOUND");
       const directory = (await tx.query("SELECT profile FROM br_judge_directory WHERE account_id=$1", [actor.id])).rows[0]?.profile;
       const admin = ["owner", "admin"].includes(actor.role) || directory?.active === true && directory.synthetic !== true && directory.headJudge === true, assigned = directory?.active === true && directory.synthetic !== true;
+      if (directory?.pending === true || actor.aal !== "aal2" && (!judge || admin || !assigned || directory.ggEmailLogin !== true || !judgeCompletion(actor, input))) fail18("JUDGE_NOT_ASSIGNED");
       if (!admin && !(judge && assigned)) fail18("JUDGE_NOT_ASSIGNED");
       if (judge && !admin && hasAdministrativeResult({ battle: t.liveMatches?.[input.matchId]?.battle || t.battleHistory?.[input.matchId] })) fail18("HEAD_JUDGE_REQUIRED");
       if (input.expected != null && String(input.expected) !== String(r.revision)) fail18("REVISION_CONFLICT");
@@ -2732,7 +2786,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
   }
   const apiGroups = makeAPIGroupsService(repo2, { getProvider: () => provider, authorize: inspect2 });
   return async function sync(action, id2, actor, input = {}) {
-    realStaff(actor);
+    realStaff(actor, action === "remote" ? input : null);
     if (action === "connection") return { configured: provider.configured, engine: "Challonge v2.1", engineMode: "api-groups", testOnly: false, nativeOrganizerAvailable: false, serverKeyPersistent: true, canConfirmSourceContext: actor.role === "owner" && actor.aal === "aal2" };
     if (["score", "refresh"].includes(input.operation)) input = { ...input, operation: input.operation === "score" ? "api_score" : "api_refresh" };
     if (action !== "remote" || !apiGroupsEnabled || !/^api_/.test(input.operation || "")) fail18("INVALID_CHALLONGE_OPERATION");
@@ -2743,7 +2797,7 @@ function makeSynchronizer(repo2, { key = "", allowed = [], providerFactory = (op
 }
 
 // backend/supabase/functions/gg-glory/provider.mjs
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 var fail19 = (code) => {
   throw Error(code);
 };
@@ -2768,7 +2822,7 @@ function productionProvider(repo2, eventId, { key = "", fetchImpl = fetch, deadl
   return {
     configured: base2.configured,
     allowed: [],
-    connectionContext: key ? createHash10("sha256").update("gg-glory-provider-context-v1\0" + key).digest("hex") : null,
+    connectionContext: key ? createHash11("sha256").update("gg-glory-provider-context-v1\0" + key).digest("hex") : null,
     errorMetadata: (error) => providerErrorMetadata(error, { secret: key }),
     inspectSource: async (slug) => {
       await owned(slug);
@@ -2850,7 +2904,7 @@ function authReader(authenticate = authenticateGG, { now = Date.now, ttl = 15e3,
   const cache = /* @__PURE__ */ new Map();
   return async (header, cacheable) => {
     if (!header) return null;
-    const hash6 = createHash11("sha256").update(header).digest("hex"), entry = cache.get(hash6);
+    const hash6 = createHash12("sha256").update(header).digest("hex"), entry = cache.get(hash6);
     if (cacheable && entry && entry.until > now()) return entry.actor;
     const actor = await authenticate(header);
     if (cacheable && actor) {
@@ -2892,12 +2946,13 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
       const id2 = scope === "glory" ? input.id : input.roomId;
       if (!["connection", "list", "directory", "directory_update", "identity"].includes(action) && !(action === "push_unsubscribe" && input.allRooms === true) && !uuid4(id2)) fail20("INVALID_EVENT_ID");
       const cacheable = scope === "room" && ["state", "identity", "heartbeat", "push_config"].includes(action);
-      const actor = await auth(request.headers.get("authorization"), cacheable);
+      let actor = await auth(request.headers.get("authorization"), cacheable);
       if (actor?.preview === true) fail20("REAL_ACCOUNT_REQUIRED");
+      if (scope === "room" && (action === "state" || action === "command" && input.command?.type === "source")) actor = await resolveJudgeLogin(repo2, actor);
       let publicCacheKey;
       if (scope === "room" && ["state", "heartbeat"].includes(action) && !actor) {
         if (action === "state") {
-          publicCacheKey = id2 + ":" + createHash11("sha256").update(JSON.stringify(input)).digest("hex");
+          publicCacheKey = id2 + ":" + createHash12("sha256").update(JSON.stringify(input)).digest("hex");
           const cached = publicSnapshots.get(publicCacheKey);
           if (cached && cached.until > Date.now()) return json(200, cached.value);
         }

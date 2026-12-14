@@ -1,3 +1,4 @@
+import {judgeStaff} from './judge-login.mjs';
 const fail=code=>{throw Error(code);};
 const judgesStadium=(stadium,actor)=>[stadium.assignedJudge,stadium.backupJudge].includes(actor.id);
 // Optional, request-local index for projecting many read-only Play cards. Never
@@ -14,8 +15,8 @@ export function openStadiumIndex(source){
 // Opening a match is one atomic local operation; it never changes provider pairings.
 export function resolveOpenStadium(source,config,actor,match,requestedId,index=null){
  const admin=['owner','admin','head_judge'].includes(actor.role);
- if(actor.aal!=='aal2'||!admin&&actor.role!=='judge')fail('JUDGE_NOT_ASSIGNED');
- if(actor.role==='judge'&&!config.judges.some(j=>j.id===actor.id&&j.active))fail('JUDGE_NOT_ASSIGNED');
+ if(!judgeStaff(actor)||!admin&&actor.role!=='judge')fail('JUDGE_NOT_ASSIGNED');
+ if(actor.role==='judge'&&!config.judges.some(j=>j.id===actor.id&&j.active&&!j.pending))fail('JUDGE_NOT_ASSIGNED');
  const existing=match.stadiumId;
  let stadium;
  if(!admin){
@@ -42,6 +43,6 @@ export function resolveOpenStadium(source,config,actor,match,requestedId,index=n
 export function requireBattleJudge(config,actor,stadiumId){
  const stadium=config.stadiums.find(s=>s.id===stadiumId);
  if(!stadium?.active||!stadium.available)fail('STADIUM_UNAVAILABLE');
- if(actor.aal!=='aal2'||!['owner','admin','head_judge'].includes(actor.role)&&!(actor.role==='judge'&&config.judges.some(j=>j.id===actor.id&&j.active)&&judgesStadium(stadium,actor)))fail('JUDGE_NOT_ASSIGNED');
+ if(!judgeStaff(actor)||!['owner','admin','head_judge'].includes(actor.role)&&!(actor.role==='judge'&&config.judges.some(j=>j.id===actor.id&&j.active&&!j.pending)&&judgesStadium(stadium,actor)))fail('JUDGE_NOT_ASSIGNED');
  return stadium;
 }

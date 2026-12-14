@@ -5,10 +5,10 @@ import {parseRoster} from './roster.mjs';
 import {renderTieBreakFields,renderTieBreakStatus,initializeTieBreakFields,tieBreaksFromForm,swissSaveNotice,swissRoundSummary,hasSwissChanges} from './tie-break-ui.mjs?v=20261214-four-ties';
 import {createAPI} from './transport.mjs';
 import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261213-preview-recovery';
-import {organizeTournament} from './layout.mjs?v=20261214-score-sync';
+import {organizeTournament} from './layout.mjs?v=20261214-judge-roster';
 const workspaceRoom=new URLSearchParams(location.search).get('room');
 if(workspaceRoom!==null){
- const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261214-player-sides');
+ const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261214-judge-roster');
  mountRoomWorkspace(workspaceRoom);
 }else if(!location.hash&&new URLSearchParams(location.search).get('manage')!=='1'){
  const {mountLobby}=await import('./lobby.mjs?v=20261214-player-sides');await mountLobby();
@@ -144,7 +144,27 @@ window.addEventListener('hashchange',load);const startupPageSerial=pageSerial,st
 setInterval(()=>void refreshLocalRoom(true),60000);
 
 $('#setup').onclick=async()=>{const out=await bootstrapConnection();note(out?.configured?'Challonge 服务器连接已配置。':'Challonge 服务器连接尚未配置，请联系 Owner 完成服务器设置。');};
-async function directory(){const valid=pageRequest('directory');try{const out=await api('directory');if(!valid())return;$('#content').innerHTML='<h1>Glory Go · 固定裁判名册</h1><p class="muted">使用现有 GG 账号建立固定裁判班底。Admin 赛前为每个 Stadium 安排 Judge；Judge 直接在赛表点 Play。Head Judge 可处理所有场地。</p>'+(out.canManage?'<form id="directory-add" class="card"><label>现有 GG 账号<select name="accountId">'+out.candidates.filter(c=>/^[0-9a-f-]{36}$/i.test(c.account_id)).map(c=>'<option value="'+esc(c.account_id)+'">'+esc(c.profile.displayName)+(out.candidates.filter(other=>other.profile.displayName===c.profile.displayName).length>1?' · '+esc(c.account_id.slice(-6)):'')+'</option>').join('')+'</select></label><label>裁判显示名称<input name="displayName" required maxlength="80" placeholder="JL"></label><label class="check"><input type="checkbox" name="headJudge">Head Judge · 所有场地比分权限</label><button>加入／更新固定裁判</button></form>':'')+out.judges.map(j=>'<section class="card"><h2>'+esc(j.profile.displayName)+'</h2><p>'+esc(j.profile.active?'Active':'Inactive')+' · '+(j.profile.headJudge?'Head Judge':'Judge')+'</p>'+(out.canManage?'<button data-directory="'+(j.profile.active?'deactivate':'activate')+'" data-account="'+esc(j.account_id)+'">'+(j.profile.active?'停用':'启用')+'</button> <button data-directory="'+(j.profile.headJudge?'judge':'head')+'" data-account="'+esc(j.account_id)+'">'+(j.profile.headJudge?'改为 Judge':'设为 Head Judge')+'</button>':'')+'</section>').join('');}catch(e){if(valid())note(e.message);}}
+function judgeDirectoryRow(j,canManage){
+ const {profile}=j,account=esc(j.account_id),pending=profile.pending===true;
+ let actions='';
+ if(canManage){
+  actions='<button data-directory="'+(profile.active?'deactivate':'activate')+'" data-account="'+account+'">'+(profile.active?'停用':'启用')+'</button>';
+  if(!pending)actions+=' <button data-directory="'+(profile.headJudge?'judge':'head')+'" data-account="'+account+'">'+(profile.headJudge?'改为 Judge':'设为 Head Judge')+'</button>';
+ }
+ const role=!pending&&profile.headJudge?'Head Judge':'Judge';
+ return '<section class="card"><h2>'+esc(profile.displayName)+'</h2><p>'+(profile.active?'Active':'Inactive')+' · '+role+(pending&&canManage?' · 待验证':'')+'</p>'+actions+'</section>';
+}
+async function directory(){
+ const valid=pageRequest('directory');
+ try{
+  const out=await api('directory');if(!valid())return;
+  const waiting=new Set(out.judges.filter(j=>j.profile.pending===true).map(j=>j.account_id));
+  const candidates=(out.candidates||[]).filter(c=>/^[0-9a-f-]{36}$/i.test(c.account_id)&&!waiting.has(c.account_id)&&c.profile.pending!==true);
+  const options=candidates.map(c=>'<option value="'+esc(c.account_id)+'">'+esc(c.profile.displayName)+(candidates.filter(other=>other.profile.displayName===c.profile.displayName).length>1?' · '+esc(c.account_id.slice(-6)):'')+'</option>').join('');
+  const form=out.canManage?'<form id="directory-add" class="card"><label>现有 GG 账号<select name="accountId" required>'+options+'</select></label><label>裁判显示名称<input name="displayName" required maxlength="80" placeholder="JL"></label><label class="check"><input type="checkbox" name="headJudge">Head Judge · 所有场地比分权限</label><button>加入／更新固定裁判</button></form>':'';
+  $('#content').innerHTML='<h1>Glory Go · 固定裁判名册</h1><p class="muted">管理员赛前安排 Stadium。Judge 在赛表点 Play，只能操作自己的场地。Head Judge 可处理所有场地。'+(out.canManage?'待验证的裁判可以先安排场地，验证后才能计分。':'')+'</p>'+form+out.judges.map(j=>judgeDirectoryRow(j,out.canManage)).join('');
+ }catch(e){if(valid())note(e.message);}
+}
 $('#judges').onclick=directory;
 $('#content').addEventListener('submit',async e=>{if(e.target.id!=='directory-add')return;e.preventDefault();const d=Object.fromEntries(new FormData(e.target));try{await api('directory_update',{operation:'add',accountId:d.accountId,displayName:d.displayName,headJudge:d.headJudge==='on'});await directory();note('固定裁判名册已保存。');}catch(error){note(error.message);}});
 $('#content').addEventListener('click',async e=>{const b=e.target.closest('[data-directory]');if(!b)return;try{await api('directory_update',{operation:b.dataset.directory,accountId:b.dataset.account});await directory();}catch(error){note(error.message);}});

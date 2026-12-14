@@ -98,7 +98,28 @@ function ownStadiums(m){
 }
 function canJudgeMatch(m){return scoringAuthority()&&state.control?.ready!==false&&m.canPlay!==false&&!!ownStadiums(m).length&&!['complete','cancelled','bye'].includes(m.status)&&!!m.b;}
 function playMessage(code){return({JUDGE_NOT_ASSIGNED:'后台尚未为你安排今天的 Stadium，请联系 Admin。',STADIUM_SELECTION_REQUIRED:canChooseStadium()?'请先选择本场使用的 Stadium。':'后台为你安排了多个场地，请 Admin 调整为一个。',STADIUM_UNAVAILABLE:'已安排的 Stadium 暂不可用，请联系 Admin。',STADIUM_BUSY:'你的 Stadium 正在处理另一场比赛，请先完成该场。',PLAYER_BUSY:'其中一位选手正在另一场比赛，请先等该场结束。',TOURNAMENT_NOT_LIVE:'比赛尚未确认开始，暂不能 Play。',JUDGE_SELF_ASSIGNMENT_DISABLED:'Stadium 由 Admin 赛前安排，Judge 不需要自行认领。',JUDGE_NOT_ASSIGNED_TO_STADIUM:'你只能操作后台为你安排的 Stadium。'})[code]||errorText[code]||'本场暂不能操作，请核对后台场地安排。';}
-function renderJudgeIdentity(){const root=$('#judge-assignment');if(!root)return;root.hidden=!scoringAuthority();if(root.hidden)return;const place=state.control?.playStadium;const judgeName=state.control?.config?.judges?.find(judge=>judge.id===state.viewer.accountId)?.displayName||state.viewer.displayName;if(state.viewer.role==='judge')root.textContent='Judge '+judgeName+' · '+(place?'STADIUM '+(place.label||place.number):playMessage(state.control?.playBlockedReason||'JUDGE_NOT_ASSIGNED'));else root.textContent=(state.viewer.role==='head_judge'?'Head Judge':'Owner / Admin')+' · 可选择任意 Stadium 处理比赛。';}
+function judgeVerificationNeeded(){
+ const viewer=state?.viewer;
+ return !!token&&viewer?.staff===false&&['judge','head_judge','owner','admin'].includes(viewer.role);
+}
+function canOpenJudgeControls(m){
+ if(!scoringAuthority())return false;
+ if(state.viewer.role!=='judge')return true;
+ const place=state.control?.playStadium;
+ return !!place&&(!m?.stadiumId||m.stadiumId===place.id);
+}
+function renderJudgeIdentity(){
+ const root=$('#judge-assignment');
+ $('#judge-verify').hidden=!judgeVerificationNeeded();
+ root.hidden=!scoringAuthority();
+ if(root.hidden){root.textContent='';return;}
+ const place=state.control?.playStadium,reason=state.control?.playBlockedReason;
+ const judgeName=state.control?.config?.judges?.find(judge=>judge.id===state.viewer.accountId)?.displayName||state.viewer.displayName;
+ if(state.viewer.role==='judge'){
+  const unavailable=['STADIUM_UNAVAILABLE','STADIUM_SELECTION_REQUIRED'].includes(reason);
+  root.textContent=place?'Judge '+judgeName+' · STADIUM '+(place.label||place.number):unavailable?playMessage(reason):'尚未安排 Stadium，请联系管理员。';
+ }else root.textContent=(state.viewer.role==='head_judge'?'Head Judge':'Owner / Admin')+' · 可选择任意 Stadium 处理比赛。';
+}
 function matchStatus(m){return({pending:'待比赛',assigned:'已排场',called:'等待选手',in_progress:'进行中',complete:'已完成',bye:'BYE',cancelled:'已取消'})[m.status]||m.status;}
 function activateRoom(view){if(!['competition','chat'].includes(view))return;if(view==='chat')for(const id of ['judge-dialog','match-dialog','controls'])if($('#'+id).open)$('#'+id).close();for(const key of ['competition','chat']){const active=key===view;$('#'+key+'-view').hidden=!active;$('#tab-room-'+key).setAttribute('aria-selected',String(active));$('#tab-room-'+key).tabIndex=active?0:-1;}if(view==='chat')drawMessages();workspaceNotice('gg-battle-view-changed',{view});}
 $('#tab-room-competition').onclick=()=>activateRoom('competition');$('#tab-room-chat').onclick=()=>activateRoom('chat');
@@ -145,7 +166,7 @@ function renderMatchDialogs(){
   if(m){root.append(el('h3',playerName(m,'a')+' VS '+playerName(m,'b')),el('p',matchStatus(m)+' · '+(battleScore(m,'a')??0)+'–'+(battleScore(m,'b')??0),'match-total'));
    const stadium=state?.stadiums?.find(s=>s.id===m.stadiumId);if(stadium)root.append(el('p','STADIUM '+(stadium.label||stadium.number)+(stadium.judgeName?' · Judge '+stadium.judgeName:''),'judge-meta'));
    if(m.battle?.enabled)root.append(el('p',physicalSideText(m)+'（Judge 面向 Stadium 的视角）','physical-sides'));
-   if(scoringAuthority()&&!['complete','cancelled','bye'].includes(m.status)){
+   if(canOpenJudgeControls(m)&&!['complete','cancelled','bye'].includes(m.status)){
     const candidates=ownStadiums(m),canChoose=canChooseStadium();if(!candidates.some(s=>s.id===selectedStadium))selectedStadium=candidates.find(s=>s.id===m.stadiumId)?.id||candidates.find(s=>s.id===state.control?.playStadium?.id)?.id||(!canChoose?candidates[0]?.id:null)||null;
     if(canChoose){const pick=select([['','请选择 Stadium'],...candidates.map(s=>[s.id,'STADIUM '+(s.label||s.number)])],selectedStadium);pick.setAttribute('aria-label','本场计分 Stadium');pick.onchange=()=>{selectedStadium=pick.value||null;renderMatchDialogs();};root.append(pick);}else if(state.control?.playStadium)root.append(el('p','你的场地：STADIUM '+(state.control.playStadium.label||state.control.playStadium.number),'assigned-stadium'));
     const play=btn(openedAwaitingRead===m.id?'重新读取计分台':'▶ Play',async()=>{
@@ -161,7 +182,7 @@ function renderMatchDialogs(){
   if(detailLoading)root.append(el('p','正在更新比赛详情…','match-loading'));
   if(detailLoadError){root.append(el('p',detailLoadError,'control-status'),btn('重试读取详情',()=>{detailLoading=true;detailLoadError='';renderMatchDialogs();void refresh();}));}
  }
- if(judgeMatchId&&$('#judge-dialog').open){const m=matchById(judgeMatchId);if(m?.status==='complete'||m?.battle?.completed){$('#judge-dialog').close();judgeMatchId=null;}else if(m)renderJudgeDialog(m);else $('#judge-scoreboard').replaceChildren(el('p','正在读取计分台…'));}
+ if(judgeMatchId&&$('#judge-dialog').open){const m=matchById(judgeMatchId);if(!canOpenJudgeControls(m)||m?.status==='complete'||m?.battle?.completed){$('#judge-dialog').close();judgeMatchId=null;}else if(m)renderJudgeDialog(m);else $('#judge-scoreboard').replaceChildren(el('p','正在读取计分台…'));}
 }
 function renderJudgeDialog(m){
  const root=$('#judge-scoreboard'),b=m.battle||{},target=b.target||4,allowed=canJudgeMatch(m)&&b.enabled===true,head=['owner','admin','head_judge'].includes(state.viewer?.role),active=allowed&&arrived(b,'a')&&arrived(b,'b')&&!b.targetReached&&!b.administrativeResult;
@@ -201,7 +222,44 @@ function gridToggleLabel(){$('#stadium-section .collapse-hint').textContent=$('#
 gridToggleLabel();$('#stadium-section summary').addEventListener('click',()=>localStorage.setItem('gg-br-grid-expanded-v2',$('#stadium-section').open?'0':'1'));$('#stadium-section').ontoggle=()=>{localStorage.setItem('gg-br-grid-expanded-v2',$('#stadium-section').open?'1':'0');gridToggleLabel();};
 $('#emote-toggle').onclick=()=>{$('#emote-picker').hidden=!$('#emote-picker').hidden;};$('#close-emotes').onclick=()=>$('#emote-picker').hidden=true;
 async function authClient(){if(!client){const {connect}=await import('/member-test/api.js');client=await connect();client.auth.onAuthStateChange((event,session)=>{if(embeddedSession&&!session&&event!=='SIGNED_OUT')return;if(session||event==='SIGNED_OUT'){roomSessionBridge?.close();embeddedSession=false;}token=session?.access_token||null;});}return client;}
-$('#login-form').onsubmit=async e=>{e.preventDefault();$('#login-error').textContent='登录中…';const form=new FormData(e.target);try{const c=await authClient(),{data,error}=await c.auth.signInWithPassword({email:String(form.get('email')),password:String(form.get('password'))});if(error)throw error;token=data.session.access_token;e.target.reset();const assurance=await c.auth.mfa.getAuthenticatorAssuranceLevel();if(assurance.data?.currentLevel!=='aal2'){const factors=await c.auth.mfa.listFactors();judgeFactor=factors.data?.totp?.find(f=>f.status==='verified')?.id;if(judgeFactor){$('#judge-mfa').hidden=false;$('#login-error').textContent='裁判操作请完成验证器验证。';await refresh();return;}}$('#login-dialog').close();messages.clear();await refresh();await beat();}catch{$('#login-error').textContent='登录未完成，请检查现有 GG 账号；若需 Google 登录，请使用官网会员中心。';}};
+function resetLoginDialog(){
+ judgeFactor=null;$('#login-error').textContent='';
+ $('#login-form').reset();$('#login-form').hidden=false;
+ $('#judge-mfa').reset();$('#judge-mfa').hidden=true;
+}
+$('#login').onclick=()=>{resetLoginDialog();$('#login-dialog').showModal();};
+$('#login-close').onclick=()=>$('#login-dialog').close();
+$('#login-dialog').onclose=resetLoginDialog;
+async function verifyJudgeSession(){
+ const button=$('#judge-verify'),accountId=state?.viewer?.accountId;
+ if(button.disabled||!accountId||!judgeVerificationNeeded())return;
+ button.disabled=true;
+ try{
+  const c=await authClient(),{data,error}=await c.auth.getSession();
+  if(error||!data.session||data.session.user?.id!==accountId||data.session.access_token!==token){
+   note('请用本人的 GG 账号重新登录。');return;
+  }
+  const factors=await c.auth.mfa.listFactors();
+  if(!judgeVerificationNeeded()||accountId!==state.viewer.accountId||token!==data.session.access_token)return;
+  if(factors.error)throw factors.error;
+  const factor=factors.data?.totp?.find(f=>f.status==='verified');
+  if(!factor?.id){note('此账号尚未绑定验证器，请联系管理员。');return;}
+  resetLoginDialog();judgeFactor={id:factor.id,accountId};
+  $('#login-form').hidden=true;$('#judge-mfa').hidden=false;
+  const dialog=$('#login-dialog');if(!dialog.open)dialog.showModal();
+  $('#judge-mfa input').focus();
+ }catch{note('暂时无法读取验证状态，请重试。');}
+ finally{button.disabled=false;}
+}
+$('#judge-verify').onclick=verifyJudgeSession;
+$('#login-form').onsubmit=async e=>{
+ e.preventDefault();$('#login-error').textContent='登录中…';const form=new FormData(e.target);
+ try{
+  const c=await authClient(),{data,error}=await c.auth.signInWithPassword({email:String(form.get('email')),password:String(form.get('password'))});
+  if(error)throw error;
+  token=data.session.access_token;messages.clear();$('#login-dialog').close();await refresh();await beat();
+ }catch{$('#login-error').textContent='登录未完成，请检查已有 GG 账号。Google 登录请使用官网会员中心。';}
+};
 $('#logout').onclick=async()=>{await push.stopAll();roomSessionBridge?.close();embeddedSession=false;previewToken=null;if(client)await client.auth.signOut({scope:'local'});token=null;pending=null;messages.clear();judgeDirectory=null;assignmentDrafts.clear();await refresh();$('#login-dialog').showModal();};
 $('#controls-toggle').onclick=()=>{renderControls();$('#controls').showModal();void loadJudgeDirectory();};$('#controls-close').onclick=()=>$('#controls').close();
 function select(options,value){const n=el('select');for(const [id,label]of options){const o=el('option',label);o.value=id;if(String(value||'')===String(id))o.selected=true;n.append(o);}return n;}
@@ -238,18 +296,18 @@ async function loadJudgeDirectory(){
  finally{directoryLoading=false;if($('#controls').open&&manager())renderControls();}
 }
 function renderDirectory(root){
- const box=section('固定 Judge 名册');box.append(el('p','首次加入名单前，请该裁判用现有 GG 账号打开一次 Glory Go 比赛页面；之后长期保留，不用每场重加。'));
+ const box=section('固定 Judge 名册');box.append(el('p','名册长期保留。待验证的裁判可先安排场地，验证后才能计分。'));
  if(directoryLoading&&!judgeDirectory)box.append(el('p','正在读取现有 GG 账号…'));if(directoryError)box.append(el('p','名册暂未读取，请重试。'),btn('重试读取名册',()=>void loadJudgeDirectory()));
  if(judgeDirectory?.canManage){
-  const form=el('form'),pick=select([['','选择已登录过的 GG 账号'],...candidateLabels(judgeDirectory.candidates||[])],directoryDraft.accountId),name=el('input');pick.setAttribute('aria-label','现有 GG 账号');name.value=directoryDraft.displayName;name.placeholder='裁判显示名称，例如 JL';name.required=true;name.maxLength=80;name.setAttribute('aria-label','裁判显示名称');pick.onchange=()=>directoryDraft.accountId=pick.value;name.oninput=()=>directoryDraft.displayName=name.value;const submit=el('button','加入固定 Judge');submit.type='submit';form.className='judge-directory-form';form.append(pick,name,submit);
+  const form=el('form'),pick=select([['','选择现有 GG 账号'],...candidateLabels(judgeDirectory.candidates||[])],directoryDraft.accountId),name=el('input');pick.setAttribute('aria-label','现有 GG 账号');name.value=directoryDraft.displayName;name.placeholder='裁判显示名称，例如 JL';name.required=true;name.maxLength=80;name.setAttribute('aria-label','裁判显示名称');pick.onchange=()=>directoryDraft.accountId=pick.value;name.oninput=()=>directoryDraft.displayName=name.value;const submit=el('button','加入固定 Judge');submit.type='submit';form.className='judge-directory-form';form.append(pick,name,submit);
   form.onsubmit=async event=>{event.preventDefault();if(!pick.value||!name.value.trim()){note('请选择现有 GG 账号并填写裁判名称。');return;}submit.disabled=true;try{await directoryAPI('directory_update',{operation:'add',accountId:pick.value,displayName:name.value.trim(),headJudge:false});directoryDraft={accountId:'',displayName:''};await refresh();await loadJudgeDirectory();note('固定 Judge 已加入，可在上方安排今天的 Stadium。');}catch(error){note(error.message);}finally{submit.disabled=false;}};box.append(form);
  }
- const list=el('div',undefined,'judge-directory-list');for(const judge of judgeDirectory?.judges||[])list.append(el('span',judge.profile.displayName+(judge.profile.headJudge?' · Head Judge':'')+(judge.profile.active?'':' · 已停用'),'judge-tag'));if(!judgeDirectory?.judges?.length&&!directoryLoading)list.append(el('p','还没有固定 Judge，请先添加。'));box.append(list);root.append(box);
+ const list=el('div',undefined,'judge-directory-list');for(const judge of judgeDirectory?.judges||[])list.append(el('span',judge.profile.displayName+(judge.profile.pending===true?' · 待验证':judge.profile.headJudge?' · Head Judge':'')+(judge.profile.active?'':' · 已停用'),'judge-tag'));if(!judgeDirectory?.judges?.length&&!directoryLoading)list.append(el('p','还没有固定 Judge，请先添加。'));box.append(list);root.append(box);
 }
 function renderControls(){
  const root=$('#admin-controls');root.replaceChildren();if(!manager()||!state.control){root.append(el('p','比赛与计分请直接点击赛表中的对局卡。'));return;}
  const cfg=state.control.config,settings=section('今天的 Judge 场地设置');settings.classList.add('today-judge-settings');settings.append(el('p','Admin 赛前选 Judge 后明确保存。MC 口头叫选手；Judge 登录后直接点对局卡 → Play，不用认领场地。'));
- const judges=(cfg.judges||[]).filter(judge=>judge.active);
+ const judges=(cfg.judges||[]).filter(judge=>judge.active).map(judge=>judge.pending===true?{...judge,displayName:judge.displayName+' · 待验证'}:judge);
  for(const stadium of cfg.stadiums){
   let draft=assignmentDrafts.get(stadium.id);if(!draft||draft.base!==(stadium.assignedJudge||null)){draft={base:stadium.assignedJudge||null,value:stadium.assignedJudge||null};assignmentDrafts.set(stadium.id,draft);}
   const row=el('div',undefined,'judge-quick-row');row.dataset.stadiumConfig=stadium.id;row.append(el('strong','STADIUM '+(stadium.label||stadium.number)));const choices=el('div',undefined,'judge-chips');
@@ -274,4 +332,18 @@ try{const c=await authClient();token=(await c.auth.getSession()).data.session?.a
 if(!token)roomSessionBridge=receiveBattleSession({roomId,onSession:next=>{if(next===token)return;embeddedSession=Boolean(next);token=next;pending=null;messages.clear();lastCall='';latestSeen=0n;void refresh();}});
 await beat();await refresh();setInterval(beat,25000);workspaceNotice('gg-battle-ready');
 
-$('#judge-mfa').onsubmit=async e=>{e.preventDefault();const code=String(new FormData(e.target).get('code'));e.target.reset();try{const c=await authClient(),result=await c.auth.mfa.challengeAndVerify({factorId:judgeFactor,code});if(result.error)throw result.error;token=(await c.auth.getSession()).data.session?.access_token||null;$('#judge-mfa').hidden=true;$('#login-dialog').close();await refresh();activateRoom('competition');}catch{$('#login-error').textContent='验证未完成，请检查验证器当前验证码。';}};
+$('#judge-mfa').onsubmit=async e=>{
+ e.preventDefault();
+ const code=String(new FormData(e.target).get('code')),factor=judgeFactor;
+ e.target.reset();
+ if(!factor||!judgeVerificationNeeded()||state.viewer.accountId!==factor.accountId){$('#login-dialog').close();return;}
+ try{
+  const c=await authClient(),session=(await c.auth.getSession()).data?.session;
+  if(!session||session.user?.id!==factor.accountId||session.access_token!==token||factor!==judgeFactor){$('#login-dialog').close();return;}
+  const result=await c.auth.mfa.challengeAndVerify({factorId:factor.id,code});
+  if(result.error)throw result.error;
+  const verified=(await c.auth.getSession()).data?.session;
+  if(!verified||verified.user?.id!==factor.accountId)throw Error();
+  token=verified.access_token;$('#login-dialog').close();await refresh();activateRoom('competition');
+ }catch{$('#login-error').textContent='验证未完成，请检查验证器当前验证码。';}
+};

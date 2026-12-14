@@ -1,3 +1,4 @@
+import {judgeStaff} from './judge-login.mjs';
 import {queueCallPush} from '../../push-runtime.mjs';
 import {hydrateJudges} from '../glory/judges.mjs';
 import {gloryState} from '../glory/store.mjs';
@@ -9,12 +10,12 @@ import {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEn
 import {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides} from '../battle-scoring.mjs';
 import {resolveOpenStadium,openStadiumIndex,requireBattleJudge} from './stadium-control.mjs';
 const fail=code=>{throw Error(code);};
-function staff(actor,roles=['owner','admin','mc']){if(!actor?.id)fail('AUTH_REQUIRED');if(actor.aal!=='aal2'||!roles.includes(actor.role))fail('STAFF_MFA_REQUIRED');}
+function staff(actor,roles=['owner','admin','mc']){if(!actor?.id)fail('AUTH_REQUIRED');if(!judgeStaff(actor)||!roles.includes(actor.role))fail('STAFF_MFA_REQUIRED');}
 const cleanId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
 function roomActor(actor,config){
  if(!actor)return null;
  if(['owner','admin','mc'].includes(actor.role))return actor;
- const judge=config.judges.find(j=>j.id===actor.id&&j.active);return {...actor,role:actor.emailVerified&&judge?(judge.headJudge?'head_judge':'judge'):'player'};
+ const judge=config.judges.find(j=>j.id===actor.id&&j.active&&!j.pending);return {...actor,judgeLoginVerified:actor.judgeLoginVerified===true&&judge?.ggEmailLogin===true&&!judge.headJudge,role:actor.emailVerified&&judge?(judge.headJudge?'head_judge':'judge'):'player'};
 }
 function sourcePermission(actor,operation){
  if(!operation||!['assign','call','start','transfer','confirm_result','open_match','arrival','call_player','finish','void_finish','swap_sides','administrative_result','void_administrative_result','complete_match'].includes(operation.type))fail('INVALID_SOURCE_COMMAND');
@@ -89,7 +90,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   const online=Number((await tx.query("SELECT count(*)::int AS n FROM br_presence WHERE room_id=$1 AND seen_at>now()-interval '75 seconds'",[id])).rows[0].n);
   const ready=source.status==='live'&&source.controlReady!==false&&!(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review') LIMIT 1",[id])).rows.length;
   const names=new Map(source.entries.map(e=>[e.id,e.displayName]));
-  const scoringStaff=actor?.aal==='aal2'&&['owner','admin','head_judge','judge'].includes(actor.role);
+  const scoringStaff=judgeStaff(actor)&&['owner','admin','head_judge','judge'].includes(actor.role);
   const playIndex=scoringStaff?openStadiumIndex(source):null;
   const privileged=scoringStaff&&['owner','admin','head_judge'].includes(actor.role);
   const assigned=r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor?.id)),own=assigned.filter(s=>s.active&&s.available);
@@ -118,13 +119,13 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   const groupMatches=source.matches.filter(match=>matchGroup(match)===selectedGroup);
   const out={id,title:source.title,live:ready,archived:r.config.archived===true,phase:source.phase||source.status,round:source.round,rounds:source.rounds,online,onlineMetric:'active room identities in last 75 seconds',revision:String(r.revision),sourceRevision:source.revision,
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
-   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:actor.aal==='aal2'&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
+   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
   out.competition={groups,selectedGroup,phase:source.phase||source.status,format:source.format||'swiss',swissRounds:source.rounds,matches:groupMatches.slice(competitionOffset,competitionOffset+256).map(match=>projectMatch(match)),totalMatches:groupMatches.length,offset:competitionOffset,hasMore:competitionOffset+256<groupMatches.length};
   if(input.detailMatchId!=null){if(typeof input.detailMatchId!=='string'||input.detailMatchId.length>200)fail('INVALID_MATCH_ID');const match=source.matches.find(match=>match.id===input.detailMatchId);out.matchDetail=match?projectMatch(match,true):null;}
   out.judgeClaim=null; // Assignments are made before play by Owner/Admin.
   out.removedMessageIds=(await tx.query("SELECT id FROM br_messages WHERE room_id=$1 AND record->>'deleted'='true' ORDER BY id DESC LIMIT 200",[id])).rows.map(r=>String(r.id));
   const matchOffset=Number(input.matchOffset||0),memberOffset=Number(input.memberOffset||0);if(!Number.isSafeInteger(matchOffset)||matchOffset<0||!Number.isSafeInteger(memberOffset)||memberOffset<0)fail('INVALID_CURSOR');
-  if(actor?.aal==='aal2'&&['owner','admin','mc','judge','head_judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.a&&m.b&&!['complete','cancelled','bye'].includes(m.status)&&(actor.role!=='judge'||!m.stadiumId||r.config.stadiums.some(s=>s.id===m.stadiumId&&[s.assignedJudge,s.backupJudge].includes(actor.id))));out.control={ready,playStadium:scoringStaff?playStadium:null,playBlockedReason,permissions:{canArrange:['owner','admin','mc','head_judge'].includes(actor.role),canScoreAll:['owner','admin','head_judge'].includes(actor.role),canChooseStadium:!!privileged},config:actor.role==='judge'?{...r.config,stadiums:r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor.id))}:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({...projectMatch(m,true),a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
+  if(judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.a&&m.b&&!['complete','cancelled','bye'].includes(m.status)&&(actor.role!=='judge'||!m.stadiumId||r.config.stadiums.some(s=>s.id===m.stadiumId&&[s.assignedJudge,s.backupJudge].includes(actor.id))));out.control={ready,playStadium:scoringStaff?playStadium:null,playBlockedReason,permissions:{canArrange:['owner','admin','mc','head_judge'].includes(actor.role),canScoreAll:['owner','admin','head_judge'].includes(actor.role),canChooseStadium:!!privileged},config:actor.role==='judge'?{...r.config,stadiums:r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor.id))}:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({...projectMatch(m,true),a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
   if(out.control){const privateBindings=await listPlayerBindings(tx,id,rawSource,actor,r.config);if(privateBindings)out.control.playerBindings=privateBindings;}
   return out;
  });}
