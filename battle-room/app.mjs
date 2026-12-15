@@ -1,7 +1,7 @@
 import {createAPI as createGloryAPI} from '/glory/transport.mjs?v=20261215-region';
 import {matchPush} from '/glory/push.mjs';
 import {receiveBattleSession} from './staff-session.mjs';
-import {createBattleAPI} from './battle-transport.mjs?v=20261215-stadium';
+import {createBattleAPI} from './battle-transport.mjs?v=20261215-instant';
 import {stadiumTitle} from './stadium-names.mjs?v=20261214-stage-names';
 import {gridColumns} from './stadiums.mjs';
 const announcedPersonalCalls=new Set();
@@ -71,12 +71,38 @@ function markSaving(on){
  }
  $('#send').disabled=on||!state?.viewer?.canChat;
 }
+// Only the active Judge sees a provisional delta. Never update the room
+// projection, shared score, history or completion controls before the receipt.
+function showLocalFinish(request){
+ const op=request.command.operation,m=state?.matchDetail,b=m?.battle;
+ if(op?.type!=='finish'||!request.scoreVersion||request.scoreVersion!==m?.scoreVersion||
+    !$('#judge-dialog').open||judgeMatchId!==op.matchId||m.id!==op.matchId||
+    !canJudgeMatch(m)||!b?.enabled||b.completed||b.administrativeResult||b.targetReached||
+    !arrived(b,'a')||!arrived(b,'b')||!['a','b'].includes(op.side)||!Object.hasOwn(finishPoints,op.finish))return;
+ const current=battleScore(m,op.side),delta=finishPoints[op.finish];
+ const line=$('#judge-scoreboard').querySelector('.live-score');
+ const value=Array.from(line?.children||[]).find(n=>n.dataset.side===op.side);
+ if(!value||!Number.isSafeInteger(current)||current<0||value.textContent!==String(current))return;
+ const total=current+delta,feedback=$('#judge-feedback');
+ value.textContent=String(total);
+ value.dataset.saving='true';
+ feedback.textContent=playerName(m,op.side)+' · '+finishNames[op.finish]+' +'+delta+' · '+total+' 分（保存中）';
+ const slow=setTimeout(()=>{
+  if(pending===request&&judgeMatchId===m.id&&value.dataset.saving)
+   feedback.textContent=playerName(m,op.side)+' +'+delta+' · 等待服务器确认，请勿重复计分';
+ },1800);
+ return ()=>{
+  clearTimeout(slow);
+  delete value.dataset.saving;
+  value.textContent=String(current);
+ };
+}
 let awaitingScoreRead=false,waitingRevision=null;
 async function command(c){
  if(busy)return;
  if(awaitingScoreRead){note('已保存，正在重新读取最新比分，请勿重复计分。',false);await refresh();return false;}
  if(pending&&JSON.stringify(pending.command)!==JSON.stringify(c)){note('上一项操作结果尚未确认，请先重试原操作。');return false;}
- const source=c.type==='source',fastScore=source&&quickOps.has(c.operation?.type);
+ const source=c.type==='source',fastScore=source&&quickOps.has(c.operation?.type),retry=!!pending;
  if(!pending){
   const id=source?c.operation?.matchId:null;
   const version=fastScore&&versionedOps.has(c.operation?.type)&&state.matchDetail?.id===id&&
@@ -90,9 +116,12 @@ async function command(c){
  busy=true;markSaving(true);
  if(source){clearTimeout(pollTimer);refreshSerial++;}
  note(c.type==='send'?'发送中…':c.operation?.type==='complete_match'?'正在向 Challonge 提交赛果…':c.operation?.type==='finish'?'正在保存得分…':'正在保存…',false);
- let saved=false,quick=false;
+ let saved=false,quick=false,restore;
  try{
-  const reply=await api('command',request);
+  if(fastScore&&!retry)restore=showLocalFinish(request);
+  let reply;
+  try{reply=await api('command',request);}
+  finally{restore?.();}
   if(identity!==refreshIdentity()||pending!==request)return false;
   saved=true;pending=null;
   if(source&&c.operation?.type==='open_match')openedAwaitingRead=c.operation.matchId;
@@ -119,7 +148,7 @@ async function command(c){
   if(e.http)await refresh();return false;
  }finally{
   busy=false;markSaving(false);
-  if(quick)scheduleRead(partialRoom?200:650);
+  if(quick)scheduleRead(partialRoom?200:c.operation?.type==='finish'?3000:650);
   else if(source)scheduleRead(awaitingScoreRead?1000:6000);
   if(source){
    renderMatchDialogs();
@@ -137,16 +166,29 @@ function updateGrid(){if(!state)return;const cards=state.stadiums,root=$('#stadi
  if(key!==lastCall){if(!lastCall)announcedPersonalCalls.clear();const personal=$('#personal'),newCall=calls.some(c=>waiting(c)&&!announcedPersonalCalls.has(callKey(c)));personal.setAttribute('aria-live',newCall?'assertive':'polite');personal.replaceChildren();for(const c of calls){const isNewCall=waiting(c)&&!announcedPersonalCalls.has(callKey(c)),n=el('div',undefined,'call-alert');n.dataset.status=c.status||'called';n.setAttribute('role',isNewCall?'alert':'status');n.append(el('span',waiting(c)?'YOUR MATCH · 轮到你了':'YOUR MATCH IN PROGRESS · 你的比赛进行中'),el('b',place(c)));personal.append(n);if(waiting(c))announcedPersonalCalls.add(callKey(c));}lastCall=key;document.title=hasOwnCall?(calls.some(waiting)?'轮到你了':'你的比赛进行中')+' · Glory Go':'Glory Go';if(!hasOwnCall)announcedPersonalCalls.clear();}
 }
 function showReply(m){replyTo=m.id;$('#reply-label').textContent='回复 '+m.displayName+' · '+(m.text||m.emoteId);$('#reply-label').append(btn('×',()=>{$('#reply-label').hidden=true;replyTo=null;}));$('#reply-label').hidden=false;$('#text').focus();}
-function drawMessages(){const root=$('#messages'),oldHeight=root.scrollHeight,oldTop=root.scrollTop;root.replaceChildren();
+const messageTime=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'});
+let messageRows=new Map();
+function drawMessages(){const root=$('#messages'),oldHeight=root.scrollHeight,oldTop=root.scrollTop;
  const sorted=[...messages.values()].sort((a,b)=>BigInt(a.id)<BigInt(b.id)?-1:1),rows=historyMode?sorted.slice(0,120):sorted.slice(-120);messages=new Map(rows.map(m=>[m.id,m]));oldest=rows[0]?.id||null;
- for(const m of rows){const row=el('article',undefined,'message '+(m.kind==='system'?'system':''));row.dataset.message=m.id;
-  for(const b of m.badges)row.append(el('span',b,'badge'));row.append(el('span',m.displayName,'by'),el('time',new Date(m.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})));
+ const next=new Map(),nodes=[],viewer=state.viewer;
+ for(const m of rows){
+  const stamp=JSON.stringify([m,!!viewer,viewer?.accountId,viewer?.role,m.kind==='emote'?state.emotes:null]);
+  const old=messageRows.get(m.id);
+  if(old?.stamp===stamp){next.set(m.id,old);nodes.push(old.row);continue;}
+  const row=el('article',undefined,'message '+(m.kind==='system'?'system':''));row.dataset.message=m.id;
+  const when=new Date(m.createdAt);
+  for(const b of m.badges)row.append(el('span',b,'badge'));row.append(el('span',m.displayName,'by'),el('time',Number.isFinite(when.getTime())?messageTime.format(when):''));
   if(m.replyTo)row.append(el('span','↳ Reply #'+m.replyTo,'reply'));
   if(m.kind==='emote'&&!m.deleted){const e=state.emotes.find(e=>e.id===m.emoteId);row.append(el('span',e?.glyph||'[Emote unavailable]','emote'));}else row.append(el('span',m.text));
   const tools=el('span',undefined,'tools');if(state.viewer&&!m.deleted){tools.append(btn('回复',()=>showReply(m)),btn('举报',()=>command({type:'report',messageId:m.id})));}
-  if(['owner','admin','mc'].includes(state.viewer?.role))tools.append(btn('删除',()=>command({type:'moderate',action:'delete',messageId:m.id})));row.append(tools);root.append(row);
+  if(['owner','admin','mc'].includes(state.viewer?.role))tools.append(btn('删除',()=>command({type:'moderate',action:'delete',messageId:m.id})));row.append(tools);
+  next.set(m.id,{row,stamp});nodes.push(row);
  }
- if(!rows.length)root.append(el('p',"THE BATTLE DOESN'T END IN THE STADIUM.",'empty'));
+ messageRows=next;
+ if(!rows.length)root.replaceChildren(el('p',"THE BATTLE DOESN'T END IN THE STADIUM.",'empty'));
+ else if(root.children.length<=nodes.length&&Array.from(root.children).every((row,i)=>row===nodes[i])){
+  if(nodes.length>root.children.length)root.append(...nodes.slice(root.children.length));
+ }else root.replaceChildren(...nodes);
  if(scrollPinned)root.scrollTop=root.scrollHeight;else root.scrollTop=oldTop+(root.scrollHeight<oldHeight?root.scrollHeight-oldHeight:0);
 }
 function renderEmotes(){const root=$('#emotes');root.replaceChildren();for(const e of state.emotes){const b=btn(e.glyph,()=>sendEmote(e.id));b.title=e.name;root.append(b);}const recent=JSON.parse(localStorage.getItem('gg-br-recent-emotes')||'[]');$('#recent-emotes').replaceChildren();for(const id of recent.slice(0,6)){const e=state.emotes.find(e=>e.id===id);if(e)$('#recent-emotes').append(btn(e.glyph,()=>sendEmote(id)));}}
@@ -154,6 +196,8 @@ function sendEmote(id){const recent=JSON.parse(localStorage.getItem('gg-br-recen
 function refreshIdentity(){const identity=JSON.stringify([roomId,token,previewToken,role]);if(typeof resetPlayerBindingDraftForIdentity==='function')resetPlayerBindingDraftForIdentity(identity);return identity;}
 function refreshContext(){return JSON.stringify([refreshIdentity(),selectedGroup,competitionOffset,judgeMatchId||detailMatchId,matchOffset,memberOffset]);}
 async function refresh(){
+ // A focus/visibility event must not start an obsolete read during a write.
+ if(busy&&pending?.command.type==='source'&&pending.command.operation?.type==='finish')return;
  clearTimeout(pollTimer);
  const serial=++refreshSerial,identity=refreshIdentity(),context=refreshContext(),current=()=>serial===refreshSerial&&context===refreshContext();
  try{

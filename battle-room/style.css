@@ -30,3 +30,8 @@
 .side-viewpoint{font-size:10px!important;color:#91a2bb!important;line-height:1.5;text-align:center;margin:6px 0}.swap-sides{display:block;margin:6px auto 10px;padding:6px 12px;font-size:11px;background:#202c3d}.physical-side-label{display:block;color:#e7c77e;font-size:11px;font-weight:750;margin-bottom:3px}.physical-sides{font-size:11px;color:#d4bc86;line-height:1.5}.history-order{font-size:10px!important;line-height:1.5;color:#91a2bb!important}.battle-event time{font-size:9px;color:#8d9ab0;flex-shrink:0}@media(max-width:650px){.side-viewpoint{font-size:10px!important}.swap-sides{padding:6px 10px;margin-bottom:7px}.judge-player .physical-side-label{font-size:11px}}
 .stadium .stage-title{font-size:clamp(9px,2.8vw,11px);line-height:1.2;letter-spacing:0;white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
 .judge-quick-row>strong,.judge-meta,.assigned-stadium,.call-alert b{min-width:0;overflow-wrap:anywhere}
+#judge-feedback{min-height:2.25rem;display:flex;align-items:center;justify-content:center;gap:6px;line-height:1.35;flex-wrap:wrap;margin:0;overflow-wrap:anywhere}
+#judge-dialog .live-score strong{font-variant-numeric:tabular-nums}
+#judge-dialog .live-score strong[data-saving]{color:#ffe1a1;text-decoration:underline dotted;text-underline-offset:5px;text-decoration-thickness:2px}
+#judge-scoreboard[aria-busy="true"]{opacity:1}
+#judge-scoreboard[aria-busy="true"] button{opacity:.48;cursor:progress}

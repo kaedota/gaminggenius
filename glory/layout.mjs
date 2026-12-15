@@ -39,7 +39,7 @@ export function organizeTournament(root, tournament, options={}) {
   }
   if (chatFrame.dataset.tournament !== tournament.id) {
     chatFrame.dataset.tournament = tournament.id;
-    chatFrame.src = '/battle-room/?tournament=' + encodeURIComponent(tournament.id) + '&embed=1&v=20261215-stadium';
+    chatFrame.src = '/battle-room/?tournament=' + encodeURIComponent(tournament.id) + '&embed=1&v=20261215-instant';
   }
   chatContainer.id = 'view-chat';
   chatContainer.setAttribute('role', 'tabpanel');

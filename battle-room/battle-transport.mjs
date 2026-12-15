@@ -1,12 +1,12 @@
 import {apiConfiguration,gloryFetch} from '/glory/api-config.mjs?v=20261215-region';
 const actions=new Set(['state','heartbeat','command','identity','judge_claim','push_config','push_subscribe','push_unsubscribe']);
-export function createBattleAPI({getToken=()=>null,getPreviewToken=()=>null,getRoomId,fetchImpl=fetch,timeoutMs=action=>action==='command'?180000:25000}={}){
+export function createBattleAPI({getToken=()=>null,getPreviewToken=()=>null,getRoomId,fetchImpl=fetch,timeoutMs=(action,data)=>action==='command'&&!(data.fastScore===true&&data.command?.type==='source'&&data.command.operation?.type==='finish')?180000:25000}={}){
  // One in-memory copy of the last server projection. Never persist accounts,
  // names or scores locally or reuse the UI's mutable view as a server response.
  let previous=null;
  return async(action,data={})=>{
   if(!actions.has(action))throw Object.assign(Error('PRODUCTION_ACTION_UNAVAILABLE'),{http:true});
-  const {endpoint,publicKey}=apiConfiguration(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),typeof timeoutMs==='function'?timeoutMs(action):timeoutMs);
+  const {endpoint,publicKey}=apiConfiguration(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),typeof timeoutMs==='function'?timeoutMs(action,data):timeoutMs);
   try{
    const token=getToken(),input={...data,roomId:getRoomId(),scope:'room',action};
    const poll=action==='state'&&input.before==null;

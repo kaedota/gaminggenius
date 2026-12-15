@@ -5,8 +5,7 @@ import webpush from "npm:web-push@3.6.7";
 // backend/supabase/functions/gg-glory/postgres-repo.mjs
 function postgresRepository(sql2) {
   return { transaction: (fn) => sql2.begin(async (connection) => {
-    await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp");
-    await connection.unsafe("SET LOCAL statement_timeout='15000'");
+    await connection.unsafe("SET LOCAL search_path TO gg_glory_private, pg_temp; SET LOCAL statement_timeout='15000'");
     const tx = { query: async (text, values = []) => ({ rows: [...await connection.unsafe(text, values)] }) };
     return fn(tx);
   }), close: () => sql2.end({ timeout: 5 }) };
@@ -89,7 +88,17 @@ async function authenticateGG(header, { fetchImpl = fetch, skipDashboard = false
   if (!header) return null;
   if (!/^Bearer [A-Za-z0-9_.-]+$/.test(header) || header.length > 12e3) throw Error("AUTH_REQUIRED");
   const headers = { Authorization: header, apikey: publicKey };
-  const response = await fetchImpl(base + "/auth/v1/user", { headers, redirect: "error", signal: AbortSignal.timeout(8e3) });
+  const checkRole = async () => {
+    try {
+      const r = await fetchImpl(base + "/rest/v1/rpc/gg_session", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
+      if (r.ok) return await r.json();
+    } catch {
+    }
+    return null;
+  };
+  const userRead = fetchImpl(base + "/auth/v1/user", { headers, redirect: "error", signal: AbortSignal.timeout(8e3) });
+  const roleRead = skipDashboard ? checkRole() : null;
+  const response = await userRead;
   if (!response.ok) throw Error("AUTH_REQUIRED");
   const user = await response.json();
   if (!user.id || !user.email_confirmed_at) throw Error("VERIFIED_ACCOUNT_REQUIRED");
@@ -98,15 +107,8 @@ async function authenticateGG(header, { fetchImpl = fetch, skipDashboard = false
     aal = JSON.parse(Buffer.from(header.slice(7).split(".")[1], "base64url").toString()).aal || "aal1";
   } catch {
   }
-  let role = "player";
-  try {
-    const r = await fetchImpl(base + "/rest/v1/rpc/gg_session", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
-    if (r.ok) {
-      const account = await r.json();
-      if (account.user_id === user.id && ["owner", "admin"].includes(account.role)) role = account.role;
-    }
-  } catch {
-  }
+  const account = await (roleRead ?? checkRole());
+  const role = account?.user_id === user.id && ["owner", "admin"].includes(account.role) ? account.role : "player";
   let players = [], playersVerified = false;
   if (!skipDashboard) try {
     const r = await fetchImpl(base + "/rest/v1/rpc/gg_dashboard", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{}", redirect: "error", signal: AbortSignal.timeout(8e3) });
