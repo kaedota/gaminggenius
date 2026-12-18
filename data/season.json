@@ -321,6 +321,14 @@
       "slots": 66,
       "scoringProvenance": "Owner-approved 15 December Night Battle results, Challonge pgh4dtgv. Each of 66 slots earns 20/15/10/7/5 points for first, second, third, remaining Top 16 or participation. Slot points are combined once per player with best placement retained.",
       "resultsVerifiedAt": "2026-12-18"
+    },
+    "weekly-1222": {
+      "title": "GG’s First S1 Tournament",
+      "multiplier": 1,
+      "topCutSize": null,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade"
     }
   },
   "results": [
