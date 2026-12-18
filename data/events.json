@@ -889,5 +889,22 @@
     "homepageFilms": [
       "assets/videos/weekly-night-battle-20261215-promo.mp4"
     ]
+  },
+  {
+    "id": "weekly-1222",
+    "title": "GG’s First S1 Tournament",
+    "category": "beyblade",
+    "startDate": "2026-12-22",
+    "endDate": "2026-12-22",
+    "dateLabel": "22 DEC 2026",
+    "venue": "Gaming Genius Station · Klang, Setia Alam",
+    "description": "There can only be one first champion. Will it be you? ⚔️\n谁能拿下 GG 首场 Beyblade X S1 Tournament 冠军？",
+    "details": "Tuesday, 22 December 2026 · Registration 7:30 PM · Last call 8:25 PM · Battle starts 8:30 PM. RM18 per slot with a free drink. The top 3 win official S1 prizes. GG is adding CX-20 and CX-11 to the prize pool. Only the first 30 Bladers to register get S1 special stickers.\n\n12 月 22 日（星期二）晚上 7:30 报到，8:25 最后叫号，8:30 开赛。每个名额 RM18，含免费饮料。前三名可获 S1 官方奖品，GG 额外加码 CX-20 和 CX-11。S1 限定贴纸仅送给前 30 位报名的选手。\n\n3, 2, 1… LET IT RIP!",
+    "featured": false,
+    "registrationUrl": null,
+    "kind": "weekly",
+    "time": "8:30 PM",
+    "poster": "assets/posters/gg-s1-20261222.png",
+    "thumbnail": "assets/posters/gg-s1-20261222-thumb.jpg"
   }
 ]
