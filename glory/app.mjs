@@ -5,7 +5,7 @@ import './pwa.mjs';
 import {parseRoster} from './roster.mjs';
 import {renderTieBreakFields,renderTieBreakStatus,initializeTieBreakFields,tieBreaksFromForm,swissSaveNotice,swissRoundSummary,hasSwissChanges} from './tie-break-ui.mjs?v=20261214-four-ties';
 import {createAPI} from './transport.mjs?v=20261215-region';
-import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261215-region';
+import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261219-groups';
 import {organizeTournament} from './layout.mjs?v=20261219-responsive';
 const workspaceRoom=new URLSearchParams(location.search).get('room');
 if(workspaceRoom!==null){

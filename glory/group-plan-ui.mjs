@@ -25,6 +25,64 @@ function applySeedOrder(table,rows,order){
   if(rows.size!==order.length||order.every((id,i)=>body.rows[i]===rows.get(id)))return;
   body.replaceChildren(...order.map(id=>rows.get(id)));
 }
+// One row per entry. Group membership comes from the saved draft, never from
+// the A/B slot suffix. Filter the seed order the same way as moveGroupPosition.
+export function rosterColumns(labels, order, entries){
+  const byGroup=new Map(labels.map(label=>[label,[]]));
+  const pending=[];
+  for(const id of order){
+    const group=byGroup.get(entries.get(id).group);
+    (group || pending).push(id);
+  }
+  return pending.length ? [['',pending],...byGroup] : [...byGroup];
+}
+
+function showRosterColumns(table,labels,order,rows,entries){
+  const container=table.closest('.scroll');
+  const board=document.createElement('div');
+  board.className='roster-columns';
+  for(const [group,ids] of rosterColumns(labels,order,entries)){
+    const column=document.createElement('section');
+    column.className='roster-column';
+    column.dataset.group=group;
+    const title=group?'Group '+group:'待分组';
+    const heading=document.createElement('h3'),name=document.createElement('strong'),totals=document.createElement('span');
+    name.textContent=title;
+    heading.append(name,totals);
+    column.append(heading);
+    let count=0,checked=0;
+    if(ids.length){
+      const list=table.cloneNode(false),head=table.tHead.cloneNode(true);
+      list.setAttribute('aria-label',title+' 名单与签到');
+      head.rows[0].cells[1].textContent='组别 / 位置';
+      const body=document.createElement('tbody');
+      for(const id of ids){
+        const entry=entries.get(id),row=rows.get(id);
+        if(!entry.withdrawn){
+          count++;
+          if(entry.checkedIn)checked++;
+        }
+        const identity=entry.name+(entry.slot?' · '+entry.slot:'');
+        const checkin=row.cells[2].querySelector('button');
+        if(checkin)checkin.setAttribute('aria-label',(entry.checkedIn?'取消签到 ':'签到 ')+identity);
+        // Move the existing controls so check-in and selection keep their IDs and listeners.
+        body.append(row);
+      }
+      list.append(head,body);
+      column.append(list);
+    }else{
+      const empty=document.createElement('p');
+      empty.className='muted';
+      empty.textContent='暂未分配选手';
+      column.append(empty);
+    }
+    totals.textContent=count+' Slots · 已签到 '+checked;
+    board.append(column);
+  }
+  container.classList.add('roster-board');
+  container.closest('.card').classList.add('roster-card');
+  container.replaceChildren(board);
+}
 // Read-only prerequisites, never pairing or advancement. Only checked-in,
 // non-withdrawn Slots enter the engine; unconfirmed roster rows remain optional.
 export function previewReadiness(tournament){
@@ -75,6 +133,7 @@ export function decorateGroupPlanner(root, tournament) {
   const send = command => root.dispatchEvent(new CustomEvent('glory-group-command', {detail:native?{type:'organizer_plan',command}:command}));
   const selected=selections.get(tournament.id)||new Set();selections.set(tournament.id,selected);
   for(const id of selected)if(!entries.has(id))selected.delete(id);
+  const checkboxes=[];
   const selectionCount=document.createElement('span'),apply=document.createElement('button');
   const updateSelection=()=>{selectionCount.textContent='已选 '+selected.size+' Slots';apply.disabled=!selected.size;};
   table.querySelectorAll('tbody tr').forEach(row => {
@@ -83,6 +142,7 @@ export function decorateGroupPlanner(root, tournament) {
     if (!entry) return;
     rows.set(id, row);
     const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='slot-checkbox';checkbox.dataset.slotId=id;
+    checkboxes.push(checkbox);
     checkbox.setAttribute('aria-label','选择 '+entry.name+(entry.slot?' · '+entry.slot:''));checkbox.checked=selected.has(id);
     checkbox.onchange=()=>{if(checkbox.checked)selected.add(id);else selected.delete(id);updateSelection();};row.cells[0].prepend(checkbox);
     const cell = row.cells[1];
@@ -98,7 +158,12 @@ export function decorateGroupPlanner(root, tournament) {
       select.append(option);
     }
     select.value = entry.group || '';
-    select.onchange = () => send({type: 'group', id, group: select.value});
+    select.onchange = () => {
+      const group=select.value;
+      // Until the saved roster is read back, keep the select consistent with its column.
+      select.value=entry.group||'';
+      send({type:'group',id,group});
+    };
     cell.append(select);
     if (entry.group) {
       const peers = groups.get(entry.group);
@@ -106,16 +171,17 @@ export function decorateGroupPlanner(root, tournament) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'group-position';
         button.textContent = label;
-        button.setAttribute('aria-label', entry.name + ' 在 Group ' + entry.group + (direction < 0 ? ' 上移' : ' 下移'));
+        button.setAttribute('aria-label', entry.name + (entry.slot?' · '+entry.slot:'') + ' 在 Group ' + entry.group + (direction < 0 ? ' 上移' : ' 下移'));
         button.disabled = direction < 0 ? peers.first === id : peers.last === id;
         button.onclick = () => send({type: 'group_position', id, direction});
         cell.append(button);
       }
     }
   });
-  applySeedOrder(table,rows,order);
+  const split=labels.length>1 && table.tHead && rows.size===order.length;
+  if(!split)applySeedOrder(table,rows,order);
   const bulk=document.createElement('div');bulk.className='bulk-groupbar';
-  const selectMatching=predicate=>{selected.clear();for(const entry of tournament.entries)if(predicate(entry))selected.add(entry.id);for(const input of table.querySelectorAll('.slot-checkbox'))input.checked=selected.has(input.dataset.slotId);updateSelection();};
+  const selectMatching=predicate=>{selected.clear();for(const entry of tournament.entries)if(predicate(entry))selected.add(entry.id);for(const input of checkboxes)input.checked=selected.has(input.dataset.slotId);updateSelection();};
   for(const [text,predicate] of [['全选',()=>true],['清空选择',()=>false],['选中未分组',e=>!e.group&&!e.withdrawn],['选中所有 A Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='A'],['选中所有 B Slot',e=>(e.slot||/\s([AB])$/i.exec(e.name)?.[1]||'').toUpperCase()==='B']]){
     const button=document.createElement('button');button.type='button';button.textContent=text;button.onclick=()=>selectMatching(predicate);bulk.append(button);
   }
@@ -123,24 +189,29 @@ export function decorateGroupPlanner(root, tournament) {
   for(const group of labels){const option=document.createElement('option');option.value=group;option.textContent='Group '+group;destination.append(option);}
   apply.type='button';apply.textContent='批量设置组别';apply.onclick=()=>send({type:'group_batch',ids:[...selected],group:destination.value});
   bulk.append(selectionCount,destination,apply);updateSelection();table.closest('.scroll').before(bulk);
-  const info = document.createElement('div');
-  info.className = 'group-plan-summary';
-  for (const group of labels) {
-    const totals = groups.get(group);
-    const span = document.createElement('span');
-    span.textContent = 'Group ' + group + ' · ' + (totals?.count||0) + ' Slots · 已签到 ' + (totals?.checkedIn||0);
-    info.append(span);
+  const card=table.closest('.card');
+  if(split){
+    showRosterColumns(table,labels,order,rows,entries);
+  }else{
+    const info = document.createElement('div');
+    info.className = 'group-plan-summary';
+    for (const group of labels) {
+      const totals = groups.get(group);
+      const span = document.createElement('span');
+      span.textContent = 'Group ' + group + ' · ' + (totals?.count||0) + ' Slots · 已签到 ' + (totals?.checkedIn||0);
+      info.append(span);
+    }
+    const unassigned = document.createElement('span');
+    unassigned.textContent = '待分组 · ' + (groups.get('')?.count||0);
+    info.append(unassigned);
+    table.closest('.scroll').before(info);
+    table.querySelectorAll('th')[1].textContent = 'Group · 分组草稿 / 位置';
   }
-  const unassigned = document.createElement('span');
-  unassigned.textContent = '待分组 · ' + (groups.get('')?.count||0);
-  info.append(unassigned);
-  table.closest('.scroll').before(info);
-  table.querySelectorAll('th')[1].textContent = 'Group · 分组草稿 / 位置';
   const footer = document.createElement('div');
   const start = document.createElement('button');
   start.type = 'button'; start.dataset.source = apiGroups?'api_prepare':'prepare'; start.textContent = native||tournament.apiGroups?'更新分组 · 重新预览对手':'生成小组赛 · 预览对手';
   const message = document.createElement('p');
   message.className = 'muted';
   message.textContent = apiGroups?'批量分组、调整位置后，点击下方按钮。Challonge 会为各组生成真实对手；确认预览后，Glory Go 才开放叫号和录分。调整后需要重新生成预览，签到不会锁住组别。':'批量分组、调整位置后，点击下方按钮。系统检查连接、上传名单、保存真实分组并读回对手；确认预览后才开始比赛。签到不会锁住组别。';
-  footer.append(message,previewGuide(tournament),start);if(native){const review=document.createElement('button');review.type='button';review.dataset.source='native_review';review.textContent='核对并恢复上次中断';footer.append(review);} table.closest('.card').append(footer);
+  footer.append(message,previewGuide(tournament),start);if(native){const review=document.createElement('button');review.type='button';review.dataset.source='native_review';review.textContent='核对并恢复上次中断';footer.append(review);} card.append(footer);
 }

@@ -104,3 +104,63 @@ body.room-workspace{height:100dvh;display:flex;flex-direction:column;overflow:hi
   .glory-header .gg-site-toggle svg{display:none}
   .glory-header .glory-brand{font-size:14px}
 }
+
+/* Keep both groups visible together, including on phones. */
+.scroll.roster-board{overflow:visible}
+.roster-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px}
+.roster-column{--accent:var(--gold);min-width:0;container-type:inline-size;background:#151b24;border:1px solid #384151;border-radius:7px}
+.roster-column[data-group=""]{grid-column:1/-1;--accent:#bac4d2}
+.roster-column:nth-child(even of [data-group]:not([data-group=""])){--accent:#94c9ff}
+.roster-column h3{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:0;padding:11px 12px;background:#1d2633;border-top:3px solid var(--accent);border-radius:6px 6px 0 0}
+.roster-column h3 strong{color:var(--accent);font-size:16px}
+.roster-column h3 span{color:#ccd6e6;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.roster-column p{padding:12px;text-align:center}
+.roster-column .group-plan-table{table-layout:fixed;width:100%;min-width:0}
+.roster-column :is(th,td){padding:7px 9px;overflow-wrap:anywhere}
+.roster-column :is(th,td):nth-child(2){width:190px;white-space:nowrap}
+.roster-column :is(th,td):nth-child(3){width:116px;text-align:right;white-space:nowrap}
+.roster-column td:first-child{font-size:13px;font-weight:600}
+.roster-column td select{width:96px;min-width:0;min-height:34px;padding:5px;font-size:13px;vertical-align:middle}
+.roster-column td button{min-height:34px;min-width:32px;padding:5px 8px;margin:0 0 0 4px;vertical-align:middle}
+.roster-column .group-position,.roster-column [data-command="checkin"][data-value="false"]{background:#222e40;color:#dbe4ef;border-color:#3c4b61}
+.roster-column .group-position{font-size:15px}
+.roster-column .group-position:disabled{cursor:default;opacity:.35}
+.roster-column tr:last-child td{border-bottom:0}
+.roster-column tbody tr:hover{background:#1d2938}
+.roster-column tbody tr:has(.slot-checkbox:checked){background:#30291e;box-shadow:inset 3px 0 var(--gold)}
+.roster-column .slot-checkbox{cursor:pointer}
+@container (max-width:465px){
+  .roster-column thead{display:none}
+  .roster-column .group-plan-table,.roster-column tbody{display:block}
+  .roster-column tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:9px;border-bottom:1px solid #303b4b}
+  .roster-column td:nth-child(-n+3){display:block;width:auto;padding:0;border:0}
+  .roster-column td:first-child{grid-column:1/-1}
+  .roster-column td:nth-child(2){display:flex;gap:4px;white-space:normal}
+  .roster-column td select{flex:1}
+  .roster-column td .group-position{margin:0}
+}
+@container (max-width:295px){
+  .roster-column h3{padding:8px}
+  .roster-column h3 span{font-size:11px}
+  .roster-column tbody tr{grid-template-columns:minmax(0,1fr);padding:8px}
+  .roster-column td:nth-child(2){flex-wrap:wrap}
+  .roster-column td select{flex-basis:78px}
+  .roster-column td:nth-child(3){display:flex;align-items:center;justify-content:space-between;text-align:left}
+  .roster-column .slot-checkbox{margin-right:6px}
+}
+@container (max-width:166px){
+  .roster-column td select{flex-basis:100%}
+  .roster-column td .group-position{flex:1}
+}
+@media(max-width:760px){
+  .roster-columns{gap:8px}
+  .tournament-panel>.card.roster-card{padding:10px}
+  .roster-card .bulk-groupbar{gap:6px;padding:7px}
+  .roster-card .bulk-groupbar :is(select,button){padding:8px;min-height:36px;min-width:0}
+  .roster-card .bulk-groupbar span{flex-basis:100%}
+}
+@supports not (container-type:inline-size){
+  .roster-columns{grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}
+  .scroll.roster-board{overflow-x:auto}
+  .roster-column .group-plan-table{min-width:452px}
+}
