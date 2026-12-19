@@ -1722,7 +1722,8 @@ async function gloryTournamentCommand(tx, id2, actor, op, config, context2) {
   const before = context2?.before ?? await gloryState(tx, id2);
   if (!before) fail12("SOURCE_NOT_CONFIGURED");
   if (!tournamentControlReady(before)) fail12("TOURNAMENT_NOT_LIVE");
-  if ((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id2])).rows.length) fail12("CHALLONGE_SYNC_BUSY");
+  const syncBusy = context2?.syncBusy ?? (await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')", [id2])).rows.length;
+  if (syncBusy) fail12("CHALLONGE_SYNC_BUSY");
   const t = structuredClone(before);
   t.liveMatches ||= {};
   const m = matches(t).find((m2) => m2.id === op.matchId), admin = ["admin", "owner", "head_judge"].includes(actor.role);
@@ -2035,11 +2036,22 @@ async function readRawSource(tx, id2) {
 async function readSource(tx, id2) {
   return applyPlayerBindings(await readRawSource(tx, id2), await loadPlayerBindings(tx, id2));
 }
-async function readCommandSource(tx, id2) {
+async function readCommandChecks(tx, id2, actorId, requestId) {
+  const { rows: [checks] } = await tx.query(`SELECT
+   (SELECT jsonb_build_object('fingerprint',fingerprint,'result',result)
+    FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3) AS receipt,
+   EXISTS(SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')) AS sync_busy,
+   COALESCE(jsonb_agg(jsonb_build_object('entry_id',entry_id,'account_id',account_id,'player_id',player_id)
+     ORDER BY entry_id),'[]'::jsonb) AS bindings
+  FROM br_entry_bindings WHERE room_id=$1`, [id2, actorId, requestId]);
+  if (!Array.isArray(checks?.bindings) || typeof checks.sync_busy !== "boolean") throw Error("COMMAND_CHECKS_REQUIRED");
+  return checks;
+}
+async function readCommandSource(tx, id2, checks) {
   const before = await gloryState(tx, id2);
   if (!before) throw Error("EVENT_NOT_FOUND");
-  const bindings2 = await loadPlayerBindings(tx, id2), raw = snapshot(before);
-  return { before, bindings: bindings2, source: bindings2.length ? applyPlayerBindings(raw, bindings2) : raw };
+  const bindings2 = checks?.bindings ?? await loadPlayerBindings(tx, id2), raw = snapshot(before);
+  return { before, bindings: bindings2, syncBusy: checks?.sync_busy, source: bindings2.length ? applyPlayerBindings(raw, bindings2) : raw };
 }
 async function tournamentCommand(tx, id2, actor, command, config, context2) {
   return gloryTournamentCommand(tx, id2, actor, command, config, context2);
@@ -2221,10 +2233,10 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
       const command = input.command;
       sourcePermission(actor, command?.operation);
       const hash6 = createHash8("sha256").update(JSON.stringify(command)).digest("hex");
-      const receipt = (await tx.query("SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3", [id2, actor.id, input.requestId])).rows[0];
+      const checks = await readCommandChecks(tx, id2, actor.id, input.requestId), receipt = checks.receipt;
       let context2;
       if (actor.role === "judge") {
-        context2 = await readCommandSource(tx, id2);
+        context2 = await readCommandSource(tx, id2, checks);
         const permissionSource = context2.source, match2 = permissionSource.matches.find((m) => m.id === command.operation?.matchId), opening = command.operation?.type === "open_match";
         if (command.operation?.type === "complete_match" && hasAdministrativeResult(match2)) fail15("HEAD_JUDGE_REQUIRED");
         if (opening && !match2) fail15("MATCH_UNAVAILABLE");
@@ -2235,7 +2247,7 @@ function roomService(repo2, { allowAuthenticatedPreview = false, synchronizer = 
         if (receipt.fingerprint !== hash6) fail15("REQUEST_ID_REUSED");
         return receipt.result;
       }
-      context2 ??= await readCommandSource(tx, id2);
+      context2 ??= await readCommandSource(tx, id2, checks);
       const beforeSource = context2.source, beforeMatch = beforeSource.matches.find((m) => m.id === command.operation.matchId);
       validateScoreWrite(input, r, beforeSource, beforeMatch, actor);
       const { source: source2, match } = await tournamentCommand(tx, id2, actor, command.operation, r.config, context2), s = r.config.stadiums.find((s2) => s2.id === (match.stadiumId || beforeMatch?.stadiumId)), names = new Map(source2.entries.map((e) => [e.id, e.displayName]));
@@ -3127,7 +3139,8 @@ function createHandler(repo2, { key = "", authenticate = authenticateGG, push = 
       } else if (scope === "room" && ["command", "judge_claim"].includes(action) || scope === "glory" && ["command", "remote", "directory_update", "claim"].includes(action)) {
         for (const cacheKey of publicSnapshots.keys()) if (!id2 || cacheKey.startsWith(id2 + ":")) publicSnapshots.delete(cacheKey);
       }
-      if (notifications.enabled) waitUntil(notifications.flush(3));
+      const pointOnly = sourceWrite && ["finish", "void_finish"].includes(input.command.operation?.type);
+      if (notifications.enabled && !pointOnly) waitUntil(notifications.flush(3));
       return reply(result);
     } catch (error) {
       const safe = safeError(error);

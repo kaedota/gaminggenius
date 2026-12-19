@@ -96,8 +96,11 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    }else if((scope==='room'&&['command','judge_claim'].includes(action))||(scope==='glory'&&['command','remote','directory_update','claim'].includes(action))){
     for(const cacheKey of publicSnapshots.keys())if(!id||cacheKey.startsWith(id+':'))publicSnapshots.delete(cacheKey);
    }
-   // Background sends never roll back a score or keep a response pending.
-   if(notifications.enabled)waitUntil(notifications.flush(3));
+   // Finishes and corrections never enqueue a call. Avoid occupying the single
+   // SQL connection with a push scan between points. Calls still flush at once
+   // and room polling, heartbeats and other actions keep servicing retries.
+   const pointOnly=sourceWrite&&['finish','void_finish'].includes(input.command.operation?.type);
+   if(notifications.enabled&&!pointOnly)waitUntil(notifications.flush(3));
    return reply(result);
   }catch(error){const safe=safeError(error);return json(safe.status,safe.body);}
  };

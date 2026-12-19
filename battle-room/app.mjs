@@ -21,7 +21,36 @@ Object.assign(errorText,{GG_BATTLE_REQUEST_UNCERTAIN:'连接中断，结果尚�
 Object.assign(errorText,{BOTH_PLAYERS_REQUIRED:'请先分别确认两位选手已到场。',TARGET_NOT_REACHED:'尚未达到本场目标分数，不能结束比赛。',TARGET_ALREADY_REACHED:'已有选手达到目标分数，请核对后结束比赛。',BATTLE_COMPLETION_PENDING:'赛果正在同步核对，得分记录已保留，暂不能继续修改。',ARRIVAL_LOCKED:'已经开始计分，不能撤销到场记录。',PLAYER_ALREADY_PRESENT:'这位选手已经确认到场。',FINISH_ALREADY_VOIDED:'这次得分已经撤销，请查看最新得分过程。',CORRECTION_REASON_REQUIRED:'请填写不超过160字的更正原因。',BATTLE_NOT_OPEN:'请先点击 Play 打开本场比赛。'});
 function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;}
 function btn(text,fn){const n=el('button',text);n.type='button';n.onclick=fn;return n;}
-function note(text,retry=true){for(const root of [$('#feedback'),$('#control-feedback'),$('#room-feedback'),$('#match-feedback'),$('#judge-feedback')].filter(Boolean)){root.textContent=text;if(retry&&pending)root.append(btn(pending.command.type==='send'?'重试上次发送':'核对／重试上次操作',()=>{if(pending)command(pending.command);}));}}
+const feedbackRoots=()=>['#feedback','#control-feedback','#room-feedback','#match-feedback','#judge-feedback'].map($).filter(Boolean);
+let unsentNotice=null,requestIdentity=null;
+function showUnsent(){
+ if(!unsentNotice)return;
+ for(const root of feedbackRoots()){
+  const warning=el('span',unsentNotice,'control-status');
+  warning.append(btn('已核对',()=>{
+   unsentNotice=null;
+   for(const parent of feedbackRoots())for(const n of parent.querySelectorAll('.unsent-notice'))n.remove();
+  }));
+  warning.className+=' unsent-notice';root.append(warning);
+ }
+}
+function note(text,retry=true){
+ for(const root of feedbackRoots()){
+  root.textContent=text;
+  if(!retry||!pending)continue;
+  const request=pending,op=request.command.operation;
+  const m=op?.matchId?matchById(op.matchId):null;
+  const label=m?' · '+playerName(m,'a')+' vs '+playerName(m,'b'):'';
+  root.append(btn(request.command.type==='send'?'重试上次发送':'核对／重试上次操作'+label,()=>{
+   if(pending!==request||busy)return;
+   if(op?.matchId&&((judgeMatchId||detailMatchId)!==op.matchId||!$('#judge-dialog').open&&!$('#match-dialog').open)){
+    note('请在原对局核对上次操作后再重试。');activateRoom('competition');void showMatch(op.matchId);return;
+   }
+   void command(request.command);
+  }));
+ }
+ showUnsent();
+}
 const api=createBattleAPI({getToken:()=>token,getRoomId:()=>roomId});
 const push=matchPush({api,getToken:()=>token,button:$('#push-enable'),status:$('#push-status')});
 const directoryAPI=createGloryAPI({getToken:()=>token});
@@ -37,7 +66,8 @@ function changed(section,values){
 }
 function scheduleRead(delay=6000){
  clearTimeout(pollTimer);
- pollTimer=setTimeout(refresh,document.visibilityState==='visible'?delay:20000);
+ // Pause unattended polling. A visible tab always catches up on return.
+ if(document.visibilityState==='visible')pollTimer=setTimeout(refresh,delay);
 }
 // Only merge a projected, committed server result for this request. Never
 // invent scores, advance a round, or retry a timed-out write with a new ID.
@@ -71,39 +101,120 @@ function markSaving(on){
  }
  $('#send').disabled=on||!state?.viewer?.canChat;
 }
-// Only the active Judge sees a provisional delta. Never update the room
-// projection, shared score, history or completion controls before the receipt.
-function showLocalFinish(request){
- const op=request.command.operation,m=state?.matchDetail,b=m?.battle;
- if(op?.type!=='finish'||!request.scoreVersion||request.scoreVersion!==m?.scoreVersion||
-    !$('#judge-dialog').open||judgeMatchId!==op.matchId||m.id!==op.matchId||
-    !canJudgeMatch(m)||!b?.enabled||b.completed||b.administrativeResult||b.targetReached||
-    !arrived(b,'a')||!arrived(b,'b')||!['a','b'].includes(op.side)||!Object.hasOwn(finishPoints,op.finish))return;
- const current=battleScore(m,op.side),delta=finishPoints[op.finish];
- const line=$('#judge-scoreboard').querySelector('.live-score');
- const value=Array.from(line?.children||[]).find(n=>n.dataset.side===op.side);
- if(!value||!Number.isSafeInteger(current)||current<0||value.textContent!==String(current))return;
- const total=current+delta,feedback=$('#judge-feedback');
- value.textContent=String(total);
- value.dataset.saving='true';
- feedback.textContent=playerName(m,op.side)+' · '+finishNames[op.finish]+' +'+delta+' · '+total+' 分（保存中）';
- const slow=setTimeout(()=>{
-  if(pending===request&&judgeMatchId===m.id&&value.dataset.saving)
-   feedback.textContent=playerName(m,op.side)+' +'+delta+' · 等待服务器确认，请勿重复计分';
- },1800);
- return ()=>{
-  clearTimeout(slow);
-  delete value.dataset.saving;
-  value.textContent=String(current);
+// The panel may collect the next Finish (or the other player's arrival)
+// while a save is in flight. Nothing speculative enters state or the public board.
+// Every following write requires the preceding receipt and its NEW scoreVersion.
+let acceptJudgeTap=null,recentFinish=null;
+function repeatedFinish(c){
+ const op=c?.operation,m=state?.matchDetail,r=recentFinish;
+ return c?.type==='source'&&op?.type==='finish'&&r&&m?.id===op.matchId&&m.id===r.op.matchId&&
+   m.scoreVersion===r.version&&m.stadiumId===r.stadiumId&&refreshIdentity()===r.identity&&
+   op.side===r.op.side&&op.finish===r.op.finish&&Date.now()-r.at<900;
+}
+function allowedJudgeTap(op,m){
+ const b=m?.battle;
+ if(!m||!op||op.matchId!==m.id||!['a','b'].includes(op.side)||!m.stadiumId||
+    !$('#judge-dialog').open||judgeMatchId!==m.id||!canJudgeMatch(m)||!b?.enabled||
+    b.completed||b.targetReached||b.administrativeResult||['pending','syncing','needs_review'].includes(b.syncState))return false;
+ if(op.type==='arrival')return op.present===true&&!arrived(b,op.side);
+ return op.type==='finish'&&arrived(b,'a')&&arrived(b,'b')&&Object.hasOwn(finishPoints,op.finish);
+}
+function stageJudgeTaps(request,series,identity){
+ const op=request.command.operation,m=state.matchDetail;
+ if(!request.scoreVersion||request.scoreVersion!==m?.scoreVersion||!allowedJudgeTap(op,m))return;
+ const root=$('#judge-scoreboard'),line=root.querySelector('.live-score');
+ const fields=Object.fromEntries(Array.from(line?.children||[]).map(n=>[n.dataset.side,n]));
+ const base={a:battleScore(m,'a'),b:battleScore(m,'b')},target=m.battle.target||4;
+ if(!Number.isSafeInteger(target)||target<1||['a','b'].some(side=>
+    !Number.isSafeInteger(base[side])||base[side]<0||base[side]>=target||fields[side]?.textContent!==String(base[side])))return;
+ const eligible=op.type==='finish'?'finish':'arrival';
+ const buttons=Array.from(root.querySelectorAll('button')).filter(n=>n.dataset.tap===eligible&&!n.disabled);
+ if(!buttons.length)return;
+ const feedback=$('#judge-feedback'),ordered=[op,...series.followers.map(c=>c.operation)];
+ const totals={...base},present=new Set(),atTarget=()=>totals.a>=target||totals.b>=target;
+ const add=item=>{if(eligible==='finish')totals[item.side]+=finishPoints[item.finish];else present.add(item.side);};
+ for(const item of ordered)add(item);
+ if(!series.lastTap)series.lastTap={op,at:Date.now()};
+ // Keep all other controls locked, including swap, corrections and completion.
+ root.inert=false;
+ for(const n of root.querySelectorAll('button'))n.disabled=true;
+ for(const n of root.querySelectorAll('.administrative-controls'))n.inert=true;
+ function draw(slow=false){
+  const last=ordered.at(-1);
+  for(const [side,field] of Object.entries(fields)){
+   if(totals[side]!==base[side]){field.textContent=String(totals[side]);field.dataset.saving='true';}
+  }
+  for(const button of buttons){
+   button.disabled=atTarget()||present.has(button.dataset.side);
+   if(present.has(button.dataset.side))button.textContent='到场确认中…';
+  }
+  const detail=eligible==='finish'?finishNames[last.finish]+' +'+finishPoints[last.finish]+' · '+totals[last.side]+' 分':'确认到场';
+  feedback.textContent=playerName(m,last.side)+' · '+detail+'（'+(ordered.length>1?ordered.length+' 笔':'')+
+   (slow?'等待确认，请勿重复点击':'保存中')+'）';
+ }
+ acceptJudgeTap=c=>{
+  const next=c?.operation,prev=series.lastTap;
+  if(c?.type!=='source'||next?.type!==eligible||!allowedJudgeTap(next,m)||atTarget()||present.has(next.side)||
+     pending!==request||identity!==refreshIdentity()||state.matchDetail!==m)return;
+  const now=Date.now();
+  if(prev.op.side===next.side&&prev.op.finish===next.finish&&now-prev.at<900)return;
+  series.lastTap={op:next,at:now};series.followers.push(c);ordered.push(next);add(next);draw();
  };
+ draw();
+ const slow=setTimeout(()=>{if(pending===request&&judgeMatchId===m.id)draw(true);},1800);
+ return ()=>{
+  clearTimeout(slow);acceptJudgeTap=null;
+  for(const [side,field] of Object.entries(fields)){delete field.dataset.saving;field.textContent=String(base[side]);}
+  for(const button of buttons){button.disabled=true;if(eligible==='arrival')button.textContent='确认到场';}
+  root.inert=true;stamps.delete('dialog');
+ };
+}
+function canContinueJudgeTaps(request,before,after,identity){
+ const op=request.command.operation;
+ if(!request.scoreVersion||identity!==refreshIdentity()||!validScoreVersion(after?.scoreVersion)||
+    before.stadiumId!==after.stadiumId||before.battle.target!==after.battle.target||
+    physicalOrder(before).left!==physicalOrder(after).left)return false;
+ for(const side of ['a','b']){
+  const points=op.type==='finish'&&op.side===side?finishPoints[op.finish]:0;
+  if(battleScore(after,side)!==battleScore(before,side)+points||
+     arrived(after.battle,side)!==(arrived(before.battle,side)||op.type==='arrival'&&op.side===side))return false;
+ }
+ return true;
 }
 let awaitingScoreRead=false,waitingRevision=null;
 async function command(c){
- if(busy)return;
+ if(busy){acceptJudgeTap?.(c);return;}
+ if(!pending&&repeatedFinish(c))return false;
+ if(pending&&requestIdentity!==refreshIdentity()){
+  pending=null;note('登录已变化，请核对最新赛况。上次操作不会自动重试。',false);await refresh();return false;
+ }
+ const series={followers:[],lastTap:null,receipt:null};
+ for(;;){
+  series.receipt=null;
+  const ok=await submitCommand(c,series);
+  if(!series.followers.length)return ok;
+  const receipt=series.receipt,next=series.followers[0];
+  if(!ok||!receipt||busy||pending||awaitingScoreRead||receipt.identity!==refreshIdentity()||
+     appliedRefreshIdentity!==receipt.identity||state.matchDetail?.scoreVersion!==receipt.version||
+     !allowedJudgeTap(next.operation,state.matchDetail)){
+   const count=series.followers.length;
+   const details=series.followers.map(({operation:op})=>{
+    const m=matchById(op.matchId),name=m?playerName(m,op.side):op.side.toUpperCase();
+    return name+' '+(finishNames[op.finish]||'确认到场');
+   }).join('、');
+   unsentNotice='后续 '+count+' 笔未提交（'+details+'），请核对原场次。';
+   showUnsent();
+   return false;
+  }
+  c=series.followers.shift();
+ }
+}
+async function submitCommand(c,series){
  if(awaitingScoreRead){note('已保存，正在重新读取最新比分，请勿重复计分。',false);await refresh();return false;}
  if(pending&&JSON.stringify(pending.command)!==JSON.stringify(c)){note('上一项操作结果尚未确认，请先重试原操作。');return false;}
  const source=c.type==='source',fastScore=source&&quickOps.has(c.operation?.type),retry=!!pending;
  if(!pending){
+  requestIdentity=refreshIdentity();
   const id=source?c.operation?.matchId:null;
   const version=fastScore&&versionedOps.has(c.operation?.type)&&state.matchDetail?.id===id&&
    id===(judgeMatchId||detailMatchId)&&appliedRefreshIdentity===refreshIdentity()?state.matchDetail.scoreVersion:null;
@@ -118,7 +229,8 @@ async function command(c){
  note(c.type==='send'?'发送中…':c.operation?.type==='complete_match'?'正在向 Challonge 提交赛果…':c.operation?.type==='finish'?'正在保存得分…':'正在保存…',false);
  let saved=false,quick=false,restore;
  try{
-  if(fastScore&&!retry)restore=showLocalFinish(request);
+  const before=state?.matchDetail;
+  if(fastScore&&!retry)restore=stageJudgeTaps(request,series,identity);
   let reply;
   try{reply=await api('command',request);}
   finally{restore?.();}
@@ -132,7 +244,14 @@ async function command(c){
    if((c.replyTo||null)===replyTo){replyTo=null;$('#reply-label').hidden=true;}
   }
   quick=acceptScore(reply?.scoreUpdate,request,identity);
-  if(quick){note('');return true;}
+  if(quick){
+   if(restore&&canContinueJudgeTaps(request,before,state.matchDetail,identity)){
+    series.receipt={identity,version:state.matchDetail.scoreVersion};
+    if(!series.followers.length&&c.operation.type==='finish')
+     recentFinish={...series.lastTap,...series.receipt,stadiumId:before.stadiumId};
+   }
+   note('');return true;
+  }
   awaitingScoreRead=source;
   waitingRevision=fastScore?String(request.expected):null;
   waitingForScore=request.scoreVersion&&['finish','void_finish','call_player','swap_sides'].includes(c.operation?.type)
@@ -197,7 +316,7 @@ function refreshIdentity(){const identity=JSON.stringify([roomId,token,previewTo
 function refreshContext(){return JSON.stringify([refreshIdentity(),selectedGroup,competitionOffset,judgeMatchId||detailMatchId,matchOffset,memberOffset]);}
 async function refresh(){
  // A focus/visibility event must not start an obsolete read during a write.
- if(busy&&pending?.command.type==='source'&&pending.command.operation?.type==='finish')return;
+ if(busy&&pending?.command.type==='source'&&['finish','arrival'].includes(pending.command.operation?.type))return;
  clearTimeout(pollTimer);
  const serial=++refreshSerial,identity=refreshIdentity(),context=refreshContext(),current=()=>serial===refreshSerial&&context===refreshContext();
  try{
@@ -230,7 +349,10 @@ async function refresh(){
  }catch(e){if(current()){$('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
  finally{if(serial===refreshSerial)scheduleRead(awaitingScoreRead?1400:6000);}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refresh();});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='visible')void refresh();
+ else clearTimeout(pollTimer);
+});
 const finishNames={spin:'Spin Finish',over:'Over Finish',burst:'Burst Finish',xtreme:'Xtreme Finish',draw:'Draw'},finishPoints={spin:1,over:2,burst:2,xtreme:3};
 const rulingNames={no_show:'缺席判负',withdrawal:'弃权',disqualification:'取消资格 / DQ'};
 let administrativeDraft=null;
@@ -396,9 +518,9 @@ function renderJudgeDialog(m){
  const sides=physicalOrder(m);root.append(el('p','左右以 Judge 面向 Stadium 的视角为准。默认按名单顺序，Judge 核对后换位。','side-viewpoint'));
  const swapAllowed=allowed&&b.canSwapSides===true&&!b.completed&&!b.targetReached&&!['pending','syncing','needs_review'].includes(b.syncState),swap=btn('交换左右位置',async()=>{if(!swapAllowed||busy||pending)return;swap.disabled=true;await command({type:'source',operation:{type:'swap_sides',matchId:m.id}});});swap.className='swap-sides';swap.title='仅交换实际站位，选手身份及比分不变';swap.disabled=busy||!!pending||!swapAllowed;root.append(swap);
  const score=el('div',undefined,'live-score'),columns=el('div',undefined,'judge-players');
- for(const [position,side]of [['left',sides.left],['right',sides.right]]){const panel=el('section',undefined,'judge-player');panel.dataset.side=side;panel.dataset.position=position;panel.append(el('span',position==='left'?'左侧':'右侧','physical-side-label'),el('h3',playerName(m,side)));const value=el('strong',battleScore(m,side)??0);value.dataset.side=side;value.setAttribute('aria-label',playerName(m,side)+' 比分');score.append(value);const present=arrived(b,side),arrival=btn(present?'✓ 已到场':'确认到场',()=>command({type:'source',operation:{type:'arrival',matchId:m.id,side,present:true}}));arrival.setAttribute('aria-label',playerName(m,side)+' 确认到场');arrival.disabled=busy||!!pending||!allowed||present||!!b.administrativeResult;panel.append(arrival);
+ for(const [position,side]of [['left',sides.left],['right',sides.right]]){const panel=el('section',undefined,'judge-player');panel.dataset.side=side;panel.dataset.position=position;panel.append(el('span',position==='left'?'左侧':'右侧','physical-side-label'),el('h3',playerName(m,side)));const value=el('strong',battleScore(m,side)??0);value.dataset.side=side;value.setAttribute('aria-label',playerName(m,side)+' 比分');score.append(value);const present=arrived(b,side),arrival=btn(present?'✓ 已到场':'确认到场',()=>command({type:'source',operation:{type:'arrival',matchId:m.id,side,present:true}}));arrival.dataset.tap='arrival';arrival.dataset.side=side;arrival.setAttribute('aria-label',playerName(m,side)+' 确认到场');arrival.disabled=busy||!!pending||!allowed||present||!!b.administrativeResult;panel.append(arrival);
   if(!present){const call=btn('叫号',()=>command({type:'source',operation:{type:'call_player',matchId:m.id,side}}));call.setAttribute('aria-label','叫号 '+playerName(m,side));call.disabled=busy||!!pending||!allowed||!!b.administrativeResult;panel.append(call);}
-  const finishGrid=el('div',undefined,'finish-buttons');for(const finish of ['spin','over','burst','xtreme']){const button=btn(finishNames[finish]+' +'+finishPoints[finish],()=>command({type:'source',operation:{type:'finish',matchId:m.id,side,finish}}));button.setAttribute('aria-label',playerName(m,side)+' '+finishNames[finish]);button.disabled=busy||!!pending||!active;finishGrid.append(button);}panel.append(finishGrid);columns.append(panel);
+  const finishGrid=el('div',undefined,'finish-buttons');for(const finish of ['spin','over','burst','xtreme']){const button=btn(finishNames[finish]+' +'+finishPoints[finish],()=>command({type:'source',operation:{type:'finish',matchId:m.id,side,finish}}));button.dataset.tap='finish';button.dataset.side=side;button.setAttribute('aria-label',playerName(m,side)+' '+finishNames[finish]);button.disabled=busy||!!pending||!active;finishGrid.append(button);}panel.append(finishGrid);columns.append(panel);
  }root.append(score,columns);if(!b.administrativeResult&&(!arrived(b,'a')||!arrived(b,'b')))root.append(el('p','双方确认到场后自动进入比赛，并开放 Finish 计分。','control-status'));
  if(head&&allowed&&!b.completed&&!['pending','syncing','needs_review'].includes(b.syncState))renderAdministrativeControls(root,m,b);
  const end=btn('比赛结束',async()=>{if(!confirm('确认按'+(b.administrativeResult?'行政判决':'得分记录')+'结束比赛，并提交 '+playerName(m,'a')+' '+battleScore(m,'a')+' – '+playerName(m,'b')+' '+battleScore(m,'b')+'？'))return;await command({type:'source',operation:{type:'complete_match',matchId:m.id,confirmed:true}});});end.className='complete-battle';end.disabled=busy||!!pending||!allowed||b.canComplete!==true||!!b.administrativeResult&&!head;end.hidden=b.canComplete!==true;root.append(end);

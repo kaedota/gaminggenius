@@ -40,7 +40,10 @@ async function saveLocalBattle(tx,t,actor,op){
 }
 export async function gloryTournamentCommand(tx,id,actor,op,config,context){
  const before=context?.before??await gloryState(tx,id);if(!before)fail('SOURCE_NOT_CONFIGURED');if(!tournamentControlReady(before))fail('TOURNAMENT_NOT_LIVE');
- if((await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length)fail('CHALLONGE_SYNC_BUSY');
+ // Only the locked room service supplies this context. Other callers still
+ // query the journal directly. Never derive this guard from the operation.
+ const syncBusy=context?.syncBusy??(await tx.query("SELECT 1 FROM glory_sync_ops WHERE event_id=$1 AND stage IN ('pending','needs_review')",[id])).rows.length;
+ if(syncBusy)fail('CHALLONGE_SYNC_BUSY');
  const t=structuredClone(before);t.liveMatches||={};const m=matches(t).find(m=>m.id===op.matchId),admin=['admin','owner','head_judge'].includes(actor.role);
  if(!m?.a||!m.b||m.status!=='pending')fail('MATCH_UNAVAILABLE');
  if(m.stage==='swiss'&&Number(m.round)>t.swissRounds)fail('CHALLONGE_SWISS_EXTRA_ROUND');

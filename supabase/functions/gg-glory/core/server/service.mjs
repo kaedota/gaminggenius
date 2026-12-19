@@ -6,7 +6,7 @@ import {gloryState} from '../glory/store.mjs';
 import {createHash} from 'node:crypto';
 import {configureStadiums,projectStadiums,personalCall} from '../stadiums.mjs';
 import {OFFICIAL_EMOTES,requireChat,validateMessage,publicMessage} from '../chat.mjs';
-import {readSource,readRawSource,readCommandSource,tournamentCommand} from './source-adapter.mjs';
+import {readSource,readRawSource,readCommandChecks,readCommandSource,tournamentCommand} from './source-adapter.mjs';
 import {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEntryIds,listPlayerBindings,bindPlayerEntries,canManagePlayerBindings} from './player-bindings.mjs';
 import {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides} from '../battle-scoring.mjs';
 import {resolveOpenStadium,openStadiumIndex,requireBattleJudge} from './stadium-control.mjs';
@@ -116,10 +116,10 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   const result=await repo.transaction(async tx=>{
    const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
    const command=input.command;sourcePermission(actor,command?.operation);const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
-   const receipt=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
+   const checks=await readCommandChecks(tx,id,actor.id,input.requestId),receipt=checks.receipt;
    let context;
    if(actor.role==='judge'){
-    context=await readCommandSource(tx,id);
+    context=await readCommandSource(tx,id,checks);
     const permissionSource=context.source,match=permissionSource.matches.find(m=>m.id===command.operation?.matchId),opening=command.operation?.type==='open_match';
     if(command.operation?.type==='complete_match'&&hasAdministrativeResult(match))fail('HEAD_JUDGE_REQUIRED');
     if(opening&&!match)fail('MATCH_UNAVAILABLE');
@@ -127,7 +127,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
     if(!stadium||![stadium.assignedJudge,stadium.backupJudge].includes(actor.id))fail('JUDGE_NOT_ASSIGNED');
    }
    if(receipt){if(receipt.fingerprint!==hash)fail('REQUEST_ID_REUSED');return receipt.result;}
-   context??=await readCommandSource(tx,id);
+   context??=await readCommandSource(tx,id,checks);
    const beforeSource=context.source,beforeMatch=beforeSource.matches.find(m=>m.id===command.operation.matchId);
    validateScoreWrite(input,r,beforeSource,beforeMatch,actor);
    const {source,match}=await tournamentCommand(tx,id,actor,command.operation,r.config,context),s=r.config.stadiums.find(s=>s.id===(match.stadiumId||beforeMatch?.stadiumId)),names=new Map(source.entries.map(e=>[e.id,e.displayName]));

@@ -6,10 +6,10 @@ import {parseRoster} from './roster.mjs';
 import {renderTieBreakFields,renderTieBreakStatus,initializeTieBreakFields,tieBreaksFromForm,swissSaveNotice,swissRoundSummary,hasSwissChanges} from './tie-break-ui.mjs?v=20261214-four-ties';
 import {createAPI} from './transport.mjs?v=20261215-region';
 import {decorateGroupPlanner,previewReadiness} from './group-plan-ui.mjs?v=20261215-region';
-import {organizeTournament} from './layout.mjs?v=20261215-instant';
+import {organizeTournament} from './layout.mjs?v=20261219-responsive';
 const workspaceRoom=new URLSearchParams(location.search).get('room');
 if(workspaceRoom!==null){
- const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261215-instant');
+ const {mountRoomWorkspace}=await import('./room-workspace.mjs?v=20261219-responsive');
  mountRoomWorkspace(workspaceRoom);
 }else if(!location.hash&&new URLSearchParams(location.search).get('manage')!=='1'){
  const {mountLobby}=await import('./lobby.mjs?v=20261214-player-sides');await mountLobby();
@@ -212,12 +212,24 @@ $('#content').addEventListener('change',event=>{if(event.target.name==='format'&
 let latestLocalRoomRevision=null,localRoomRefreshBusy=false;
 function localScoreView(){return pageMode==='tournament'&&['groups','finals','standings'].includes(document.querySelector('.tournament-tabs [aria-selected="true"]')?.dataset.tab);}
 async function refreshLocalRoom(legacyTick=false){
- if(busy||localRoomRefreshBusy||unsavedSwiss(true)||!current||!localScoreView())return;
+ if(!token||!current||current.state.id!==location.hash.slice(1)||!localScoreView())return;
  if(legacyTick){
-  if(!token||!current.state.sourceSlug||current.state.apiGroups||current.state.id!==location.hash.slice(1)||document.visibilityState!=='visible'||document.activeElement?.matches('input,textarea,select'))return;
- }else if(latestLocalRoomRevision?.roomId!==current.state.id||!/^\d{1,30}$/.test(String(current.revision))||BigInt(latestLocalRoomRevision.revision)<=BigInt(current.revision))return;
+  if(!current.state.sourceSlug||current.state.apiGroups||document.visibilityState!=='visible'||document.activeElement?.matches('input,textarea,select'))return;
+ }else{
+  if(latestLocalRoomRevision?.roomId!==current.state.id||!/^\d{1,30}$/.test(String(current.revision))||BigInt(latestLocalRoomRevision.revision)<=BigInt(current.revision))return;
+  // The embedded Battle Room can keep reporting revisions while this tab is
+  // hidden. Remember the latest one instead of reloading the whole tournament.
+  if(document.visibilityState!=='visible'){latestLocalRoomRevision.deferred=true;return;}
+ }
+ if(busy||localRoomRefreshBusy||unsavedSwiss(true))return;
  localRoomRefreshBusy=true;
- try{await load({background:true});}finally{localRoomRefreshBusy=false;}
+ try{await load({background:true});}finally{localRoomRefreshBusy=false;resumeDeferredRoomRead();}
+}
+function resumeDeferredRoomRead(){
+ if(localRoomRefreshBusy||!latestLocalRoomRevision?.deferred||document.visibilityState!=='visible')return;
+ latestLocalRoomRevision.deferred=false;
+ if(document.activeElement?.matches('input,textarea,select'))return;
+ void refreshLocalRoom();
 }
 window.addEventListener('message',event=>{
  const data=event.data;
@@ -227,6 +239,7 @@ window.addEventListener('message',event=>{
  if(latestLocalRoomRevision?.roomId!==data.roomId||BigInt(data.revision)>BigInt(latestLocalRoomRevision.revision))latestLocalRoomRevision={roomId:data.roomId,revision:String(data.revision)};
  void refreshLocalRoom();
 });
+document.addEventListener('visibilitychange',resumeDeferredRoomRead);
 $('#content').addEventListener('glory-view-change',()=>void refreshLocalRoom());
 $('#content').addEventListener('click',event=>{
  const workspace=event.target.closest('[data-open-workspace]');

@@ -34,4 +34,5 @@
 #judge-dialog .live-score strong{font-variant-numeric:tabular-nums}
 #judge-dialog .live-score strong[data-saving]{color:#ffe1a1;text-decoration:underline dotted;text-underline-offset:5px;text-decoration-thickness:2px}
 #judge-scoreboard[aria-busy="true"]{opacity:1}
-#judge-scoreboard[aria-busy="true"] button{opacity:.48;cursor:progress}
+#judge-scoreboard[aria-busy="true"] button:disabled,#judge-scoreboard[inert] button{opacity:.48;cursor:progress}
+#judge-scoreboard .finish-buttons button{touch-action:manipulation}
