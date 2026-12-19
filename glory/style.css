@@ -61,3 +61,46 @@ body.room-workspace{height:100dvh;display:flex;flex-direction:column;overflow:hi
 .stadium-names span:first-child{color:#f4d28b;border-color:#876631;background:#261f14}
 .stadium-names small{color:#efba83}
 @media(max-width:520px){.stadium-names{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.stadium-names span:first-child{grid-column:1/-1}.stadium-names span{justify-content:center;padding:6px 3px;font-size:11px}}
+
+/* Keep the site menu outside main so the lobby and room can replace their own views. */
+.glory-header{gap:12px;padding-block:10px;border-bottom-color:#303642}
+.glory-header .glory-brand{display:inline-flex;flex:none;align-items:center;gap:8px;font-size:18px;letter-spacing:-.02em}
+.glory-brand img{display:block;object-fit:contain}
+.glory-header button{flex:none;margin:0;min-height:38px;white-space:nowrap}
+.glory-header .install-glory,.glory-header .gg-site-toggle{background:#181e29;color:#f5d9a4;border:1px solid #58492f}
+.glory-header .gg-site-toggle{display:none;align-items:center;gap:6px;padding:8px 11px}
+.glory-header :is(.glory-brand,button):focus-visible,#gg-site-pages a:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+#gg-site-pages{display:flex;flex:1 1 auto;align-items:center;justify-content:center;flex-wrap:nowrap;position:static;inset:auto;width:auto;min-width:0;max-width:none;height:auto;min-height:0;max-height:none;margin:0;padding:0;gap:1px;border:0;background:transparent;overflow-x:auto}
+#gg-site-pages a{display:flex;flex:none;align-items:center;min-height:40px;padding:0 clamp(6px, .62vw, 11px);border-radius:5px;color:#d6deeb;text-decoration:none;white-space:nowrap;font-size:13px;font-weight:650}
+#gg-site-pages a[aria-current]{display:none}
+#gg-site-pages a:last-child{color:#f2ca80}
+#gg-site-pages a:hover,#gg-site-pages a:focus-visible,.glory-header :is(.gg-site-toggle,.install-glory):hover{color:#ffdb95;background:#2a2419}
+@media(max-width:1159px){
+  /* Without popover support the links remain in a scrollable row. */
+  .glory-header{flex-wrap:wrap;gap:8px}
+  .glory-header .glory-brand{margin-right:auto}
+  #gg-site-pages{order:5;flex-basis:100%;justify-content:flex-start}
+  @supports selector(:popover-open){
+    .glory-header .gg-site-toggle{display:inline-flex}
+    #gg-site-pages:not(:popover-open){display:none}
+    #gg-site-pages:popover-open{
+      display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:4px;
+      position:fixed;inset:68px 10px auto auto;width:min(344px,calc(100vw - 20px));
+      max-height:calc(100dvh - 80px);padding:8px;background:#111720;overflow:auto;
+      border:1px solid #3e4859;border-radius:10px;box-shadow:0 14px 38px #0008
+    }
+    #gg-site-pages:popover-open a{display:flex;min-height:44px;padding:8px 11px;background:#192230;white-space:normal}
+    #gg-site-pages:popover-open a:is(:hover,:focus-visible,[aria-current]){color:#f6cd81;background:#2b251b}
+  }
+}
+@media(max-width:650px){
+  .glory-header{gap:6px;padding:8px}
+  .glory-header .glory-brand{gap:5px;font-size:15px}
+  .glory-brand img{width:36px;height:30px}
+  .glory-header :is(.gg-site-toggle,#refresh,.install-glory){min-height:40px;padding:7px 9px}
+}
+@media(max-width:379px){
+  .glory-header :is(.gg-site-toggle,#refresh,.install-glory){padding-inline:7px}
+  .glory-header .gg-site-toggle svg{display:none}
+  .glory-header .glory-brand{font-size:14px}
+}
