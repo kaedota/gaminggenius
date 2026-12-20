@@ -329,6 +329,16 @@
       "scoringMode": "final-event",
       "eligible": true,
       "discipline": "beyblade"
+    },
+    "year-end-mega-battle-20261226": {
+      "title": "GG YEAR-END MEGA BATTLE",
+      "multiplier": 2,
+      "topCutSize": 32,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade",
+      "allowFinalPoints": true,
+      "scoringProvenance": "GG × PeBS scoring. Each attended slot earns its single highest applicable award (40/30/20/14/10 after doubling). Consolidate once per player as final_points, with no additional multiplier or separate session awards."
     }
   },
   "results": [

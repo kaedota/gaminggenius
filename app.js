@@ -65,6 +65,9 @@ document.querySelectorAll('[data-photo]').forEach(button => button.addEventListe
 document.querySelectorAll('[data-qr]').forEach(button => button.addEventListener('click', () => showMedia(button.dataset.qr, button.dataset.title, 'SCAN TO CONNECT')));
 
 function appendRankingTag(container,event) { const label=rankingEventLabel(event,seasonBundle); if(label)container.append(el('p',label,'event-tier')); }
+function registrationLabel(event) {
+  return event.registrationEndDate && malaysiaDate() > event.registrationEndDate ? 'VIEW EVENT DETAILS ↗' : 'REGISTER NOW ↗';
+}
 function openEvent(event, updateHash = true) {
   const state = eventState(event, today);
   const labels = { weekly: 'WEEKLY / NIGHT BATTLE', junior: 'ESPORTS / LITTLE RACERS', mall: 'GG / EVENT ARCHIVE' };
@@ -76,7 +79,7 @@ function openEvent(event, updateHash = true) {
   $('dialog-details').append(el('p', event.details));
   $('dialog-actions').append(safeLink(event.poster, 'OPEN POSTER ↗'));
   if (event.registrationUrl && ['upcoming', 'today'].includes(state.id)) {
-    $('dialog-actions').prepend(safeLink(event.registrationUrl, 'REGISTER NOW ↗', 'button red'));
+    $('dialog-actions').prepend(safeLink(event.registrationUrl, registrationLabel(event), 'button red'));
   }
   $('dialog-actions').append(safeLink(document.querySelector('[data-link="community"]').href, 'ASK GG ↗'));
   const copy = el('button', 'COPY EVENT LINK ⧉', 'button outline');
@@ -170,7 +173,7 @@ function renderUpcoming() {
     const copy = el('div', undefined, 'next-copy');
     copy.append(el('span', event.dateLabel + (event.time ? ` / ${event.time}` : ''), 'next-meta'), el('h3', event.title), el('p', event.venue));
     appendRankingTag(copy,event);
-    if (event.registrationUrl) copy.append(safeLink(event.registrationUrl, 'REGISTER NOW ↗', 'button red'));
+    if (event.registrationUrl) copy.append(safeLink(event.registrationUrl, registrationLabel(event), 'button red'));
     else { const details = el('button', 'VIEW EVENT DETAILS ↗', 'button outline'); details.addEventListener('click', () => openEvent(event)); copy.append(details); }
     card.append(art, copy); return card;
   }));
@@ -239,7 +242,7 @@ function handleHash() {
 }
 window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
-getJSON('data/events.json?v=20261214-video-backfill').then(data => {
+getJSON('data/events.json?v=20261226-mega').then(data => {
   events = data; renderHomeRecaps(events, dialog); renderPublicHero(events, today, showMedia); startAnalytics('G-CYS5Q3VHJT', events.map(event => event.id)); renderFeaturedFilm(events, today, openEvent, dialog); renderUpcoming(); renderArchive(); renderWeekly(); handleHash();
 }).catch(() => {
   for (const id of ['event-grid', 'weekly-grid', 'upcoming-grid']) $(id).replaceChildren(el('p', 'Events could not load. Please refresh or contact GG.', 'load-state'));
@@ -264,7 +267,7 @@ function selectSeason(config) {
   $('player-search').value='';renderRankings();
 }
 $('season-select').addEventListener('change',()=>{if(dialog.open)closeDialog();selectSeason([seasonBundle,...(seasonBundle.archives||[])].find(s=>s.id===$('season-select').value));});
-getJSON('data/season.json?v=20261215-night-battle').then(config => {
+getJSON('data/season.json?v=20261226-mega').then(config => {
   seasonBundle=config;
   $('season-select').replaceChildren(...[config,...(config.archives||[])].map(s=>{const option=el('option',s.name+(s.status==='completed'?' · FINAL':''));option.value=s.id;return option;}));
   selectSeason(config);renderUpcoming();renderArchive();renderWeekly();if(events.length)handleHash();

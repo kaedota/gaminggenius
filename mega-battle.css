@@ -1,0 +1,212 @@
+/* Event-only styling. The shared site header, account menu and footer stay intact. */
+body {
+  background:
+    radial-gradient(ellipse 58% 570px at 74% 10%, #38250d4a, transparent),
+    radial-gradient(ellipse 46% 510px at 6% 10%, #15323844, transparent), #090909;
+}
+.mega-fallback {display:flex; align-items:center; justify-content:space-between; padding:16px; gap:12px; flex-wrap:wrap}
+.mega {
+  --gold:#f5c870;
+  --soft:#bebbb4;
+  --stroke:#38352e;
+  --metal:linear-gradient(105deg, #e4ac4d, #ffe8a8 42%, #edbe67 76%, #daa34a);
+  width:min(1340px, calc(100% - 80px));
+  margin:auto;
+  font-size:clamp(16px,1.22vw,18px);
+  line-height:1.52;
+  color:#f7f4ee;
+}
+.mega [hidden], .mega #entry-status:empty, .mega #count-info:empty {display:none}
+.mega .visually-hidden {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+.mega a:focus-visible {outline:3px solid var(--gold); outline-offset:4px}
+.mega h2, .mega h3 {text-transform:uppercase; line-height:1.04; text-wrap:balance}
+.mega h2 {font-size:clamp(35px,3.65vw,55px)}
+.mega h3 {font-size:clamp(27px,2.2vw,34px)}
+.mega svg {fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; flex-shrink:0}
+.mega-topline, .mega-kicker, .mega-label, .mega-link {
+  font-size:13px; font-weight:700; letter-spacing:.14em; line-height:1.4; text-transform:uppercase;
+}
+.mega-topline {display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:64px; color:var(--soft)}
+.mega-topline a {display:inline-flex; align-items:center; gap:.65em; min-height:44px; letter-spacing:.085em}
+.mega-topline a span:first-child {color:var(--gold); font-size:1.45em}
+.mega-topline a:hover, .mega-link {color:var(--gold)}
+.mega-link {display:inline-flex; align-items:center; gap:8px; min-height:44px; letter-spacing:.08em}
+.mega-link:hover {color:white}
+.mega-kicker {display:flex; align-items:center; gap:12px; margin-bottom:10px; color:var(--gold)}
+.mega-kicker::before {content:""; width:24px; height:3px; background:var(--metal); transform:skewX(-30deg)}
+.mega-feature {
+  display:grid; grid-template-columns:minmax(0,1.6fr) minmax(390px,1fr); align-items:center;
+  border:1px solid var(--stroke); border-top:2px solid #c09144;
+  background:linear-gradient(120deg, #090908 42%, #201a11 84%, #15120d);
+}
+.mega-art {position:relative; display:block; width:100%; min-width:0; aspect-ratio:1122/664; background:#0c1010}
+.mega-art img {position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; object-position:center top}
+.mega-expand {
+  position:absolute; inset:auto 12px 12px auto; display:grid; place-items:center;
+  width:36px; height:36px; border:1px solid #fff5; color:white; background:#000a; font-size:21px;
+}
+.mega-art:hover .mega-expand {background:var(--gold); color:#19140a}
+.mega-ticket {padding:clamp(22px,2.1vw,36px) clamp(22px,2.65vw,42px); min-width:0}
+.mega-ticket .mega-date {font-size:clamp(37px,3.6vw,56px); line-height:1.03; letter-spacing:.005em}
+.mega-venue {display:flex; align-items:center; gap:8px; color:#e4e1db; font-weight:500; margin-top:8px}
+.mega-venue svg {color:var(--gold); width:18px}
+.mega-double {display:flex; align-items:center; gap:.48em; margin:18px 0; color:var(--gold); font:700 clamp(21px,1.8vw,28px)/1 var(--heading); text-transform:uppercase}
+.mega-double b {padding:.08em .4em .11em; background:var(--metal); color:#171109; font-weight:800; clip-path:polygon(9% 0,100% 0,91% 100%,0 100%)}
+.mega-countdown {border-block:1px solid #ffdfaa35; padding:16px 0}
+.mega-label, .mega-clock small {color:var(--soft)}
+.mega-clock {display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); margin-top:9px}
+.mega-clock span {position:relative; display:flex; gap:6px; align-items:baseline}
+.mega-clock span + span {padding-left:15%}
+.mega-clock span + span::before {content:""; position:absolute; inset:16% auto 11% 0; width:1px; background:#ffe2aa38}
+.mega-clock b {font:700 clamp(30px,2.5vw,42px)/1 var(--heading); font-variant-numeric:tabular-nums}
+.mega-clock small {text-transform:uppercase; font-size:12px; font-weight:600; letter-spacing:.02em}
+.mega-entry {display:flex; align-items:center; justify-content:space-between; gap:16px; margin:20px 0 10px}
+.mega-entry p:first-child {font-weight:500; line-height:1.2; white-space:nowrap; font-size:15px}
+.mega-entry p:first-child b {font:800 31px/1 var(--heading)}
+.mega-entry small {display:block; color:var(--soft); font-size:14px; margin-top:4px}
+.mega-action {
+  display:inline-flex; align-items:center; justify-content:space-between; gap:14px; min-height:54px; padding:13px 20px;
+  color:#181208; background:var(--metal); font:800 19px/1.2 var(--heading); letter-spacing:.02em;
+  text-transform:uppercase; transition:filter .16s;
+}
+.mega-action:hover {filter:brightness(1.12)}
+.mega-action span:last-child {font:700 21px/1 Arial,sans-serif}
+.mega-status {color:var(--gold); font-weight:700; text-align:right}
+.mega-cutoff, .mega-note {color:var(--soft); font-size:15px; line-height:1.45}
+.mega-section {padding:clamp(40px,4.3vw,68px) 0; border-bottom:1px solid var(--stroke)}
+.mega-section-head, .mega-session > div, .mega-session dl > div {display:flex; align-items:center; justify-content:space-between; gap:8px}
+.mega-section-head {align-items:end; margin-bottom:22px}
+.mega-intro {color:#e2dfd9; margin:-8px 0 22px}
+.mega-sessions, .mega-podium {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(12px,1.25vw,20px)}
+.mega-session {padding:clamp(18px,1.75vw,26px); border:1px solid var(--stroke); background:linear-gradient(135deg,#1e1d19,#131314)}
+.mega-session strong {color:var(--gold); font-size:clamp(15px,1.2vw,18px); text-align:right}
+.mega-session dl {margin:16px 0; border-block:1px solid var(--stroke); padding:13px 0}
+.mega-session dt {color:var(--soft)}
+.mega-session dd {margin:0; font-weight:600; font-variant-numeric:tabular-nums}
+.mega-session progress {
+  display:block; width:100%; margin-top:10px; height:5px; background:#393732;
+  appearance:none; border:0; accent-color:var(--gold);
+}
+.mega-session progress::-webkit-progress-bar {background:#393732}
+.mega-session progress::-webkit-progress-value {background:var(--metal)}
+.mega-session progress::-moz-progress-bar {background:var(--metal)}
+.mega-session[data-full] strong:last-child {color:#f1e7d6}
+.mega-session[data-full] progress {opacity:.48}
+#count-info {margin-top:12px}
+.mega-final {
+  display:flex; align-items:center; gap:20px; padding:22px clamp(18px,1.75vw,26px); margin-top:18px;
+  background:linear-gradient(100deg,#33240f,#1b160e 56%,#2c2110); border:1px solid #705329;
+}
+.mega-final svg {width:47px; color:var(--gold)}
+.mega-final h3 {color:var(--gold)}
+.mega-final p {font-size:16px; color:#e4ddd1; margin-top:3px}
+.mega-final time {margin-left:auto; font:800 clamp(28px,3vw,46px)/1 var(--heading); white-space:nowrap}
+.mega-podium {grid-template-columns:1.46fr 1fr 1fr}
+.mega-medal {
+  --pad:clamp(18px,1.7vw,25px);
+  min-width:0; display:flex; flex-direction:column;
+  border:1px solid var(--stroke); border-top:3px solid var(--medal);
+  background:linear-gradient(160deg, var(--tone), #111 88%);
+}
+.mega-gold {--medal:#ffcf70; --tone:#422b0d}
+.mega-silver {--medal:#dce5f4; --tone:#2b333e}
+.mega-bronze {--medal:#f4a26c; --tone:#402217}
+/* Frame the supplied, unmodified 1122 × 1402 podium artwork. */
+.mega-crop {position:relative; overflow:hidden; aspect-ratio:561/278}
+.mega-gold .mega-crop {aspect-ratio:1122/380}
+.mega-crop img {position:absolute; top:0; left:0; width:200%; height:auto; max-width:none; transform:translateY(-53.64%)}
+.mega-bronze img {left:-100%}
+.mega-gold img {width:100%; transform:translateY(-21.83%)}
+.mega-medal h3 {margin:var(--pad) var(--pad) 12px; font-size:clamp(30px,2.75vw,42px); color:var(--medal)}
+.mega-medal ul {margin:0 var(--pad) 22px; padding:0; list-style:none}
+.mega-medal li + li {margin-top:4px}
+.mega-medal p {margin:auto var(--pad) 0; border-top:1px solid #ffffff24; padding:16px 0; color:var(--medal); font-weight:600}
+.mega-medal b {font:800 clamp(25px,2.2vw,33px)/1 var(--heading); margin-right:6px}
+.mega-credit {margin:16px 0 26px; color:var(--soft); font-size:16px}
+.mega-places {margin:0}
+.mega-places > div {display:grid; grid-template-columns:minmax(225px,27%) 1fr; align-items:baseline; gap:12px; border-top:1px solid var(--stroke); padding:14px 0}
+.mega-places dt {color:var(--gold); font-weight:700}
+.mega-places dd {margin:0}
+.mega-closing {display:grid; grid-template-columns:1fr 1fr; gap:clamp(28px,5vw,90px)}
+.mega-closing ul {margin:20px 0 28px; list-style:square; padding-left:1.15em}
+.mega-closing li {padding-left:5px; margin:9px 0}
+.mega-closing li::marker {color:var(--gold)}
+.mega-story {border-left:1px solid var(--stroke); padding-left:clamp(28px,4vw,60px); color:#dfd9cf}
+.mega-story h2 {font-size:clamp(27px,2.45vw,39px); color:var(--gold)}
+.mega-story p {margin-top:12px}
+.mega-story p:nth-of-type(2), .mega-story p:last-child {font:700 20px/1.26 var(--heading); color:var(--gold)}
+html:lang(zh) .mega :is(h2,h3,.mega-double) {line-height:1.2}
+html:lang(zh) .mega-action {font-size:17px}
+
+@media (max-width:1160px) {
+  .mega {width:calc(100% - 48px)}
+  .mega-entry {gap:10px}
+  .mega-action {font-size:17px; gap:10px; padding-inline:14px}
+  .mega-clock span {gap:4px}
+  .mega-clock span + span {padding-left:10%}
+  .mega-clock small {font-size:11px}
+  .mega-session h3 {font-size:25px}
+}
+@media (max-width:980px) {
+  .mega-feature {grid-template-columns:1fr}
+  .mega-ticket {display:grid; grid-template-columns:1fr 1fr; column-gap:24px; align-items:center}
+  .mega-ticket :is(.mega-kicker,.mega-date,.mega-venue,.mega-double) {grid-column:1}
+  .mega-ticket .mega-double {margin-bottom:0}
+  .mega-countdown {grid-column:2; grid-row:1/3; padding:0; border:none}
+  .mega-entry {grid-column:2; grid-row:3/5; margin-bottom:0}
+  .mega-cutoff {grid-column:1/-1; margin-top:18px}
+  .mega-section-head {align-items:start; flex-direction:column; margin-bottom:18px}
+  .mega-session > div:first-child {display:block}
+  .mega-session > div:first-child strong {display:block; text-align:left; margin-top:4px}
+  .mega-session {padding:15px}
+  .mega-session .mega-slots {align-items:baseline; flex-wrap:wrap; gap:4px 10px}
+  .mega-podium {grid-template-columns:1fr 1fr}
+  .mega-gold {grid-column:1/-1}
+}
+@media (max-width:760px) {
+  /* The full mobile navigation scrolls out of the way after the first screen. */
+  .gg-site-shell {position:static}
+  html.gg-shell-ready {scroll-padding-top:49px}
+  .mega {width:calc(100% - 32px)}
+  .mega-topline {min-height:50px; font-size:11px; letter-spacing:.06em}
+  .mega-topline a {gap:5px; letter-spacing:.035em}
+  .mega-ticket {display:block; padding:20px}
+  .mega-ticket .mega-double {margin:14px 0}
+  .mega-countdown {border-block:1px solid #ffdfaa35; padding:13px 0}
+  .mega-entry {margin-top:16px; gap:12px}
+  .mega-cutoff {margin-top:12px}
+  .mega-sessions, .mega-closing {grid-template-columns:1fr}
+  .mega-session {padding:18px}
+  .mega-session > div:first-child {display:flex}
+  .mega-session > div:first-child strong {text-align:right; margin:0}
+  .mega-session dl {margin:12px 0; padding:10px 0}
+  .mega-final {gap:12px; flex-wrap:wrap; align-items:center; padding-block:18px}
+  .mega-final svg {width:33px}
+  .mega-final div {flex:1 1 70%}
+  .mega-final time {margin-left:45px}
+  .mega-places > div {grid-template-columns:1fr; gap:4px}
+  .mega-story {padding:28px 0 0; border:0; border-top:1px solid var(--stroke)}
+}
+@media (max-width:590px) {
+  .mega-podium {grid-template-columns:1fr}
+  .mega-art {margin:0}
+  .mega-expand {width:30px; height:30px; right:8px; bottom:8px; font-size:18px}
+  .mega-action {text-align:center}
+  .mega-clock span {flex-direction:column; align-items:center}
+  .mega-clock span + span {padding-left:0}
+  .mega-clock small {font-size:12px; letter-spacing:.04em}
+  .mega-ticket .mega-date {font-size:clamp(33px,9vw,45px)}
+  .mega-kicker,.mega-label {font-size:12px; letter-spacing:.10em}
+}
+@media (max-width:420px) {
+  .mega-entry {flex-wrap:wrap}
+  .mega-entry p:first-child {display:flex; gap:6px; align-items:baseline; width:100%}
+  .mega-entry p:first-child small {margin:0 0 0 auto; font-size:15px}
+  .mega-action {width:100%; font-size:18px}
+  .mega-ticket {padding:16px}
+  .mega-status {text-align:left}
+}
+@media (prefers-reduced-motion:reduce) {
+  html {scroll-behavior:auto}
+  .mega-action {transition:none}
+}

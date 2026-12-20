@@ -906,5 +906,38 @@
     "time": "8:30 PM",
     "poster": "assets/posters/gg-s1-20261222.png",
     "thumbnail": "assets/posters/gg-s1-20261222-thumb.jpg"
+  },
+  {
+    "id": "year-end-mega-battle-20261226",
+    "title": "GG YEAR-END MEGA BATTLE",
+    "category": "beyblade",
+    "startDate": "2026-12-26",
+    "endDate": "2026-12-26",
+    "dateLabel": "26 DEC 2026",
+    "venue": "Gaming Genius Station",
+    "description": "THE BIGGEST BATTLE BEFORE THE YEAR ENDS.\nGG Ranking Season 1 · DOUBLE RANKING POINTS ×2 · 双倍排名积分\n180 slots · 3 qualifying sessions · Top 32 Grand Final · Top 16 guaranteed prizes",
+    "details": "Beyblade X · B4 Store Rules apply. RM20 per slot, payable on site. Register via Google Form by 25 Dec at 11:59 PM MYT. Walk-ins depend on availability.\n\n60 slots per session, one per player. You can enter all three sessions and keep multiple qualifying spots. Each session has four Swiss rounds.\n\nCheck-in / Battle start (GMT+8)\nSession 1 · 10:00 AM / 11:00 AM · Top 10\nSession 2 · 2:00 PM / 2:40 PM · Top 10\nSession 3 · 5:00 PM / 5:40 PM · Top 12\nGrand Final · 8:30 PM · Top 32 single elimination, qualifiers only.\n\nPrizes include White Bison, Red Aero Pegasus, Blue Aero Pegasus BX53, CX-20 full sets and RM750 in GG Member Credit (non-cash).\n\n每个名额 RM20，现场付款。12 月 25 日晚上 11:59（马来西亚时间）截止 Google 表单报名，有空位才接受现场报名。每场限 60 个名额，每人每场限报 1 个，可报三场并保留多个晋级名额。每场 4 轮瑞士赛，依次晋级 10、10、12 名。晚上 8:30 举行 32 强单败淘汰赛，仅限晋级者。前 16 名均有奖品，亚军奖品包括 Blue Aero Pegasus BX53。RM750 为 GG 会员额度，非现金。",
+    "featured": true,
+    "homeHero": true,
+    "registrationUrl": "https://gaminggenius.my/year-end-mega-battle.html",
+    "registrationEndDate": "2026-12-25",
+    "kind": "mall",
+    "time": "11:00 AM / 2:40 PM / 5:40 PM",
+    "poster": "assets/posters/mega-prizes-20261226.png",
+    "thumbnail": "assets/posters/mega-battle-20261226-thumb.jpg",
+    "photos": [
+      {
+        "src": "assets/posters/mega-battle-20261226.png",
+        "width": 1122,
+        "height": 1402,
+        "alt": "Year-End Mega Battle · Qualifying sessions and Top 32 Grand Final"
+      },
+      {
+        "src": "assets/posters/mega-prizes-20261226.png",
+        "width": 1122,
+        "height": 1402,
+        "alt": "Year-End Mega Battle · Podium prizes including Blue Aero Pegasus BX53 for second place"
+      }
+    ]
   }
 ]

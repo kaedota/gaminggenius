@@ -26,7 +26,7 @@ function registrationLink(value) {
 }
 
 try {
-  const response = await fetch('data/events.json', { cache: 'no-cache' });
+  const response = await fetch('data/events.json?v=20261226-mega', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Schedule unavailable');
   const events = await response.json();
   const today = malaysiaDate();
@@ -39,7 +39,10 @@ try {
     const actions = makeElement('div', '', 'v2-actions');
     actions.append(link('Event details →', './#event/' + encodeURIComponent(event.id), 'outline'));
     const register = registrationLink(event.registrationUrl);
-    if (register) actions.append(link('Register ↗', register, 'red'));
+    if (register) {
+      const closed = event.registrationEndDate && today > event.registrationEndDate;
+      actions.append(link(closed ? 'Schedule & prizes ↗' : 'Register ↗', register, 'red'));
+    }
     card.append(makeElement('p', date, 'eyebrow'), makeElement('h2', event.title), makeElement('p', event.venue || 'Venue to be announced'), actions);
     list.append(card);
   }

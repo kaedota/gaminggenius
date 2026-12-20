@@ -31,3 +31,32 @@
 #home .promo-entry-full>img{display:block;width:100%;height:100%;object-fit:cover}
 #home .promo-entry-full:hover{outline:1px solid #ff174a;outline-offset:3px}
 @media(max-width:640px){#home .hero-media:has(.promo-entry-full){grid-template-columns:1fr;gap:16px}}
+
+/* Year-end feature, independent of the regular carousel and side cards. */
+#home .mega-banner{display:block;position:relative;aspect-ratio:1122/664;background:#0a0b0f;overflow:hidden}
+#home .mega-banner img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center top}
+#home .mega-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;border-top:2px solid #dbaf61;padding-top:14px}
+#home .mega-meta{display:flex;align-items:center;gap:12px;color:#fff7de;font:600 clamp(17px,1.45vw,21px)/1.25 var(--heading);letter-spacing:.035em}
+#home .mega-meta strong{border-left:1px solid #8a6b38;padding-left:12px;color:#f6c566}
+#home .mega-bar .hero-actions{gap:10px;margin-top:0}
+#home .mega-bar .button{justify-content:center;padding:11px 15px;font-size:14px;letter-spacing:.055em}
+#home .hero-copy .button span{font-size:inherit}
+#home .mega-action{background:#f3c464;color:#151008}
+#home .mega-action:hover{background:#ffda88}
+#home .mega-bar .outline:hover{background:#231d12;border-color:#f3c464}
+#home .hero-copy :focus-visible{outline:2px solid white;outline-offset:4px}
+#home .promo-zh,html:lang(zh) #home .promo-en{display:none}
+html:lang(zh) #home .promo-zh{display:inline}
+@media(max-width:640px){
+  #home .mega-banner{aspect-ratio:1122/1402}
+  #home .mega-meta,#home .mega-bar .hero-actions{width:100%;justify-content:center}
+  #home .mega-bar .button{padding:10px 8px;letter-spacing:.03em;flex:auto}
+  #home .hero-placeholder h1{font-size:clamp(40px,13vw,66px)}
+  /* Prevent wide fallback fonts from scaling down the mobile event page. */
+  html:lang(en) :is(#events,#weekly,#upcoming) .section-top{flex-wrap:wrap}
+  html:lang(en) :is(#events,#weekly,#upcoming) .section-top>div{min-width:0;max-width:100%}
+  html:lang(en) :is(#events,#weekly,#upcoming,#connect) .section-top h2{font-size:clamp(32px,10vw,50px);overflow-wrap:anywhere}
+  html:lang(en) #events{min-width:0}
+  html:lang(en) #ranking h2{font-size:min(36px,9vw)}
+  html:lang(en) #partner .text-link{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+}

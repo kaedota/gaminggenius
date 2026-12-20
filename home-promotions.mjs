@@ -1,22 +1,80 @@
-// Homepage-only campaign selection. No booking, membership or Camp data is changed.
-export function promotionSlides(today) {
- const slides=[];
- if(today<='2026-12-12')slides.push({id:'pebs',title:'GG × PeBS · 12 DEC 2026 · 2× RANKING POINTS',image:'assets/pebs-home-20261206.png',href:'#event/g3-pebs-20261205',zh:'查看赛事及报名',en:'VIEW EVENT & REGISTER'});
- slides.push({id:'gta',title:'GTA VI PLAY PASS · RM350 · 30 × 2 HOURS',image:'assets/gta-play-pass-home-20261128.png',href:'member-test/play-passes.html',zh:'查看 GTA 配套',en:'VIEW PLAY PASS'});
- slides.push({id:'camp',title:'WEEKEND CAMP · FIRST SESSION COMING SOON',image:'assets/weekend-camp-banner-frames-20261206.jpg',href:'weekend-camp.html',zh:'了解周末营 · 即将开放',en:'EXPLORE CAMP · COMING SOON'});
- return slides;
+import { malaysiaDate } from './event-utils.js';
+
+export function promotionSlides(today = malaysiaDate()) {
+  if (today > '2026-12-26') return [];
+  const open = today <= '2026-12-25';
+  return [{
+    id: 'year-end-mega-battle-20261226',
+    title: 'GG YEAR-END MEGA BATTLE · DOUBLE RANKING POINTS',
+    image: 'assets/posters/mega-prizes-20261226.png',
+    href: 'year-end-mega-battle.html',
+    width: 1122, height: 1402,
+    en: open ? 'EVENT & REGISTRATION ↗' : 'EVENT DETAILS ↗',
+    zh: open ? '赛事详情及报名 ↗' : '查看赛事详情 ↗'
+  }];
 }
-const malaysiaToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+
+// A single campaign has no carousel controls. Keep the static hero for fast first paint.
+function initFeature(host, today) {
+  const fallback = host.querySelector('template');
+  let expiry;
+  function refresh(day) {
+    clearTimeout(expiry);
+    const [slide] = promotionSlides(day);
+    if (!slide) {
+      if (fallback) host.replaceChildren(fallback.content.cloneNode(true));
+      else showLegacyHero(host);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('pageshow', resume);
+      return;
+    }
+    if (host.querySelector('[data-promotion]')?.dataset.promotion === slide.id) {
+      host.querySelector('[data-register-en]').textContent = slide.en;
+      host.querySelector('[data-register-zh]').textContent = slide.zh;
+    } else showLegacyHero(host, slide);
+    const deadline = day < '2026-12-26' ? '2026-12-26' : '2026-12-27';
+    const remaining = Date.parse(deadline + 'T00:00:00+08:00') - Date.now();
+    if (remaining > 0) expiry = setTimeout(resume, Math.min(remaining, 86400000));
+  }
+  function resume() { refresh(malaysiaDate()); }
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('pageshow', resume);
+  refresh(today);
+}
+
+// Cached index pages can still have the old static event poster and registration URL.
+function showLegacyHero(host, slide) {
+  const zh = document.documentElement.lang.startsWith('zh');
+  const title = make('h1', slide ? 'visually-hidden' : '', slide?.title || 'GAMING GENIUS');
+  const actions = make('div','hero-actions');
+  const cta = make('a','button red', slide ? (zh ? slide.zh : slide.en) : (zh ? '查看赛事' : 'EXPLORE EVENTS'));
+  cta.href = slide?.href || '#events';
+  const ranking = make('a','button outline', zh ? 'GG 排名' : 'GG RANKINGS');
+  ranking.href = '#ranking';
+  actions.append(cta,ranking);
+  host.replaceChildren(title,actions);
+  if (slide) {
+    const banner = make('a','hero-poster-open'), image = make('img');
+    banner.href = slide.href;
+    image.src = slide.image;
+    image.alt = slide.title;
+    banner.append(image);
+    actions.before(banner);
+  }
+}
+
 const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
-export function initHomePromotions(today=malaysiaToday()) {
- const host=document.querySelector('#home .hero-copy');if(!host||host.dataset.carouselReady)return;
- host.dataset.carouselReady='true';host.setAttribute('data-no-translate','');
- const slides=promotionSlides(today),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+export function initHomePromotions(today=malaysiaDate()) {
+ const host=document.querySelector('#home .hero-copy');if(!host||host.dataset.heroReady)return;
+ host.dataset.heroReady=host.dataset.carouselReady='true';host.setAttribute('data-no-translate','');
+ const slides=promotionSlides(today);
+ if(slides.length<=1){initFeature(host,today);return;}
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let current=0,timer,hover=false,focused=false,manualPause=false,start=null,dragged=false;
  const region=make('section','promo-carousel');region.setAttribute('aria-roledescription','carousel');region.setAttribute('aria-label','最新活动 / Latest promotions');
  const stage=make('div','promo-stage');stage.style.touchAction='pan-y';
  const heading=make('h1','visually-hidden','Gaming Genius · 最新活动 / Latest promotions');
- const panels=slides.map((s,i)=>{const a=make('a','promo-slide');a.href=s.href;a.dataset.promotion=s.id;a.setAttribute('aria-label',s.title);const img=make('img');img.src=s.image;img.alt=s.title;img.width=1920;img.height=1080;img.decoding='async';if(i===0)img.fetchPriority='high';a.append(img);stage.append(a);return a;});
+ const panels=slides.map((s,i)=>{const a=make('a','promo-slide');a.href=s.href;a.dataset.promotion=s.id;a.setAttribute('aria-label',s.title);const img=make('img');img.src=s.image;img.alt=s.title;img.width=s.width||1920;img.height=s.height||1080;img.decoding='async';if(i===0)img.fetchPriority='high';a.append(img);stage.append(a);return a;});
  const controls=make('div','promo-controls'),prev=make('button','promo-arrow','‹'),next=make('button','promo-arrow','›'),dots=make('div','promo-dots'),pause=make('button','promo-pause');
  prev.type=next.type=pause.type='button';prev.setAttribute('aria-label','上一张 / Previous promotion');next.setAttribute('aria-label','下一张 / Next promotion');
  const dotButtons=slides.map((s,i)=>{const b=make('button','promo-dot');b.type='button';b.setAttribute('aria-label',s.title);b.addEventListener('click',()=>show(i));dots.append(b);return b;});
