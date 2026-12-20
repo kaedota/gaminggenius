@@ -16,7 +16,7 @@ body {
   line-height:1.52;
   color:#f7f4ee;
 }
-.mega [hidden], .mega #entry-status:empty, .mega #count-info:empty {display:none}
+.mega [hidden], .mega #entry-status:empty {display:none}
 .mega .visually-hidden {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
 .mega a:focus-visible {outline:3px solid var(--gold); outline-offset:4px}
 .mega h2, .mega h3 {text-transform:uppercase; line-height:1.04; text-wrap:balance}
@@ -83,16 +83,7 @@ body {
 .mega-session dl {margin:16px 0; border-block:1px solid var(--stroke); padding:13px 0}
 .mega-session dt {color:var(--soft)}
 .mega-session dd {margin:0; font-weight:600; font-variant-numeric:tabular-nums}
-.mega-session progress {
-  display:block; width:100%; margin-top:10px; height:5px; background:#393732;
-  appearance:none; border:0; accent-color:var(--gold);
-}
-.mega-session progress::-webkit-progress-bar {background:#393732}
-.mega-session progress::-webkit-progress-value {background:var(--metal)}
-.mega-session progress::-moz-progress-bar {background:var(--metal)}
-.mega-session[data-full] strong:last-child {color:#f1e7d6}
-.mega-session[data-full] progress {opacity:.48}
-#count-info {margin-top:12px}
+.mega-session[data-full] .mega-slots strong {color:var(--soft)}
 .mega-final {
   display:flex; align-items:center; gap:20px; padding:22px clamp(18px,1.75vw,26px); margin-top:18px;
   background:linear-gradient(100deg,#33240f,#1b160e 56%,#2c2110); border:1px solid #705329;

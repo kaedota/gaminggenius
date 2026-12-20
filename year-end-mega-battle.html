@@ -20,11 +20,11 @@
   <link rel="stylesheet" href="account-nav.css?v=20261116-mobile-fix">
   <link rel="stylesheet" href="site-language.css?v=20261115">
   <link rel="stylesheet" href="site-shell.css?v=20261205-camp-v1">
-  <link rel="stylesheet" href="mega-battle.css?v=20261226">
+  <link rel="stylesheet" href="mega-battle.css?v=20261226-status-v2">
   <script type="module" src="site-language.mjs?v=20261120-shop"></script>
   <script type="module" src="site-shell.mjs?v=20261205-camp-v1"></script>
   <script type="module" src="site-account.js?v=20261115"></script>
-  <script type="module" src="mega-battle.mjs?v=20261226"></script>
+  <script type="module" src="mega-battle.mjs?v=20261226-status-v2"></script>
 </head>
 <body>
 <div id="gg-site-shell"></div>
@@ -67,7 +67,7 @@
       </div>
       <p class="mega-cutoff" data-zh="付款前请先确认所选场次仍有名额。登录 Google 后，使用表单内的二维码预付并上传付款收据。GG 核实付款及名额后，报名才算确认。">Check availability before paying. Sign in to Google, prepay using the QR code in the form and upload your receipt. GG confirms your entry after verifying payment and availability.</p>
       <p class="mega-cutoff" style="margin-top:10px" data-zh="线上报名截止于 12 月 25 日晚上 11:59（马来西亚时间）。仅限当天有空位时接受现场报名，现场报名者到店付款。">Register online by 11:59 PM on 25 Dec (MYT). Only walk-ins pay at the venue, subject to availability on the day.</p>
-      <noscript>Please enable JavaScript for online registration and slot counts.</noscript>
+      <noscript>Please enable JavaScript for online registration and session availability.</noscript>
     </div>
   </section>
 
@@ -88,8 +88,7 @@
           <div><dt data-zh="现场报到">Registration</dt><dd><time datetime="2026-12-26T10:00:00+08:00">10:00 AM</time></dd></div>
           <div><dt data-zh="比赛开始">Battle starts</dt><dd><time datetime="2026-12-26T11:00:00+08:00">11:00 AM</time></dd></div>
         </dl>
-        <div class="mega-slots"><span data-zh="限额 60">60 slots</span><strong></strong></div>
-        <progress max="60" aria-label="Session 1 registered slots" hidden></progress>
+        <div class="mega-slots"><span data-zh="线上报名">Online entry</span><strong role="status">Check form</strong></div>
       </article>
       <article class="mega-session">
         <div><h3 data-zh="第 2 场">Session 2</h3><strong data-zh="前 10 名晋级">Top 10 advance</strong></div>
@@ -97,8 +96,7 @@
           <div><dt data-zh="现场报到">Registration</dt><dd><time datetime="2026-12-26T14:00:00+08:00">2:00 PM</time></dd></div>
           <div><dt data-zh="比赛开始">Battle starts</dt><dd><time datetime="2026-12-26T14:40:00+08:00">2:40 PM</time></dd></div>
         </dl>
-        <div class="mega-slots"><span data-zh="限额 60">60 slots</span><strong></strong></div>
-        <progress max="60" aria-label="Session 2 registered slots" hidden></progress>
+        <div class="mega-slots"><span data-zh="线上报名">Online entry</span><strong role="status">Check form</strong></div>
       </article>
       <article class="mega-session">
         <div><h3 data-zh="第 3 场">Session 3</h3><strong data-zh="前 12 名晋级">Top 12 advance</strong></div>
@@ -106,11 +104,9 @@
           <div><dt data-zh="现场报到">Registration</dt><dd><time datetime="2026-12-26T17:00:00+08:00">5:00 PM</time></dd></div>
           <div><dt data-zh="比赛开始">Battle starts</dt><dd><time datetime="2026-12-26T17:40:00+08:00">5:40 PM</time></dd></div>
         </dl>
-        <div class="mega-slots"><span data-zh="限额 60">60 slots</span><strong></strong></div>
-        <progress max="60" aria-label="Session 3 registered slots" hidden></progress>
+        <div class="mega-slots"><span data-zh="线上报名">Online entry</span><strong role="status">Check form</strong></div>
       </article>
     </div>
-    <p id="count-info" class="mega-note" role="status"></p>
     <div class="mega-final">
       <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 5h24v10c0 13-7 16-12 16s-12-3-12-16ZM12 9H4c0 10 3 14 11 14m21-14h8c0 10-3 14-11 14M24 31v8M14 43h20l-3-4H17Z"/></svg>
       <div><h3 data-zh="32 强总决赛">Top 32 Grand Final</h3><p data-zh="单败淘汰赛 · 仅限晋级者，无独立报名">Single elimination · Qualifiers only, no separate entry</p></div>
