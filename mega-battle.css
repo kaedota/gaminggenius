@@ -102,12 +102,46 @@ body {
 .mega-gold {--medal:#ffcf70; --tone:#422b0d}
 .mega-silver {--medal:#dce5f4; --tone:#2b333e}
 .mega-bronze {--medal:#f4a26c; --tone:#402217}
-/* Frame the supplied, unmodified 1122 × 1402 podium artwork. */
-.mega-crop {position:relative; overflow:hidden; aspect-ratio:561/278}
-.mega-gold .mega-crop {aspect-ratio:1122/380}
-.mega-crop img {position:absolute; top:0; left:0; width:200%; height:auto; max-width:none; transform:translateY(-53.64%)}
-.mega-bronze img {left:-100%}
-.mega-gold img {width:100%; transform:translateY(-21.83%)}
+/* Independent high-density prize photos. The full poster remains available above. */
+.mega-display {
+  position:relative; overflow:hidden; isolation:isolate; aspect-ratio:1.53;
+  background:
+    radial-gradient(ellipse 58% 65% at 50% 84%, #ffffff36, transparent 86%),
+    repeating-linear-gradient(118deg, transparent 0 28px,#ffffff06 28px 29px,transparent 29px 44px),
+    radial-gradient(ellipse 90% 95% at 50% 0%,var(--tone),#0a0909 95%);
+}
+.mega-display::before {
+  content:""; position:absolute; inset:57% 4% 6%; border-radius:50%;
+  background:linear-gradient(165deg,#0c0b09 14%,var(--tone) 53%,#100e0c 70%);
+  border:1px solid var(--medal); border-bottom-width:3px; color:var(--medal);
+  box-shadow:0 0 12px -3px, inset 0 0 10px -4px, 0 10px 0 -1px #12100d, 0 11px 0 -1px;
+}
+.mega-display .gg-product {--size:49%; --x:31%; --y:52%; cursor:zoom-in}
+.mega-display .cx20 {--size:49%; --x:68%; --y:42%}
+.mega-gold .mega-display {aspect-ratio:2.235}
+.mega-gold .gg-product {--size:30%; --y:52%}
+.mega-gold .cx20 {--size:36%; --x:50%; --y:39%}
+.mega-gold .bison {--x:19%}
+.mega-gold .pegasus {--x:81%}
+.mega-display .gg-product:is(:hover,:focus-visible) {z-index:1; filter:drop-shadow(0 0 10px var(--medal))}
+.mega-zoom {
+  width:min(94vw,720px); max-width:none; max-height:94dvh; margin:auto;
+  background:radial-gradient(ellipse at center,#373330,#100f0f 72%); color:#fff;
+  padding:0; border:1px solid #b7975b; text-align:center;
+}
+.mega-zoom::backdrop {background:#000c}
+.mega-zoom button {
+  display:block; margin:5px 5px 5px auto;
+  min-height:44px; padding:0 16px; cursor:pointer; font-size:17px; font-weight:600;
+  background:none; color:var(--gold); border:0;
+}
+.mega-zoom button:focus-visible {outline:2px solid var(--gold)}
+.mega-detail {position:relative; overflow:hidden; margin:auto; width:min(100%,62dvh); aspect-ratio:1.08}
+.mega-detail .gg-product {--size:93%; --x:50%; --y:50%}
+.mega-detail .bison {max-width:440px}
+.mega-zoom p {font:600 clamp(20px,3vw,30px)/1.2 var(--heading); padding:10px 16px 24px}
+.mega-zoom[open] {display:block}
+body:has(.mega-zoom[open]) {overflow:hidden}
 .mega-medal h3 {margin:var(--pad) var(--pad) 12px; font-size:clamp(30px,2.75vw,42px); color:var(--medal)}
 .mega-medal ul {margin:0 var(--pad) 22px; padding:0; list-style:none}
 .mega-medal li + li {margin-top:4px}

@@ -6,9 +6,9 @@ export function promotionSlides(today = malaysiaDate()) {
   return [{
     id: 'year-end-mega-battle-20261226',
     title: 'GG YEAR-END MEGA BATTLE · DOUBLE RANKING POINTS',
-    image: 'assets/posters/mega-prizes-20261226.png',
+    image: 'assets/posters/mega-20261226/arena.webp',
     href: 'year-end-mega-battle.html',
-    width: 1122, height: 1402,
+    width: 1672, height: 941,
     en: open ? 'EVENT & REGISTRATION ↗' : 'EVENT DETAILS ↗',
     zh: open ? '赛事详情及报名 ↗' : '查看赛事详情 ↗'
   }];

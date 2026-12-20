@@ -35,6 +35,28 @@ function mount() {
   const button = main.querySelector('#register');
   const status = main.querySelector('#entry-status');
   const cards = main.querySelectorAll('.mega-session');
+  const dialog = main.querySelector('.mega-zoom');
+  if (dialog?.showModal) {
+    main.querySelectorAll('.mega-display a').forEach(link => {
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        const photo = link.querySelector('img').cloneNode();
+        photo.loading = 'eager';
+        const item = document.createElement('span');
+        item.className = link.className;
+        item.append(photo);
+        dialog.querySelector('.mega-detail').replaceChildren(item);
+        dialog.querySelector('#zoom-name').textContent = photo.alt;
+        dialog.showModal();
+      });
+    });
+    dialog.querySelector('button').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
+    });
+  }
   const labels = [...main.querySelectorAll('[data-zh]')].map(el => [el, el.textContent]);
   const formReady = /^https:\/\/(?:docs\.google\.com\/forms\/|forms\.gle\/)/.test(FORM_URL);
   let zh, available = null, request = null, timer;

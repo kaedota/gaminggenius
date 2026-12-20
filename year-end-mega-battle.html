@@ -20,11 +20,12 @@
   <link rel="stylesheet" href="account-nav.css?v=20261116-mobile-fix">
   <link rel="stylesheet" href="site-language.css?v=20261115">
   <link rel="stylesheet" href="site-shell.css?v=20261205-camp-v1">
-  <link rel="stylesheet" href="mega-battle.css?v=20261226-status-v2">
+  <link rel="stylesheet" href="mega-products.css?v=20261226-v3">
+  <link rel="stylesheet" href="mega-battle.css?v=20261226-v3">
   <script type="module" src="site-language.mjs?v=20261120-shop"></script>
   <script type="module" src="site-shell.mjs?v=20261205-camp-v1"></script>
   <script type="module" src="site-account.js?v=20261115"></script>
-  <script type="module" src="mega-battle.mjs?v=20261226-status-v2"></script>
+  <script type="module" src="mega-battle.mjs?v=20261226-v3"></script>
 </head>
 <body>
 <div id="gg-site-shell"></div>
@@ -122,26 +123,42 @@
       </div>
       <a class="mega-link" href="assets/posters/mega-prizes-20261226.png" target="_blank" rel="noopener"><span data-zh="查看完整奖品海报">Open full prize poster</span> ↗</a>
     </div>
+    <p class="mega-intro" data-zh="点击奖品图片可放大查看。">Select a prize to see it up close.</p>
     <div class="mega-podium">
       <article class="mega-medal mega-gold">
-        <div class="mega-crop"><img width="1122" height="1402" loading="lazy" alt="" src="assets/posters/mega-prizes-20261226.png"></div>
+        <div class="mega-display">
+          <a class="gg-product cx20" href="assets/posters/mega-20261226/cx20.webp"><img loading="lazy" src="assets/posters/mega-20261226/cx20.webp" alt="CX-20 Full Set" width="1099" height="1099"></a>
+          <a class="gg-product bison" href="assets/posters/mega-20261226/white-bison.webp"><img loading="lazy" src="assets/posters/mega-20261226/white-bison.webp" alt="White Bison Valor DB – Metal Coat White" width="586" height="709"></a>
+          <a class="gg-product pegasus" href="assets/posters/mega-20261226/red-aero-pegasus.webp"><img loading="lazy" src="assets/posters/mega-20261226/red-aero-pegasus.webp" alt="Red Aero Pegasus 3-70A" width="1172" height="1418"></a>
+        </div>
         <h3 data-zh="冠军">Champion</h3>
         <ul><li>White Bison Valor DB – Metal Coat White</li><li>Red Aero Pegasus 3-70A</li><li>CX-20 Full Set</li></ul>
         <p><b>RM500</b> <span data-zh="GG 会员额度">GG Member Credit</span></p>
       </article>
       <article class="mega-medal mega-silver">
-        <div class="mega-crop"><img width="1122" height="1402" loading="lazy" alt="Blue Aero Pegasus BX53 and CX-20 Full Set on the silver podium" src="assets/posters/mega-prizes-20261226.png"></div>
+        <div class="mega-display">
+          <a class="gg-product cx20" href="assets/posters/mega-20261226/cx20.webp"><img loading="lazy" src="assets/posters/mega-20261226/cx20.webp" alt="CX-20 Full Set" width="1099" height="1099"></a>
+          <a class="gg-product bx53" href="assets/posters/mega-20261226/bx53-blue-aero-pegasus.webp"><img loading="lazy" src="assets/posters/mega-20261226/bx53-blue-aero-pegasus.webp" alt="Blue Aero Pegasus BX53 (3-70A)" width="1172" height="1418"></a>
+        </div>
         <h3 data-zh="亚军">2nd Place</h3>
-        <ul><li>Blue Aero Pegasus BX53 (3-70A)</li><li>CX-20 Full Set</li></ul>
+        <ul><li data-zh="BX-53 蓝色空力天马 3-70A">Blue Aero Pegasus BX53 (3-70A)</li><li>CX-20 Full Set</li></ul>
         <p><b>RM200</b> <span data-zh="GG 会员额度">GG Member Credit</span></p>
       </article>
       <article class="mega-medal mega-bronze">
-        <div class="mega-crop"><img width="1122" height="1402" loading="lazy" alt="" src="assets/posters/mega-prizes-20261226.png"></div>
+        <div class="mega-display">
+          <a class="gg-product cx20" href="assets/posters/mega-20261226/cx20.webp"><img loading="lazy" src="assets/posters/mega-20261226/cx20.webp" alt="CX-20 Full Set" width="1099" height="1099"></a>
+          <a class="gg-product bx54" href="assets/posters/mega-20261226/bx54-superion.webp"><img loading="lazy" src="assets/posters/mega-20261226/bx54-superion.webp" alt="BX-54 Siege Superion 0-70LP" width="1172" height="1418"></a>
+        </div>
         <h3 data-zh="季军">3rd Place</h3>
         <ul><li>CX-20 Full Set</li><li>BX-54 Siege Superion 0-70LP</li></ul>
         <p><b>RM50</b> <span data-zh="GG 会员额度">GG Member Credit</span></p>
       </article>
     </div>
+    <dialog class="mega-zoom" aria-labelledby="zoom-name">
+      <button type="button" autofocus><span data-zh="关闭">Close</span> ×</button>
+      <div class="mega-detail"></div>
+      <p id="zoom-name"></p>
+    </dialog>
     <p class="mega-credit" data-zh="GG 会员额度合计 RM750。会员额度不属于现金奖金。">Total GG Member Credit: RM750. GG Member Credit is not a cash prize.</p>
     <dl class="mega-places">
       <div><dt data-zh="第 4–6 名（每人）">4th – 6th place (each)</dt><dd>CX-20 Blade ×1 · CX-20 Ratchet ×1 · CX-20 Bit ×1</dd></div>
