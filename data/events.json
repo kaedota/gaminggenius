@@ -923,8 +923,8 @@
     "registrationEndDate": "2026-12-25",
     "kind": "mall",
     "time": "11:00 AM / 2:40 PM / 5:40 PM",
-    "poster": "assets/posters/mega-prizes-20261226.png",
-    "thumbnail": "assets/posters/mega-battle-20261226-thumb.jpg",
+    "poster": "assets/posters/mega-20261226/mega-battle-lights.png",
+    "thumbnail": "assets/posters/mega-20261226/mega-battle-lights-preview.jpg",
     "photos": [
       {
         "src": "assets/posters/mega-battle-20261226.png",
@@ -933,9 +933,9 @@
         "alt": "Year-End Mega Battle · Qualifying sessions and Top 32 Grand Final"
       },
       {
-        "src": "assets/posters/mega-prizes-20261226.png",
-        "width": 1122,
-        "height": 1402,
+        "src": "assets/posters/mega-20261226/mega-battle-lights.png",
+        "width": 2160,
+        "height": 2700,
         "alt": "Year-End Mega Battle · Podium prizes including Blue Aero Pegasus BX53 for second place"
       }
     ]
