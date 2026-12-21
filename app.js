@@ -197,8 +197,9 @@ function renderRankings() {
     labels.push(label);
     pendingByName.set(entry.display_name, labels);
   }
-  const pendingMatches = [...pendingByName].filter(([name]) => name.toLocaleLowerCase().includes(query));
-  const matches = rankings.filter(p => matchesPlayer(p,query));
+  const previewTop8 = !query && season === seasonBundle && rankings.length > 0 && season.id === 'season-01';
+  const pendingMatches = previewTop8 ? [] : [...pendingByName].filter(([name]) => name.toLocaleLowerCase().includes(query));
+  const matches = previewTop8 ? rankings.filter(p => p.rank <= 8) : rankings.filter(p => matchesPlayer(p,query));
   $('ranking-body').replaceChildren(...pendingMatches.map(([name, labels]) => {
     const row = el('tr'), who = el('td');
     who.append(el('span', name), ...labels.map(label => el('small', label)));

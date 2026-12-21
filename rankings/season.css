@@ -1,0 +1,86 @@
+.shortcutS,.shortcuts{gap:clamp(12px,1.4vw,26px);flex-wrap:wrap}
+.shortcuts button{background:var(--red);color:white;border:1px solid #fb3050;padding:11px 16px;text-transform:uppercase;font-weight:700;letter-spacing:.7px}
+.shortcuts a:first-of-type{color:white}
+#podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 23px}
+.spotcard{--foil:#eebe60;position:relative;isolation:isolate;display:flex;align-items:center;gap:17px;text-align:left;padding:14px 20px 15px;border:1px solid #33343c;border-left:3px solid var(--foil);background:linear-gradient(115deg,color-mix(in srgb,var(--foil) 13%,#101117),#101117 77%);overflow:hidden}
+.spotcard:after{content:'';width:140px;height:200px;position:absolute;top:-40px;right:-35px;transform:skew(-32deg);background:repeating-linear-gradient(90deg,transparent 0 10px,#ffffff09 10px 12px);z-index:-1}
+.spotcard:hover:not(:disabled){border-color:var(--foil);color:var(--foil)}
+.spotcard>div:nth-child(2){min-width:0}
+.spotcard strong{display:block;overflow-wrap:anywhere;font:700 31px/1 Barlow}
+.spotcard small,.record span,.award small,.winner small,.seasonCap small{display:block;font:700 13px/1.1 Barlow;letter-spacing:1.15px;text-transform:uppercase;color:var(--foil,var(--gold));margin-bottom:6px}
+.spotcard .sum{margin-left:auto;color:var(--foil);text-align:right;font:italic 700 38px/1 Barlow;white-space:nowrap}
+.sum small{display:inline;font-style:normal;font-size:14px;letter-spacing:0}
+.place1{--foil:#ced9ed}.place2{--foil:#f0a777}
+.metal{display:flex;align-items:center;flex-direction:column;color:var(--foil);font:italic bold 22px/1 Barlow}
+.metal svg{height:27px;width:27px;stroke-width:2.8}
+.row{grid-template-columns:11% 1fr 13% 14% 13%}
+.row .movement,.labels span:nth-child(3){text-align:center}.movement{font:700 14px/1 Barlow;letter-spacing:.25px;color:#8991a5}.up,.above{color:#72dab0}.down,.below{color:#ff7290}.debut{color:#88b8ff}
+.info{font-size:14px;color:#a6abbb;line-height:1.5}.board .info{padding:0 20px 14px}.rules .textbtn{font-size:15px}.rules .textbtn:first-child{color:#ff5471}
+#mag{margin-top:19px}
+.racehead{margin-bottom:18px}.racehead h2{margin-bottom:0}
+.track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.runner{display:flex;flex-direction:column;gap:7px;text-align:left;background:var(--paper);padding:18px 14px;position:relative;overflow-wrap:anywhere}
+.runner:nth-child(3){border-right:2px dashed var(--gold)}
+.runner:hover:not(:disabled),.record:hover:not(:disabled),.winner:hover:not(:disabled),#found button:hover{background:#202431;color:white}
+.runner small,.runner span{font:700 17px/1.1 Barlow;text-transform:uppercase}
+.runner small{color:#abafbc}.runner strong{font:700 24px/1 Barlow}.runner b{margin-top:auto;font-size:16px}
+.runner span{position:absolute;top:17px;right:15px}
+.runner.edge{background:linear-gradient(#352b1b,#171510)}.edge span,.edge b{color:var(--gold)}
+#finish .foot{background:#12141b}#finish .textbtn{white-space:nowrap}
+#cards{margin-top:48px;border:1px solid #37343b;display:grid;grid-template-columns:2fr 3fr;align-items:center;gap:30px;background:radial-gradient(ellipse at 95% 110%,#591426,transparent 65%),#12141a;padding:30px}
+.cardinfo p{max-width:380px}.cardinfo .btn{margin-top:22px}
+#samples{display:flex;gap:12px;justify-content:center}
+#samples button{width:calc((100% - 24px)/3);max-width:206px;aspect-ratio:4/5;box-shadow:0 8px 17px #0006;transition:transform .2s}
+#samples button:hover{transform:translateY(-5px)}#samples canvas{display:block;width:100%;height:auto}
+#milestones,#hallgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:15px}
+.record,.winner,.seasonCap,.issue{padding:20px;border:1px solid var(--line);background:#11131b;text-align:left}
+.record{display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}
+.record b{font:700 29px/1 Barlow;text-transform:uppercase}.record small,.winner span,.seasonCap span{font-size:14px;color:#c7cad3}
+.record span{color:#ff536b;font-size:15px}.record:disabled{opacity:.68}
+#hallgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.winner,.seasonCap,.issue{display:flex;gap:18px;align-items:center;min-width:0}
+.winner svg,.seasonCap svg{color:var(--gold);width:38px;height:38px}.winner img{width:40px}
+.winner h3,.seasonCap h3{font-size:26px;margin:3px 0 5px;overflow-wrap:anywhere}
+.seasonCap{border-color:#574427;background:linear-gradient(110deg,#362a17,#11121a);margin-bottom:14px}.seasonCap span{margin-left:auto}.seasonCap small,.winner small{font-size:15px}
+#brands a{display:inline-block;padding:16px;border:1px solid var(--line)}
+.issue{padding:12px;width:100%;font:700 20px/1.2 Barlow}.issue img{width:40%;height:auto}
+dialog.profile{width:min(96vw,950px)}.profile .inner{padding:20px}
+.profileCols{display:grid;grid-template-columns: minmax(0,420px) minmax(0,1fr);gap:26px}
+.profileCols .eyebrow{color:#ff637c;margin:6px 0}.playerStats h2{margin:0 0 15px}.playerStats{min-width:0}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:16px}
+.four span{font-size:13px;color:#bdbfc9}.four b{display:block;font:700 28px/1 Barlow;color:#fff;margin-bottom:5px}
+.playerStats .actions{margin-bottom:10px;gap:17px}.playerStats .actions button{color:var(--gold)}
+#modal details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}
+#modal summary{font:700 19px/1.25 Barlow;text-transform:uppercase;letter-spacing:.4px;cursor:pointer}
+#modal details p{font-size:14px;margin-top:10px}
+.playerStats .stat,.fact{padding:8px 0;display:flex;justify-content:space-between;align-items:center;gap:9px;border-bottom:1px solid var(--line);font-size:15px}
+.fact small,.badge small,#found small{display:block;font-size:13px;color:#a8afbf;margin-top:3px}
+.fact b{color:var(--gold);font:700 21px Barlow}
+.badges{max-height:180px;overflow:auto;margin-top:10px;scrollbar-color:#565966 #1a1b20}
+.badge{display:flex;gap:12px;align-items:center;font-size:15px;color:#b6bacc;padding:9px 0}
+.badge>span{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:1px solid currentColor;flex:none}
+.earned{color:var(--gold)}.earned>span{background:#382e18}
+.inlineName{font-weight:bold;color:var(--gold)}
+#found{margin-top:14px;max-height:min(54dvh,520px);overflow:auto}
+#found button{display:flex;gap:12px;width:100%;align-items:center;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+#found b{margin-left:auto;font:700 20px Barlow}
+.face{display:grid;place-items:center;background:#242737;color:#f0c473;font:700 19px Barlow;width:42px;height:42px;flex:none;border:1px solid #424556}
+.sprite{background-image:url("art/avatars.png");background-size:300% 200%}.face1{background-position:50% 0}
+@media(max-width:1050px){.mast{flex-wrap:wrap}.spotcard{gap:10px;padding:14px 12px}.spotcard strong{font-size:25px}.spotcard .sum{font-size:29px}.runner{padding:12px 9px}.runner span{top:12px;right:8px}.runner strong{font-size:21px}.winner{padding:14px;gap:12px}#hallgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#milestones{grid-template-columns:repeat(2,minmax(0,1fr))}.profileCols{grid-template-columns:1fr 1fr;gap:16px}.rules .textbtn{font-size:13px;text-align:left}.rules{flex-wrap:wrap}}
+@media(max-width:760px){
+.shortcuts{display:flex;justify-content:start;gap:0 16px;font-size:15px;padding:0;row-gap:12px}
+.shortcuts button{padding:7px 10px;font-size:15px}
+#podium{gap:5px;margin-bottom:16px}
+.spotcard{padding:9px 6px;flex-direction:column;align-items:flex-start;gap:4px;border-left:1px solid #383947;border-top:2px solid var(--foil)}
+.spotcard .metal{display:none}.spotcard small{font-size:12px;letter-spacing:.4px}.spotcard strong{font-size:clamp(17px,4.7vw,24px)}.spotcard .sum{font-size:24px;margin:auto 0 0}.sum small{font-size:12px}
+.row{grid-template-columns:12% 1fr 14% 16% 13%;gap:0;padding:0 9px}.labels{letter-spacing:.5px}.movement{font-size:13px}.board .info{padding:0 12px 10px}.track{grid-template-columns:1fr}.runner{display:grid;align-items:center;grid-template-columns:11% 1fr 22% 16%;gap:4px;padding:10px 13px}.runner b{margin:0;text-align:right}.runner span{text-align:right;position:static}.runner:nth-child(3){border:0;border-bottom:2px dashed var(--gold)}.racehead .textbtn{font-size:14px}
+#cards{padding:18px;grid-template-columns:1fr;gap:18px}#cards h2{margin-bottom:12px}
+#samples{gap:6px}#samples button{width:calc((100% - 12px)/3)}
+#hallgrid{grid-template-columns:1fr}.winner,.seasonCap{padding:13px;gap:12px}.seasonCap span{max-width:96px}.winner h3,.seasonCap h3{font-size:23px}
+#milestones{gap:8px}.record{padding:14px 11px}.record b{font-size:23px}
+.profileCols{grid-template-columns:minmax(0,1fr)}.profile .inner{padding:13px}.profileCols .actions{gap:14px}
+#modal .inner{padding:16px}#modal .stat{font-size:14px}
+}
+@media(max-width:370px){.band{padding:0 9px}.band span{font-size:11px}.runner strong{font-size:19px}.spotcard small{font-size:11px;letter-spacing:0}.spotcard strong{font-size:16px}.name{font-size:14px}}
+
+.playerStats .actions{flex-wrap:wrap}.playerStats .actions input{min-width:0;width:100%}

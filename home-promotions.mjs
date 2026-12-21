@@ -50,7 +50,7 @@ function showLegacyHero(host, slide) {
   const cta = make('a','button red', slide ? (zh ? slide.zh : slide.en) : (zh ? '查看赛事' : 'EXPLORE EVENTS'));
   cta.href = slide?.href || '#events';
   const ranking = make('a','button outline', zh ? 'GG 排名' : 'GG RANKINGS');
-  ranking.href = '#ranking';
+  ranking.href = '/rankings/';
   actions.append(cta,ranking);
   host.replaceChildren(title,actions);
   if (slide) {
@@ -78,7 +78,7 @@ export function initHomePromotions(today=malaysiaDate()) {
  const controls=make('div','promo-controls'),prev=make('button','promo-arrow','‹'),next=make('button','promo-arrow','›'),dots=make('div','promo-dots'),pause=make('button','promo-pause');
  prev.type=next.type=pause.type='button';prev.setAttribute('aria-label','上一张 / Previous promotion');next.setAttribute('aria-label','下一张 / Next promotion');
  const dotButtons=slides.map((s,i)=>{const b=make('button','promo-dot');b.type='button';b.setAttribute('aria-label',s.title);b.addEventListener('click',()=>show(i));dots.append(b);return b;});
- const actions=make('div','hero-actions'),cta=make('a','button red'),ranking=make('a','button outline');ranking.href='#ranking';actions.append(cta,ranking);
+ const actions=make('div','hero-actions'),cta=make('a','button red'),ranking=make('a','button outline');ranking.href='/rankings/';actions.append(cta,ranking);
  const caption=make('p','promo-caption');caption.setAttribute('aria-live','off');
  function schedule(){clearTimeout(timer);if(!manualPause&&!hover&&!focused&&!document.hidden&&!reduced.matches)timer=setTimeout(()=>show(current+1),5000);}
  function labels(){const zh=document.documentElement.lang.startsWith('zh');cta.textContent=zh?slides[current].zh:slides[current].en;ranking.textContent=zh?'GG 排名':'GG RANKINGS';pause.textContent=manualPause?'▶':'Ⅱ';pause.setAttribute('aria-label',manualPause?'自动播放 / Start slideshow':'暂停轮播 / Pause slideshow');pause.setAttribute('aria-pressed',String(manualPause));caption.textContent=`${current+1} / ${slides.length} · `+(zh?'左右滑动，探索更多':'Swipe to explore');}

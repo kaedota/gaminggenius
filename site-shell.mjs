@@ -1,7 +1,7 @@
 // Shared presentation only. Existing page modules own authentication and bookings.
 export const navigation = Object.freeze([
   ['EVENTS', 'index.html#events'],
-  ['GG RANKINGS', 'index.html#ranking'],
+  ['GG RANKINGS', '/rankings/'],
   ['GLORY GO', 'glory/'],
   ['LIVE', 'live.html'],
   ['SHOP', 'shop.html'],
