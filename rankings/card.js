@@ -1,5 +1,5 @@
 // GG Ranking collectible. IDs and results come only from the active standings.
-// Optional artwork stays on this device, scoped to the linked account and GG ID.
+// Only the linked account sees its private photo. All public examples use defaults.
 (() => {
   'use strict';
   const mascots=['Orange Cat','Kimmy','Lion','Wolf','Dragon','Shark'];
@@ -33,8 +33,9 @@
   }
   function persist(i,uid,p){
     const k=key(i,uid);
-    const reset=p.avatar===defaults(i).avatar&&!p.photo&&!p.clan&&!p.bey;
-    try{if(reset)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(p));return true}
+    const local={...p,photo:'',avatar:p.avatar===-2?defaults(i).avatar:p.avatar};
+    const reset=local.avatar===defaults(i).avatar&&!local.clan&&!local.bey;
+    try{if(reset)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(local));return true}
     catch{return false}
   }
   function image(src){
@@ -53,12 +54,23 @@
     if(p.avatar>=0)return loadSheet();
     return null;
   }
-  // Crop from the centre only. Re-encoding drops EXIF metadata and bounds local storage.
+  // Crop and re-encode before upload. Leave out metadata and the source file.
   function cover(ctx,im,rect,tile=-2){
     let x=0,y=0,w=im.naturalWidth,h=im.naturalHeight;
     if(tile>=0){w/=3;h/=2;x=(tile%3)*w;y=Math.floor(tile/3)*h}
     const side=Math.min(w,h)*(tile>=0 ? .965 : 1);
     ctx.drawImage(im,x+(w-side)/2,y+(h-side)/2,side,side,...rect);
+  }
+  function encodePhoto(im){
+    if(!im?.naturalWidth||!im.naturalHeight)throw Error('Invalid image');
+    const c=document.createElement('canvas');
+    c.width=c.height=512;
+    cover(c.getContext('2d'),im,[0,0,512,512]);
+    for(const q of [.86,.76,.64,.5,.4]){
+      const jpeg=c.toDataURL('image/jpeg',q);
+      if(jpeg.startsWith('data:image/jpeg;base64,')&&jpeg.length<112000)return jpeg;
+    }
+    throw Error('Image too large');
   }
   const palette=rank=>rank===1?['#ffca59','#fff8cc','#653709','#bf790a']:
     rank===2?['#d4e3fd','#ffffff','#384768','#8197bd']:
@@ -228,11 +240,14 @@
           <button type="button" data-avatar="-1" title="Initials" aria-label="Use initials"></button>
           ${mascots.map((name,j)=>'<button type="button" data-avatar="'+j+'" aria-label="Use '+name+'" title="'+name+'"></button>').join('')}
         </div>
-        <button type="button" data-upload>Choose a photo</button>
+        <div class="gcPhoto"><img alt="Private photo preview" width="62" height="62" hidden><button type="button" data-upload>Choose a photo</button></div>
         <input type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <p data-photo-note role="status"></p>
+        <button type="button" data-remove hidden>Remove private photo</button>
         <label>Clan <input type="text" maxlength="18" placeholder="Optional clan name" autocomplete="off"></label>
         <label>Signature Bey <input type="text" maxlength="28" placeholder="Optional Bey name" autocomplete="off"></label>
-        <p>Changes stay on this device and appear on your exported card. Your public profile stays the same. Only use photos you have permission to share.</p>
+        <p>Tap Save changes to sync your photo privately across devices signed in to your GG account. Other visitors see the default card. Exported PNGs include your photo. Use only photos you have permission to share.</p>
+        <p>Clan, Bey and preset avatars stay on this device.</p>
         <button type="button" data-reset>Restore default preview</button>
         <div class="gcActions"><button type="button" data-commit>Save changes</button><button type="button" data-cancel>Cancel</button></div>
       </fieldset>
@@ -242,6 +257,8 @@
     const [clan,bey]=wrap.querySelectorAll('input[type=text]');
     const upload=at('input[type=file]'),editor=at('.gcEditor'),edit=at('[data-edit]'),save=at('[data-save]'),share=at('[data-share]'),status=at('.gcNotice'),face=at('.gcFace');
     const access=at('.gcAccess'),actions=at('.gcActions');
+    const preview=at('.gcPhoto img'),photoNote=at('[data-photo-note]'),commit=at('[data-commit]');
+    let remote=null,decoding=false;
     let owner=null,observer,disposed=false,busy=false,editing=false;
     let original=defaults(i),p={...original},version=0,fileVersion=0,cached=null,delay;
     const live=()=>!disposed&&wrap.isConnected;
@@ -251,6 +268,12 @@
       clan.value=p.clan;bey.value=p.bey;
       wrap.querySelectorAll('[data-avatar]').forEach(el=>el.setAttribute('aria-pressed',String(+el.dataset.avatar===p.avatar)));
       at('[data-upload]').textContent=p.avatar===-2?'Replace photo':'Choose a photo';
+      const hasPhoto=!!p.photo&&p.avatar===-2;
+      preview.hidden=at('[data-remove]').hidden=!hasPhoto;
+      if(hasPhoto)preview.src=p.photo;else preview.removeAttribute('src');
+      photoNote.textContent=hasPhoto
+        ? (remote?.photo===p.photo?'Private photo synced.':'Preview only. Tap Save changes to sync your photo privately.')
+        : (remote?.photo?'Save changes will remove your photo from all devices.':'JPG, PNG or WebP up to 8 MB.');
     };
     paintSettings();at('[data-avatar="-1"]').textContent=initials(players[i][0]);
     const paint=async()=>{
@@ -282,10 +305,11 @@
       editor.disabled=editor.hidden||busy;
       edit.hidden=!owner;
       edit.disabled=!owner||busy;
+      commit.disabled=busy||decoding;
     }
     function closeEditor(){
       ++fileVersion;clearTimeout(delay);
-      upload.value='';editing=false;busy=false;
+      upload.value='';editing=false;busy=false;decoding=false;
       p={...original};paintSettings();controls();
     }
     function accessChanged(state){
@@ -293,8 +317,13 @@
       const uid=state.kind==='owner'?state.uid:null;
       if(uid!==owner){
         owner=uid;
+        remote=owner?state.privateCard:null;
         original=owner?saved(i,owner):defaults(i);
+        if(remote?.photo)original={...original,avatar:-2,photo:remote.photo};
+        else if(remote?.version&&original.avatar===-2)original={...original,avatar:defaults(i).avatar,photo:''};
         closeEditor();status.textContent='';face.replaceChildren();
+        if(owner&&original.photo&&!remote?.photo)
+          status.textContent='This photo is only on this device. Open Customize and save to sync it privately.';
         void paint();
       }
       access.replaceChildren();
@@ -304,7 +333,7 @@
         const retry=document.createElement('button');
         retry.type='button';retry.textContent='Retry';
         retry.onclick=()=>{access.textContent='Checking player link…';void checkLink()};
-        access.append('Could not verify this player link. ',retry);return;
+        access.append('Could not verify the player link or load the private card. ',retry);return;
       }
       const link=document.createElement('a');
       const guest=state.kind==='guest';
@@ -315,13 +344,14 @@
     async function checkLink(){
       try{
         if(observer)return await observer.refresh();
-        const {observeBinding}=await import('./card-access.mjs');
+        const {observeBinding}=await import('./card-access.mjs?v=private-photo-1');
         if(live()&&!observer)observer=observeBinding(playerId,accessChanged);
       }catch{accessChanged({kind:'unavailable'})}
     }
     unmount=()=>{
       disposed=true;++version;++fileVersion;clearTimeout(delay);
-      observer?.dispose();owner=null;cached=null;original=p=defaults(i);
+      observer?.dispose();owner=null;remote=null;cached=null;original=p=defaults(i);
+      preview.removeAttribute('src');
       wrap.remove();unmount=()=>{};
     };
     async function withLink(action){
@@ -352,36 +382,67 @@
       closeEditor();void paint();
       face.scrollIntoView({block:'nearest'});edit.focus({preventScroll:true});
     }
-    at('[data-commit]').onclick=()=>{
-      if(!canEdit())return;
-      void withLink(()=>{
-        original={...p};
-        status.textContent=persist(i,owner,original)?'Saved on this device.':'Storage unavailable. This preview will last until you close the card.';
-        finish();
+    commit.onclick=()=>{
+      if(!canEdit()||decoding)return;
+      void withLink(async()=>{
+        const uid=owner,epoch=fileVersion;
+        const active=()=>live()&&owner===uid&&epoch===fileVersion&&editing;
+        const next={...p};
+        const changed=(next.photo||null)!==remote.photo;
+        busy=true;controls();
+        try{
+          if(changed){
+            status.textContent='Saving private photo…';
+            // A previous device-only photo is synced only after an explicit save.
+            if(next.photo&&next.photo.length>=112000)next.photo=encodePhoto(await image(next.photo));
+            if(!active())return;
+            const result=await observer.savePhoto(uid,next.photo||null,remote.version);
+            if(!active())return;
+            remote=result;
+          }
+          original=next;
+          const localOk=persist(i,uid,original);
+          status.textContent=changed?(next.photo?'Private photo synced to your GG account.':'Private photo removed from your GG account.'):'Changes saved on this device.';
+          if(!localOk)status.textContent=(changed?status.textContent+' ':'')+'Could not save device preferences.';
+          finish();
+        }catch(error){
+          if(!active())return;
+          busy=false;controls();
+          status.textContent=/CONFLICT/.test(error?.message)
+            ? 'This photo changed on another device. Reopen your card to load the latest version.'
+            : 'Photo sync could not be confirmed. Check your connection and try again.';
+          if(/NOT_YOUR_PLAYER|AUTH_REQUIRED/.test(error?.message))void observer.refresh();
+        }
       });
     };
     at('[data-cancel]').onclick=()=>{if(canEdit()){status.textContent='';finish()}};
-    wrap.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{
+    function chooseAvatar(avatar){
       if(!canEdit())return;
-      fileVersion++;p.avatar=+b.dataset.avatar;p.photo='';paintSettings();update();
-    });
-    at('[data-reset]').onclick=()=>{if(canEdit()){fileVersion++;p=defaults(i);paintSettings();update()}};
+      fileVersion++;decoding=false;p.avatar=avatar;p.photo='';controls();paintSettings();update();
+    }
+    wrap.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>chooseAvatar(+b.dataset.avatar));
+    at('[data-remove]').onclick=()=>chooseAvatar(defaults(i).avatar);
+    at('[data-reset]').onclick=()=>{if(canEdit()){p=defaults(i);chooseAvatar(p.avatar)}};
     clan.oninput=()=>{if(canEdit()){p.clan=clean(clan.value,18);update()}};
     bey.oninput=()=>{if(canEdit()){p.bey=clean(bey.value);update()}};
     at('[data-upload]').onclick=()=>{if(canEdit())upload.click()};
     upload.onchange=async()=>{
       const f=upload.files?.[0];upload.value='';
       if(!canEdit()||!f)return;
-      if(!/^image\/(?:jpeg|png|webp)$/.test(f.type)||f.size>8*1024*1024){status.textContent='Choose a JPG, PNG or WebP under 8 MB.';return}
-      const v=++fileVersion,url=URL.createObjectURL(f);
+      const v=++fileVersion;
+      decoding=true;controls();status.textContent='';
+      let url;
       try{
+        if(!/^image\/(?:jpeg|png|webp)$/.test(f.type)||f.size>8*1024*1024){photoNote.textContent='Photo unchanged. Choose a JPG, PNG or WebP up to 8 MB.';return}
+        photoNote.textContent='Preparing photo…';
+        url=URL.createObjectURL(f);
         const im=await image(url);if(v!==fileVersion||!canEdit())return;
-        if(!im||!im.naturalWidth)throw new Error();
-        const c=document.createElement('canvas');c.width=c.height=600;
-        cover(c.getContext('2d'),im,[0,0,600,600]);
-        p.photo=c.toDataURL('image/jpeg',.87);p.avatar=-2;paintSettings();update();
-      }catch{if(v===fileVersion&&canEdit())status.textContent='Could not read that photo. Choose another one.'}
-      finally{URL.revokeObjectURL(url)}
+        p.photo=encodePhoto(im);p.avatar=-2;paintSettings();update();
+      }catch{if(v===fileVersion&&canEdit())photoNote.textContent='Photo unchanged. Choose a different photo.'}
+      finally{
+        if(url)URL.revokeObjectURL(url);
+        if(v===fileVersion&&live()){decoding=false;controls()}
+      }
     };
     save.onclick=()=>{if(live()&&!editing&&cached)download(cached,i)};
     share.onclick=async()=>{

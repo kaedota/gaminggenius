@@ -29,6 +29,20 @@ export async function readBinding({api,auth}, playerId) {
   return linked ? {kind:'owner',uid} : {kind:'unlinked'};
 }
 
+// Photos travel through authenticated POSTs only. Never build a public URL.
+export async function photoRequest({api,auth}, uid, playerId, change) {
+  if (!uid || await sessionId(auth) !== uid) throw Error('AUTH_REQUIRED');
+  const args = {p_player_id:playerId};
+  if (change) Object.assign(args,{p_photo:change.photo,p_version:change.version});
+  const row = await api.rpc(change?'gg_card_photo_save':'gg_card_photo_get',args);
+  if (row?.user_id !== uid || row.player_id !== playerId || await sessionId(auth) !== uid ||
+      (row.version !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.version)) ||
+      (row.photo !== null && (!row.version || typeof row.photo !== 'string' ||
+        row.photo.length>546159 || !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(row.photo))) ||
+      (change && (!row.version || row.photo !== change.photo))) throw Error('Invalid photo response');
+  return {photo:row.photo,version:row.version};
+}
+
 // One observer per open card. Never reuse an authorization for another card,
 // account or page restored from the back/forward cache.
 export function observeBinding(playerId, notify) {
@@ -50,18 +64,21 @@ export function observeBinding(playerId, notify) {
     clearTimeout(timer);
     timer = setTimeout(refresh, 0);
   }
-  async function check() {
+  async function check(version) {
     const client = await member();
-    if (disposed) return;
+    if (disposed || seq !== version) return;
     subscription ??= client.auth.onAuthStateChange(changed).data.subscription;
-    return readBinding(client, playerId);
+    const state=await readBinding(client, playerId);
+    if (!disposed && seq===version && state.kind==='owner' && state.uid!==current)
+      state.privateCard=await photoRequest(client,state.uid,playerId);
+    return state;
   }
   async function refresh() {
     if (disposed) return;
     const version = ++seq;
     let timeout, state;
     try {
-      state = await Promise.race([check(), new Promise((_, reject) => {
+      state = await Promise.race([check(version), new Promise((_, reject) => {
         timeout = setTimeout(() => reject(Error('Verification timeout')), 8000);
       })]);
     } catch {
@@ -81,6 +98,17 @@ export function observeBinding(playerId, notify) {
   void refresh();
   return {
     refresh,
+    async savePhoto(uid,photo,version) {
+      const client=await member();
+      if (disposed || !uid || current!==uid) throw Error('AUTH_REQUIRED');
+      let limit;
+      try {
+        return await Promise.race([
+          photoRequest(client,uid,playerId,{photo,version}),
+          new Promise((_,reject)=>{limit=setTimeout(()=>reject(Error('Save timeout')),15000)})
+        ]);
+      } finally {clearTimeout(limit)}
+    },
     dispose() {
       disposed = true;
       ++seq;
