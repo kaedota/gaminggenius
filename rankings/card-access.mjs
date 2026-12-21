@@ -29,18 +29,43 @@ export async function readBinding({api,auth}, playerId) {
   return linked ? {kind:'owner',uid} : {kind:'unlinked'};
 }
 
-// Photos travel through authenticated POSTs only. Never build a public URL.
+const revision=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+const jpeg=(data,limit=546159)=>typeof data==='string'&&data.length<=limit&&
+  /^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(data);
+
+// Only the dedicated public methods supply portraits for visitors and samples.
+export async function publicPhoto(playerId,client) {
+  if(!/^GG-\d{4,}$/.test(playerId))throw Error('Invalid player ID');
+  const {api}=client||await member();
+  const row=await api.rpc('gg_card_photo_public',{p_player_id:playerId});
+  if(row===null)return null;
+  if(row?.player_id!==playerId || !revision(row.version) || !jpeg(row.photo) ||
+     Object.keys(row).some(k=>!['player_id','version','photo'].includes(k)))
+    throw Error('Invalid public photo');
+  return row.photo;
+}
+
+export async function thumbnails(ids,client) {
+  const keys=[...new Set(ids)];
+  if(!keys.length)return {};
+  if(keys.length>32||keys.some(k=>!/^GG-\d{4,}$/.test(k)))throw Error('Invalid thumbnail selection');
+  const {api}=client||await member();
+  const rows=await api.rpc('gg_card_photo_thumbnails',{p_player_ids:keys});
+  return Object.fromEntries(keys.filter(k=>jpeg(rows?.[k],10947)).map(k=>[k,rows[k]]));
+}
+
 export async function photoRequest({api,auth}, uid, playerId, change) {
   if (!uid || await sessionId(auth) !== uid) throw Error('AUTH_REQUIRED');
   const args = {p_player_id:playerId};
-  if (change) Object.assign(args,{p_photo:change.photo,p_version:change.version});
-  const row = await api.rpc(change?'gg_card_photo_save':'gg_card_photo_get',args);
+  if (change) Object.assign(args,{p_photo:change.photo,p_version:change.version,p_thumbnail:change.thumbnail??null});
+  const row = await api.rpc(change?'gg_card_photo_publish':'gg_card_photo_get',args);
   if (row?.user_id !== uid || row.player_id !== playerId || await sessionId(auth) !== uid ||
-      (row.version !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.version)) ||
-      (row.photo !== null && (!row.version || typeof row.photo !== 'string' ||
-        row.photo.length>546159 || !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(row.photo))) ||
-      (change && (!row.version || row.photo !== change.photo))) throw Error('Invalid photo response');
-  return {photo:row.photo,version:row.version};
+      typeof row.is_public!=='boolean'||(row.is_public&&!row.photo)||
+      (row.version !== null && !revision(row.version)) ||
+      (row.photo !== null && (!row.version || !jpeg(row.photo))) ||
+      (change && (!row.version || row.photo !== change.photo || row.is_public!==!!change.photo)))
+    throw Error('Invalid photo response');
+  return {photo:row.photo,version:row.version,isPublic:row.is_public};
 }
 
 // One observer per open card. Never reuse an authorization for another card,
@@ -58,8 +83,7 @@ export function observeBinding(playerId, notify) {
   }
   function changed(event, session) {
     if (disposed || event === 'INITIAL_SESSION') return;
-    if (event === 'SIGNED_OUT') return invalidate('guest');
-    if (!current || session?.user?.id !== current) invalidate('checking');
+    if (event === 'SIGNED_OUT'||!current || session?.user?.id !== current) invalidate('checking');
     // Defer all auth requests until the auth callback releases its lock.
     clearTimeout(timer);
     timer = setTimeout(refresh, 0);
@@ -68,9 +92,16 @@ export function observeBinding(playerId, notify) {
     const client = await member();
     if (disposed || seq !== version) return;
     subscription ??= client.auth.onAuthStateChange(changed).data.subscription;
-    const state=await readBinding(client, playerId);
-    if (!disposed && seq===version && state.kind==='owner' && state.uid!==current)
-      state.privateCard=await photoRequest(client,state.uid,playerId);
+    let state;
+    try {
+      state=await readBinding(client, playerId);
+      if (disposed || seq!==version)return;
+      if (state.kind==='owner') {
+        if (state.uid!==current) state.privateCard=await photoRequest(client,state.uid,playerId);
+        return state;
+      }
+    } catch { state={kind:'unavailable'}; }
+    if (!disposed && seq===version) state.publicPhoto=await publicPhoto(playerId,client);
     return state;
   }
   async function refresh() {
@@ -98,13 +129,13 @@ export function observeBinding(playerId, notify) {
   void refresh();
   return {
     refresh,
-    async savePhoto(uid,photo,version) {
+    async savePhoto(uid,photo,version,thumbnail) {
       const client=await member();
       if (disposed || !uid || current!==uid) throw Error('AUTH_REQUIRED');
       let limit;
       try {
         return await Promise.race([
-          photoRequest(client,uid,playerId,{photo,version}),
+          photoRequest(client,uid,playerId,{photo,version,thumbnail}),
           new Promise((_,reject)=>{limit=setTimeout(()=>reject(Error('Save timeout')),15000)})
         ]);
       } finally {clearTimeout(limit)}

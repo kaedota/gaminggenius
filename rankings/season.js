@@ -28,11 +28,41 @@ function profile(i){
 function directory(){
  openPanel('Player ID cards','<h2>Find your card</h2><label class="field"><input type="search" id="playerLookup" aria-label="Find your ID card" placeholder="Name or GG ID" autocomplete="off"></label><div id="found"></div>');
  modal.classList.add('directory');
- const box=$('#playerLookup');
+ const box=$('#playerLookup'),found=$('#found');
+ // Fetch small portraits for visible rows only. Reopen the directory for a fresh set.
+ const portraits=new Map();
+ let pending;
+ async function showFaces(){
+   if(!found.isConnected||!modal.open||!GGCard.thumbnails)return;
+   const bounds=found.getBoundingClientRect();
+   const faces=[];
+   for(const el of found.querySelectorAll('button[data-id]')){
+     const r=el.getBoundingClientRect();
+     if(r.bottom<bounds.top)continue;
+     if(r.top>bounds.bottom)break;
+     faces.push([id(players[Number(el.dataset.id)][1]),el.querySelector('.face')]);
+   }
+   const missing=faces.map(([key])=>key).filter(key=>!portraits.has(key));
+   if(missing.length){
+     try{
+       const images=await GGCard.thumbnails(missing);
+       for(const key of missing)portraits.set(key,images[key]||null);
+     }catch{return}
+   }
+   for(const [key,face] of faces){
+     if(!face?.isConnected||!portraits.get(key)||face.querySelector('img'))continue;
+     const img=new Image();img.alt='';img.onload=()=>{
+       if(face.isConnected){face.className='face';face.replaceChildren(img)}
+     };img.src=portraits.get(key);
+   }
+ }
+ function queueFaces(){clearTimeout(pending);pending=setTimeout(showFaces,100)}
+ found.addEventListener('scroll',queueFaces,{passive:true});
  function lookup(){
   const q=box.value.trim().toLowerCase(),k=q.replace(/^gg[ -]?/,'gg-');
   $('#found').innerHTML=players.map(([name,n,e,p,g,w,r],i)=>!q||name.toLowerCase().includes(q)||id(n).toLowerCase().includes(k)?'<button data-id="'+i+'">'+face(i)+'<span>'+who(i)+'<small>'+id(n)+'</small></span><b>#'+r+'</b></button>':'').join('')||'<p class="no">No matching player.</p>';
   $('#found').scrollTop=0;
+  queueFaces();
  }
  box.oninput=lookup;
  box.onkeydown=e=>{
@@ -99,10 +129,23 @@ function champCard(c){
 $('#champions').innerHTML='<div class="seasonCap">'+trophy+'<div><small>Season 01 Champion</small><h3>'+(snapshot.status==='completed'?who(0):'Title still open')+'</h3></div><span>30 Oct – 31 Dec 2026</span></div><div id="hallgrid"></div>';
 for(const w of gg.winners)$('#hallgrid').append(champCard(w));
 const samples=$('#samples');
+async function fillSample(b,i){
+ const seq=b.dataset.rev=String(Number(b.dataset.rev||0)+1);
+ try{
+   const canvas=await (GGCard.renderPublic||GGCard.render)(i);
+   if(b.dataset.rev===seq)b.replaceChildren(canvas);
+ }catch{if(b.dataset.rev===seq)b.textContent=players[i][0]}
+}
+document.addEventListener('gg-photo-changed',e=>{
+ for(const b of samples.querySelectorAll('button[data-id]')){
+   const i=Number(b.dataset.id);
+   if(id(players[i][1])===e.detail?.playerId){b.replaceChildren();void fillSample(b,i)}
+ }
+});
 const sampleCards=()=>[52,3,32].forEach(n=>{
  const i=byCode(n);if(i==null)return;
  const b=document.createElement('button');b.dataset.id=i;b.setAttribute('aria-label','Open '+players[i][0]+' card');samples.append(b);
- GGCard.render(i).then(c=>b.append(c)).catch(()=>b.textContent=players[i][0]);
+ void fillSample(b,i);
 });
 if(window.IntersectionObserver){let io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();sampleCards()}},{rootMargin:'400px'});io.observe(samples)}else sampleCards();
 document.addEventListener('click',e=>{

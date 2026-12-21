@@ -21,7 +21,11 @@
 .ggCard .gcPhoto{display:flex;align-items:center;gap:10px}
 .ggCard .gcPhoto img{object-fit:cover;border-radius:10px;border:1px solid #535967}
 .ggCard .gcEditor [data-photo-note]{margin:6px 0;color:#f3d49d}
-.ggCard .gcEditor [data-remove]{width:100%}
+.ggCard .gcEditor [data-remove],.ggCard .gcEditor [data-publish]{width:100%}
+.ggCard .gcEditor [data-publish]{margin-bottom:6px;color:#ffdb86;border-color:#95743a}
+.ggCard .gcEditor .gcVisibility{color:#d9dfeb}
+.ggCard .gcVisibility strong{color:#ffda80}
+.face img{width:100%;height:100%;object-fit:cover;display:block}
 .ggCard .gcAvatars{display:grid;grid-template-columns:repeat(auto-fit,minmax(39px,1fr));gap:6px;margin:10px 0}
 .ggCard .gcAvatars button{padding:0;min-height:0;aspect-ratio:1;position:relative;background-size:300% 200%;background-repeat:no-repeat;overflow:hidden}
 .ggCard .gcAvatars button[aria-pressed=true]{outline:2px solid #ff3354;outline-offset:1px}
