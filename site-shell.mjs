@@ -1,4 +1,5 @@
 // Shared presentation only. Existing page modules own authentication and bookings.
+const partnershipLabel = 'MALL & CORPORATE EVENTS';
 export const navigation = Object.freeze([
   ['EVENTS', 'index.html#events'],
   ['GG RANKINGS', '/rankings/'],
@@ -8,6 +9,7 @@ export const navigation = Object.freeze([
   ['BOOK GAMING', 'member-test/booking.html'],
   ['PLAY PASSES', 'member-test/play-passes.html'],
   ['WEEKEND CAMP', 'weekend-camp.html'],
+  [partnershipLabel, 'partnerships.html'],
   ['OUR STORY', 'index.html#about'],
   ['JOIN THE COMMUNITY', 'index.html#connect'],
 ].map(Object.freeze));
@@ -65,10 +67,16 @@ export function mountSiteShell({
   brand.append(logo, wordmark);
   const nav = create('nav', 'gg-shell-nav');
   nav.setAttribute('aria-label', 'Main navigation');
+  let partnershipsLink;
   for (const [label, path] of navigation) {
     const link = create('a', label === 'JOIN THE COMMUNITY' ? 'gg-shell-community' : '', label);
     link.href = new URL(path, siteRoot).href;
     link.dataset.ggShellNav = '';
+    if (label === partnershipLabel) {
+      partnershipsLink = link;
+      link.classList.add('gg-shell-partnerships');
+      link.dataset.noTranslate = '';
+    }
     if (label === 'PLAY PASSES') link.dataset.noTranslate = '';
     if (label === 'JOIN THE COMMUNITY') {
       const arrow = create('span', '', '↗');
@@ -139,6 +147,10 @@ export function mountSiteShell({
     if (shell.previousElementSibling !== bar) bar.after(shell);
     const selected = bar.querySelector('[data-gg-lang][aria-pressed="true"]');
     if (selected) language = selected.dataset.ggLang;
+
+    // Camp has its own language switcher and does not load the public dictionary.
+    const partnershipText = language === 'en' ? partnershipLabel : '商场与企业活动';
+    if (partnershipsLink.textContent !== partnershipText) partnershipsLink.textContent = partnershipText;
 
     const account = doc.getElementById('site-account') || doc.getElementById('member-account');
     if (account && account.parentElement !== slot) slot.prepend(account);
