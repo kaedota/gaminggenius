@@ -1,16 +1,141 @@
 // Shared presentation only. Existing page modules own authentication and bookings.
-export const navigation = Object.freeze([
-  ['EVENTS', 'index.html#events'],
-  ['GG RANKINGS', '/rankings/'],
-  ['GLORY GO', 'glory/'],
-  ['LIVE', 'live.html'],
-  ['SHOP', 'shop.html'],
-  ['BOOK GAMING', 'member-test/booking.html'],
-  ['PLAY PASSES', 'member-test/play-passes.html'],
-  ['WEEKEND CAMP', 'weekend-camp.html'],
-  ['OUR STORY', 'index.html#about'],
-  ['JOIN THE COMMUNITY', 'index.html#connect'],
-].map(Object.freeze));
+const primary = [
+  ['EVENTS', 'index.html#events', '活动赛事'],
+  ['GG RANKINGS', '/rankings/', 'GG 排名'],
+  ['BOOK GAMING', 'member-test/booking.html', '游戏预约'],
+  ['WEEKEND CAMP', 'weekend-camp.html', '周末体验营'],
+  ['SHOP', 'shop.html', '商店'],
+];
+const secondary = [
+  ['LIVE', 'live.html', '直播'],
+  ['PLAY PASSES', 'member-test/play-passes.html', 'PLAY PASSES'],
+  ['OUR STORY', 'index.html#about', '关于 GG'],
+  ['JOIN THE COMMUNITY', 'index.html#connect', '加入社群'],
+];
+const partnership = ['MALL & CORPORATE EVENTS', 'partnerships.html', '商场与企业活动'];
+export const navigation = Object.freeze([...primary, ...secondary, partnership]
+  .map(([label, path]) => Object.freeze([label, path])));
+
+// Build each destination once. Reuse the same booking link and account controls
+// across the breakpoint so handlers, saved sessions and keyboard order survive.
+function mountNavigation({ create, doc, win, inner, shell, siteRoot }) {
+  const nav = create('nav', 'gg-shell-nav');
+  nav.dataset.noTranslate = '';
+  const compact = win.matchMedia('(max-width: 960px)');
+  const labels = [];
+  function link([en, path, zh], name = '') {
+    const a = create('a', name, en);
+    a.href = new URL(path, siteRoot).href;
+    a.dataset.ggShellNav = '';
+    const url = new URL(a.href);
+    if (!url.hash && url.pathname === win.location.pathname) {
+      a.setAttribute('aria-current', 'page');
+      if (url.pathname.endsWith('/rankings/')) a.href = '#ranking';
+    }
+    labels.push([a, en, zh]);
+    return a;
+  }
+  function disclosure(name, controls, text) {
+    const button = create('button', name, text);
+    button.type = 'button';
+    button.setAttribute('aria-controls', controls);
+    button.setAttribute('aria-expanded', 'false');
+    return button;
+  }
+  const panel = create('div', 'gg-shell-panel');
+  panel.id = 'gg-shell-panel';
+  const toggle = disclosure('gg-shell-toggle', panel.id);
+  const icon = create('span', 'gg-shell-bars');
+  icon.setAttribute('aria-hidden', 'true');
+  toggle.append(icon);
+
+  const main = primary.map(item => link(item));
+  const booking = main.find(a => a.pathname.endsWith('/member-test/booking.html'));
+  booking.className = 'gg-shell-book';
+  const overflow = create('div', 'gg-shell-overflow');
+  const dropdown = create('div', 'gg-shell-dropdown');
+  dropdown.id = 'gg-shell-dropdown';
+  dropdown.append(...secondary.map(item => link(item)));
+  const more = disclosure('gg-shell-more', dropdown.id, 'MORE');
+  labels.push([more, 'MORE', '更多']);
+  overflow.append(more, dropdown);
+  const mall = link(partnership, 'gg-shell-partnerships');
+  panel.append(...main, overflow, mall);
+  nav.append(toggle, panel);
+  inner.append(nav);
+
+  let currentLanguage;
+  const expanded = button => button.getAttribute('aria-expanded') === 'true';
+  function setOpen(button, open) {
+    button.setAttribute('aria-expanded', String(open));
+    if (button === toggle) {
+      const en = currentLanguage === 'en';
+      button.setAttribute('aria-label', open ? (en ? 'Close menu' : '关闭菜单') : (en ? 'Open menu' : '打开菜单'));
+      if (!open) {
+        const account = panel.querySelector('.account-dropdown[open]');
+        if (account) account.open = false;
+        panel.scrollTop = 0;
+      }
+    }
+  }
+  function close() {
+    if (expanded(more)) setOpen(more, false);
+    if (expanded(toggle)) setOpen(toggle, false);
+  }
+  for (const button of [toggle, more]) {
+    button.addEventListener('click', () => setOpen(button, !expanded(button)));
+  }
+  function dismiss(event) {
+    if (expanded(toggle) && !nav.contains(event.target)) close();
+    if (expanded(more) && !overflow.contains(event.target)) close();
+  }
+  doc.addEventListener('click', dismiss);
+  doc.addEventListener('focusin', dismiss);
+  doc.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    const button = expanded(more) ? more : expanded(toggle) ? toggle : null;
+    if (!button) return;
+    event.preventDefault();
+    close();
+    button.focus();
+  });
+  nav.addEventListener('click', event => {
+    if (event.target.closest('a')) close();
+  });
+  win.addEventListener('pageshow', close);
+  function layout() {
+    close();
+    if (compact.matches) {
+      toggle.before(booking);
+      panel.prepend(mall);
+    } else {
+      panel.prepend(...main);
+      panel.append(mall);
+    }
+  }
+  layout();
+  compact.addEventListener('change', () => {
+    layout();
+    const bar = doc.querySelector('.gg-language');
+    if (bar) positionBar(bar);
+  });
+  function positionBar(bar) {
+    if (compact.matches) {
+      if (panel.firstElementChild !== bar) panel.prepend(bar);
+    } else if (shell.previousElementSibling !== bar) {
+      shell.before(bar);
+    }
+  }
+  return (language, bar) => {
+    positionBar(bar);
+    if (language === currentLanguage) return;
+    currentLanguage = language;
+    const en = language === 'en';
+    nav.setAttribute('aria-label', en ? 'Main navigation' : '主导航');
+    for (const [node, english, chinese] of labels) node.textContent = en ? english : chinese;
+    setOpen(toggle, expanded(toggle));
+  };
+}
 
 export function signInUrl(siteRoot, pageUrl) {
   const url = new URL('member-test/index.html?mode=login', siteRoot);
@@ -63,21 +188,8 @@ export function mountSiteShell({
   const wordmark = create('span', '', 'GAMING GENIUS');
   wordmark.append(create('small', '', 'PLAY · COMPETE · BELONG'));
   brand.append(logo, wordmark);
-  const nav = create('nav', 'gg-shell-nav');
-  nav.setAttribute('aria-label', 'Main navigation');
-  for (const [label, path] of navigation) {
-    const link = create('a', label === 'JOIN THE COMMUNITY' ? 'gg-shell-community' : '', label);
-    link.href = new URL(path, siteRoot).href;
-    link.dataset.ggShellNav = '';
-    if (label === 'PLAY PASSES') link.dataset.noTranslate = '';
-    if (label === 'JOIN THE COMMUNITY') {
-      const arrow = create('span', '', '↗');
-      arrow.setAttribute('aria-hidden', 'true');
-      link.append(arrow);
-    }
-    nav.append(link);
-  }
-  inner.append(brand, nav);
+  inner.append(brand);
+  const updateNavigation = mountNavigation({ create, doc, win, inner, shell, siteRoot });
   shell.append(inner);
   if (!existing) doc.body.prepend(shell);
 
@@ -136,9 +248,9 @@ export function mountSiteShell({
     if (!bar) return;
     bar.classList.add('gg-shell-toolbar');
     if (slot.parentElement !== bar) bar.append(slot);
-    if (shell.previousElementSibling !== bar) bar.after(shell);
     const selected = bar.querySelector('[data-gg-lang][aria-pressed="true"]');
     if (selected) language = selected.dataset.ggLang;
+    updateNavigation(language, bar);
 
     const account = doc.getElementById('site-account') || doc.getElementById('member-account');
     if (account && account.parentElement !== slot) slot.prepend(account);
