@@ -62,6 +62,14 @@ aside{min-width:0}
 .poster{width:100%;aspect-ratio:2.18;position:relative;display:block;border-bottom:2px solid var(--red);overflow:hidden}
 .poster img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
 .poster:hover img{transform:scale(1.03)}
+.edition{padding:10px 16px;background:#101119;font:700 16px/1.2 Barlow,sans-serif;letter-spacing:.7px;text-transform:uppercase}
+.edition span:first-child{border-left:4px solid var(--red);padding-left:10px}
+.edition span+span{color:#c2c6d2;font-size:14px}
+.poster.ep02{aspect-ratio:2.77}
+.ep02 img,.issue.ep02 img{aspect-ratio:2.77;object-fit:cover;object-position:50% 69.7%}
+.issue.ep02{margin-bottom:10px}
+#comic .score b:first-of-type{color:#cd96ff}
+#comic .btn:hover{color:white}
 .sticker{position:absolute;top:13px;left:14px;padding:8px 12px;background:#0c0d11;border-left:4px solid var(--red);color:white;letter-spacing:.7px;font-size:14px}
 .caption{padding:16px 22px 22px}
 .score{display:flex;align-items:center;gap:9px;font-size:17px;letter-spacing:.4px}.score i{font-style:normal;color:#898da0}.score b{font-size:22px;color:#ffa240}.score b:nth-of-type(2){color:#6eb5ff}

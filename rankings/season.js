@@ -100,7 +100,7 @@ $('#mag').onclick=()=>{
   const high=scores.filter(a=>a[1]===scores[0]?.[1]);
   return '<details '+(k===gg.versions.length-1?'open':'')+'><summary>'+esc(v.label)+' · '+Object.keys(v.values).length+' players</summary><p>'+(top.length?'Leading on '+top[0][1][0]+' pts · '+top.map(([n])=>person(gg.index.get(n))).join(', '):'Leader unavailable after roster changes.')+'</p>'+(high.length&&high[0][1]>0?'<p>Largest points gain · '+high.map(([i])=>person(i)).join(', ')+' (+'+high[0][1]+')</p>':'')+'</details>';
  }).reverse().join('');
- openPanel('Weekly archive','<h2>Season 01</h2><button class="issue" data-comic><img src="duel.png" alt=""><span>GG Comics · EP. 01<br>Is 8th place safe?</span></button><p class="note">Snapshots follow the publication order. A name correction or merged record can affect gains. G3 has no confirmed event date.</p>'+issues)
+ openPanel('Weekly archive','<h2>Season 01</h2><a class="issue ep02" href="ep02/"><img src="ep02/page-3.webp" alt=""><span>GG Comics · EP. 02<br>No More Sharing!</span></a><button class="issue" data-comic><img src="duel.png" alt=""><span>GG Comics · EP. 01<br>Is 8th place safe?</span></button><p class="note">Snapshots follow the publication order. A name correction or merged record can affect gains. G3 has no confirmed event date.</p>'+issues)
 };
 const tied=players[7][3]===players[8][3];
 $('#finish').innerHTML='<div class="track">'+players.slice(5,12).map(([name,n,e,p,g,w,r],k)=>{
@@ -223,4 +223,4 @@ function followPlayerLink(){
 window.addEventListener('hashchange',followPlayerLink);
 followPlayerLink();
 // The initial fragment jump precedes the dynamically loaded ranking sections.
-if(location.hash==='#hall')$('#hall').scrollIntoView({behavior:'instant'});
+if(location.hash==='#hall'||location.hash==='#comic')$(location.hash).scrollIntoView({behavior:'instant'});
