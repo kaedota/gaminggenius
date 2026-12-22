@@ -26,3 +26,119 @@
 #booking-contact-form label {display:block;margin:14px 0 6px;font-weight:700}
 #booking-phone {width:100%;padding:12px;color:#f1f2f5;background:#111317;border:1px solid #616571;border-radius:6px}
 #booking-phone-note a {color:#a9caff;text-decoration:underline}
+
+/* Keep the live console chooser ahead of wallet and account actions. */
+.book-intro{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 0 20px}
+.book-intro p{color:#c4c8d2;margin:0;line-height:1.5}
+.book-intro .eyebrow{color:#ff657f;letter-spacing:1.7px}
+html .book-intro h1{font-size:clamp(32px,4vw,48px);line-height:1.1;letter-spacing:-1.4px;margin:6px 0 10px}
+.book-intro nav{display:flex;gap:18px;font-size:13px;color:#c6c9d1;white-space:nowrap}
+.book-intro a{display:flex;align-items:center;min-height:44px;border-bottom:1px solid #40424b}
+.book-intro a:hover{color:white;border-color:var(--red)}
+main>.notice{padding:9px 14px;line-height:1.55;font-size:12px;color:#cfbbc0}
+.booking-layout{margin-top:25px}
+#my-bookings,#booking-member-banner{scroll-margin-top:40px}
+.section-head{margin-bottom:15px}
+.section-head p{line-height:1.5;color:#aeb3bd}
+.step{color:#9a9fac}
+.console-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+.console{position:relative;gap:16px;padding:15px;min-width:0;line-height:1.3}
+.console:hover{border-color:#777f8c}
+.console.active{border-color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
+.console:after{content:"";position:absolute;top:13px;right:13px;border:1px solid #686c77;border-radius:50%;width:12px;height:12px}
+.console.active:after{background:var(--red);border-color:#ff637e;box-shadow:inset 0 0 0 2px #16131a}
+.console .console-photo{width:clamp(64px,7vw,98px);height:90px}
+.console-copy{display:block;min-width:0}
+.console b{display:block;font-weight:600;font-size:16px;line-height:1.3;color:#e6e8ec}
+.console-cost{display:block;color:#fff;font-size:25px;font-weight:750;font-variant-numeric:tabular-nums;margin:4px 0}
+.console-cost span{font-size:13px;font-weight:400;color:#bcc1cb}
+html .console .console-copy small{display:block;font-size:12px;line-height:1.4;color:#b6bdc9}
+html .console:is([data-console=PS5],[data-console=Switch]) .console-copy small,.split-hint{color:#8ee0b4}
+.station-heading,.date-heading{margin-top:26px}
+.picker>.dialog-note{font-size:13px;margin:8px 0;color:#b8bdc8}
+.summary{top:145px}
+.summary-top{margin-bottom:10px}
+.assignment-note{font-size:12px;line-height:1.5;color:#aeb3bd;margin:12px 0 0}
+.summary .summary-top .eyebrow{font-size:11px;color:#aeb3bd}
+.summary .summary-note{text-align:left;border-left:2px solid var(--red);padding-left:10px;margin:12px 0 16px}
+html[lang] .summary h2.selected-station{font-size:25px;line-height:1.2;padding-bottom:20px;border-bottom:1px dashed #393b43}
+.summary .price strong{font-size:25px}
+.split-hint{margin:8px 0 0;font-size:14px;text-align:right}
+.price-note,.summary-note{font-size:12px;line-height:1.5;color:#adb2be}
+.price-note{margin:12px 0 16px}
+.summary .primary{justify-content:center}
+.packages button{min-width:0}
+.packages small,.rate-panel>p,.people-label>span{font-size:12px;line-height:1.4;color:#afb5c1}
+.people-label select{min-height:42px;font-size:14px}
+.times button{min-height:42px}
+#app #booking-member-banner{padding:0;margin:36px 0}
+#booking-member-banner .gg-wallet-banner{border-color:#333842;border-radius:0;background:var(--panel)}
+#booking-member-banner .gg-wallet-banner a.gg-wallet-primary{background:#292b35;border-color:#555461;box-shadow:none}
+#booking-member-banner .gg-wallet-banner a:hover{border-color:#ff527d}
+#booking-member-banner .gg-wallet-rule{border-color:#353944;color:#bbc1cd}
+#booking-member-banner .gg-wallet-banner .gg-wallet-heading{margin-bottom:8px}
+@media(max-width:1099px){
+ .booking-layout{grid-template-columns:minmax(0,1fr) 278px}
+ .console{gap:9px;padding:12px}
+ .console .console-photo{width:55px;height:76px}
+ .console:after{top:7px;right:7px;width:10px;height:10px}
+ .summary{padding:18px}
+ .book-intro nav{gap:12px}
+}
+@media(max-width:970px){
+ .booking-layout{display:block}
+ .summary{position:static;margin-top:26px}
+ .book-intro{display:block;padding:22px 0 14px}
+ .book-intro nav{gap:18px;margin-top:3px}
+ .book-intro p{font-size:13px}
+ .book-intro .eyebrow{font-size:10px}
+}
+@media(max-width:600px){
+ main,footer{margin-inline:16px}
+ .book-intro{padding:18px 0 10px}
+ .book-intro nav{font-size:12px}
+ .notice span{display:inline}
+ main>.notice{padding:8px 10px;font-size:11px}
+  .booking-layout{margin-top:10px}
+ .picker>.section-head:first-child h2{margin:0}
+ .section-head p{font-size:12px}
+ .section-head{margin-bottom:12px}
+ .console{display:block;padding:11px;text-align:left}
+ .console .console-photo{display:block;width:72px;height:50px;margin:0 0 7px}
+ .console b{font-size:15px}
+ .console-cost{font-size:22px}
+ .console-cost span{font-size:12px}
+ .packages{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .packages button{padding:10px 6px}
+ .packages b{font-size:clamp(16px,5vw,23px);overflow-wrap:anywhere}
+ .packages small{font-size:11px}
+ .calendar-pick input{min-height:42px;font-size:12px;max-width:135px}
+ .times{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dates{grid-template-columns:repeat(7,minmax(0,1fr))}
+ .dates button,.times button{min-width:0}
+ .dates small{overflow-wrap:anywhere}
+ .dates strong{font-size:19px}
+ #booking-member-banner .gg-wallet-banner{padding:16px}
+ #booking-member-banner .gg-wallet-banner a{font-size:13px;padding:12px 8px}
+ #app footer{margin-bottom:0}
+}
+@media(max-width:375px){
+ .book-intro{padding:10px 0 5px}
+ .book-intro .eyebrow{display:none}
+ html .book-intro h1{margin:0 0 6px}
+ .console .console-photo{height:40px}
+ .console .console-cost{margin:3px 0}
+ main,footer{margin-inline:12px}
+ .console b{font-size:14px}
+ .console{padding:9px}
+ .console-cost{font-size:20px}
+ .date-heading{flex-wrap:wrap}
+ .date-heading .calendar-pick{margin-left:0}
+ .rate-panel{padding:10px}
+ .times button{font-size:11px}
+}
+@media(max-width:349px){
+ .book-intro nav{margin-top:0}
+ .picker>.section-head:first-child{margin-bottom:8px}
+ html .console .console-copy small{font-size:11px}
+}

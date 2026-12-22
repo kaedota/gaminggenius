@@ -1,0 +1,91 @@
+/* Match the active language set by the site's shared toolbar, including without JS. */
+html:lang(en) .partners [lang="zh"], html:lang(zh) .partners [lang="en"] { display: none }
+.partners { padding-top: clamp(1.5rem,4vw,4rem); color: #f7f7fa; --accent: #ff3456; --copy: #c0c4cd }
+.partners :is(p,h1,h2,h3) { text-wrap: pretty }
+.partners :is(h1,h2,h3) { letter-spacing: -.02em; line-height: 1.04 }
+.partners em { color: var(--accent) }
+.partners p { color: var(--copy) }
+.partners .kicker, .partners .date { font: 700 12px/1.5 var(--body); letter-spacing: .12em; text-transform: uppercase }
+.partners .kicker { color: #e2e4eb; display: flex; align-items: center; gap: 12px }
+.kicker::before { content: ""; width: 30px; height: 3px; background: var(--accent) }
+.business-intro { display: grid; grid-template-columns: 43fr 53fr; align-items: center; gap: 4% }
+.pitch h1 { font-size: clamp(2.8rem,5.25vw,5.6rem); margin-block: 20px }
+.pitch .lead { max-width: 49ch; font-size: clamp(1rem,1.35vw,1.25rem) }
+.partners .actions { display: flex; gap: 12px 24px; flex-wrap: wrap; margin-top: 1.75rem }
+.partners .action, .partners .minor, .case-links a, .more a { display: inline-flex; gap: 12px; min-height: 44px; align-items: center; font-size: .975rem; font-weight: 700; line-height: 1.35 }
+.partners .action { justify-content: space-between; padding: 14px 22px; color: white; background: #d80832 }
+.partners .action:hover { background: #bb0025 }
+.partners a:not(.action,.still):hover { color: #ff617b; text-decoration: underline; text-underline-offset: .24em }
+.partners .minor b { color: var(--accent) }
+.proof-photo img { width:100%; height: auto; aspect-ratio: 16/10; object-fit: cover; object-position: 50% 86%; display: block }
+.proof-photo figcaption { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; font-size: .9rem; color: var(--copy); margin-top: .65rem }
+.proof-photo figcaption a { color: white; font-weight: 700 }
+.results { display:grid; grid-template-columns: 35fr 65fr; align-items:center; margin-top: clamp(2rem,3vw,3rem); padding: clamp(20px,2.5vw,40px); border-top: 2px solid var(--accent); background: linear-gradient(110deg,#241018,#14151a 45%) }
+.results h2 { margin-top: 7px; font-size: clamp(1.5rem,2.45vw,2.4rem) }
+.results dl { display:grid; grid-template-columns: repeat(4,1fr); margin:0 }
+.results dl div { display:flex; flex-direction:column-reverse; border-left:1px solid #383942; padding-left: clamp(1rem,2.1vw,2rem) }
+.results dd { margin:0; font:800 clamp(2.5rem,4vw,4.25rem)/1 var(--heading); font-variant-numeric: tabular-nums }
+.results dt { font-size: .95rem; color: #d6d7db; margin-top: .35rem }
+.partners .note { font-size: .85rem; margin-top: 1.2rem; grid-column: 1 / -1; color: #b1b4be }
+.partners .block { padding-top: clamp(3rem,6vw,6rem) }
+.block h2, .brief h2 { font-size: clamp(2rem,3.65vw,4rem); margin-block: .75rem 1.8rem }
+.films { display: grid; grid-template-columns: repeat(2,1fr); gap: 1.5rem }
+.films article { display: grid; grid-template-columns: 40fr 60fr; background:#13151a; border:1px solid var(--line) }
+.still { display:block; position:relative; overflow:hidden; min-height: 235px; background:#18191e }
+.still img { position:absolute; width:100%; height:100%; object-fit:cover; object-position:50% 56% }
+.elmina img { object-position: right center; min-height:100%; height:auto; aspect-ratio:1; top:50%; transform: translateY(-50%) }
+.play { position: absolute; left: 12px; bottom: 12px; display:flex; align-items:center; gap: 8px; padding: 9px 13px; background:#070809ee; font-size:.875rem; font-weight:700 }
+.play::before { content: ""; border: solid transparent; border-width: 6px 0 6px 10px; border-left-color: var(--accent) }
+.still:hover .play { background: #bd0026 }
+.still:hover .play::before { border-left-color:white }
+.film-copy { align-self:center; padding: clamp(16px,2vw,34px) }
+.partners h3 { font-size: clamp(1.4rem,2vw,2rem); margin: .65rem 0 .9rem }
+.partners .date { color: #ff617b }
+.case-links, .more { display:flex; flex-wrap:wrap; align-items:center; gap: 0 14px }
+.case-links, .film-copy .minor { margin-top: 8px }
+.case-links a, .more a { font-size: .9rem }
+.more { padding: 1rem 0; border-bottom: 1px solid var(--line); column-gap:1.6rem }
+.more > span { color: var(--copy); font-size: .95rem }
+.formats { display:grid; grid-template-columns: repeat(3,1fr); gap: 2.5rem }
+.formats article { border-top: 2px solid var(--accent); padding-top: .75rem }
+.brief { margin-top:clamp(3rem,6vw,6rem); display:flex; justify-content:space-between; gap:2rem; align-items:center; background:#15171c; padding: clamp(1.25rem,3.5vw,4rem) }
+.brief h2 { margin:0 0 1rem }
+.brief p { max-width:64ch }
+.contact { display:grid; gap: .4rem }
+.contact .minor { overflow-wrap:anywhere }
+html:lang(zh) .partners :is(h1,h2,h3) { line-height:1.22; letter-spacing:0 }
+html:lang(zh) .partners p { line-height:1.8 }
+@media (max-width: 1099px) {
+  .results { grid-template-columns: 1fr; gap: 1.25rem }
+  .results dl div:first-child { border:0; padding:0 }
+  .partners .note { margin:0 }
+  .films { grid-template-columns: 1fr }
+  .films article { grid-template-columns: min(34%,265px) 1fr }
+  .film-copy { padding:1.5rem }
+  .formats { gap:1.5rem }
+}
+@media (max-width: 880px) {
+  .business-intro { grid-template-columns: 1fr; gap:1.5rem }
+  .pitch .lead { max-width: 65ch }
+  .pitch h1 { font-size:clamp(2.4rem,8.2vw,4.25rem); margin-block: .85rem }
+  .partners .actions { margin-top: 1.15rem }
+  .formats { grid-template-columns: 1fr }
+  .brief { flex-direction:column; align-items:stretch; gap:1.25rem }
+  .contact { justify-items:start }
+}
+@media (max-width: 640px) {
+  .partners { width:calc(100% - 36px) }
+  .partners .actions { gap: 4px 16px }
+  .partners .action { padding:12px 14px }
+  .partners .action, .partners .minor { gap:7px; font-size:.9rem }
+  .results dl { grid-template-columns:1fr 1fr; row-gap:1rem }
+  .results dl div:nth-child(odd) { padding:0; border:0 }
+  .results dt { font-size:.85rem }
+  .films article { display:block }
+  .still { min-height:0; aspect-ratio: 16/9 }
+  .film-copy { padding: 1.25rem 1.25rem .8rem }
+  .more { flex-direction:column; align-items:flex-start }
+  .more a { padding-block:.4rem }
+  .pitch h1 { font-size:clamp(2rem,10vw,3.8rem) }
+  .contact .action { width:100% }
+}
