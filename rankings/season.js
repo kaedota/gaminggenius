@@ -2,6 +2,9 @@
 const snapshot=window.GGState;
 const who=i=>esc(players[i][0]),person=(i,txt=who(i))=>'<button class="inlineName" data-id="'+i+'">'+txt+'</button>';
 const snapDate=gg.date(gg.asOf)+' '+gg.asOf.slice(0,4);
+// GG confirmed the 12 Nov event was recorded on the 13th under a separate ledger key.
+const novemberG3='g3-battle-night-20261113-recorded';
+const eventDate=v=>v.key===novemberG3?'2026-11-12':v.date;
 const face=i=>{
   const n=players[i][1],key=[52,32].indexOf(n);
   return '<span aria-hidden="true" class="face '+(key>=0?'sprite face'+key:'')+'">'+(key>=0?'':esc(Array.from(players[i][0]).slice(0,2).join('').toUpperCase()))+'</span>';
@@ -11,7 +14,7 @@ function profile(i){
  if(!players[i])return;
  const [name,n,e,p,,,rank]=players[i],st=gg.stats(i),gap=p-gg.cutoff,log=gg.ledger(i),badges=gg.badges(i),earned=badges.filter(a=>a[2]);
  const rivals=st.battles;
- const results=log.slice().reverse().map(v=>'<div class="fact"><div>'+esc(v.name)+'<small>'+gg.date(v.date)+' · ×'+v.multiplier+(v.place?' · #'+v.place:v.cut?' · Top Cut':'')+'</small></div><b>+'+v.points+'</b></div>').join('');
+ const results=log.slice().reverse().map(v=>'<div class="fact"><div>'+esc(v.name)+'<small>'+gg.date(eventDate(v))+' · ×'+v.multiplier+(v.place?' · #'+v.place:v.cut?' · Top Cut':'')+'</small></div><b>+'+v.points+'</b></div>').join('');
  const badgesView=badges.slice().sort((a,b)=>Number(b[2])-Number(a[2])).map(([label,desc,got])=>'<div class="badge '+(got?'earned':'')+'"><span>'+ (got?'✓':'◇')+'</span><div><strong>'+label+'</strong><small>'+desc+'</small></div></div>').join('');
  const latest=rivals.last;
  const duels=latest?'<p>Last meeting · '+gg.date(latest.date)+' vs '+person(latest.opp)+' · '+(latest.winner==null?'Draw':latest.winner===id(n)?'Win':'Loss')+'</p>'+stat('Most played',person(rivals.frequent.i)+' · '+rivals.frequent.count)+stat('Most losses to',rivals.nemesis?person(rivals.nemesis.i)+' · '+rivals.nemesis.losses:'—')+stat('Best win streak',rivals.longest):'<p>No verified match results for this player yet. Tournament points alone cannot establish a head-to-head record.</p>';
@@ -115,14 +118,63 @@ function record(label,score,fmt){
 record('Highest total',i=>players[i][3],'pts');record('Most active',i=>players[i][2],'events');record('Top Cut entries',i=>gg.stats(i).cuts,'cuts');record('Biggest climb',i=>gg.stats(i).climb,'places');
 record('Longest reign',i=>gg.stats(i).lead,'updates');record('Best event score',i=>gg.stats(i).single,'pts');record('Most titles',i=>gg.titles(i)||0,'wins');record('Match win streak',i=>gg.stats(i).battles.longest,'wins');
 $('#milestones').insertAdjacentHTML('afterend','<p class="info">Based on recorded entries and '+gg.versions.length+' published checkpoints. Top Cut flags and placements are incomplete for some events. A dash means no verified result.</p>');
+// Fetch the same catalog as Events without delaying the standings or podiums.
+async function hallCatalog(){
+ if(!location.pathname.startsWith('/rankings/')||!/^https?:$/.test(location.protocol))return new Map();
+ try{
+  const response=await fetch('../data/events.json',{cache:'no-cache',signal:AbortSignal.timeout(5500)});
+  if(response.ok){
+   const events=await response.json();
+   return new Map(events.filter(e=>e?.category==='beyblade').map(e=>[e.id,e]));
+  }
+ }catch{ /* Keep the result cards usable if event artwork is offline. */ }
+ return new Map();
+}
+function hallArtwork(c,events){
+ const event=events.get(c.key===novemberG3?'weekly-1112':c.key);
+ const day=eventDate(c);
+ if(!event?.startDate||!day||day<event.startDate||day>(event.endDate||event.startDate))return null;
+ // The primary artwork for the postponed 3 Dec battle still advertises 1 Dec.
+ const upgrade=c.key==='weekly-1201'&&Array.isArray(event.photos)&&event.photos.find(p=>p?.src==='assets/posters/weekly-20261201-prize-upgrade.jpg');
+ const path=src=>typeof src==='string'&&/^assets\/posters\/(?:[\w-]+\/)*[\w.-]+\.(?:jpe?g|png|webp|avif)$/i.test(src)?'../'+src:null;
+ const poster=path(upgrade?.src||event.poster);
+ if(!poster)return null;
+ return {poster,thumb:path(upgrade?.src||event.thumbnail)||poster,time:event.time||'',rescheduled:!!upgrade};
+}
+const posters=hallCatalog();
 function champCard(c){
  const i=gg.index.get(c.id),v=snapshot.ledger[c.key];
  const card=document.createElement('button');card.className='winner';
- const src=c.key==='g3-pebs-20261205'?'pebs.jpg':null;
- card.innerHTML=(src?'<img alt="" src="'+src+'" loading="lazy">':trophy)+'<div><small>'+gg.date(c.date)+' &nbsp; '+(v?'×'+v.multiplier:'')+'</small><h3>'+esc(v?.entries&&i==null?c.id:players[i]?.[0]||c.id)+'</h3><span>'+esc(c.event)+'</span></div>';
+ const date=gg.date(eventDate(c));
+ card.innerHTML='<div class="hall-art" aria-hidden="true">'+trophy+'</div><div><small>'+date+' &nbsp; '+(v?'×'+v.multiplier:'')+'</small><h3>'+esc(players[i]?.[0]||c.id)+'</h3><span>'+esc(c.event)+'</span></div>';
+ const art=posters.then(events=>hallArtwork(c,events));
+ art.then(info=>{
+  if(!info)return;
+  const frame=card.querySelector('.hall-art'),img=new Image();
+  img.alt='';img.loading='lazy';img.decoding='async';
+  img.onerror=()=>{
+   if(info.thumb!==info.poster&&img.getAttribute('src')===info.thumb)img.src=info.poster;
+   else frame.innerHTML=trophy;
+  };
+  img.src=info.thumb;
+  frame.replaceChildren(img);
+ });
  card.onclick=()=>{
   const places=Object.entries(v?.entries||{}).filter(([n,x])=>x[1]&&x[1]<=3).sort((a,b)=>a[1][1]-b[1][1]);
-  openPanel('Event results · '+gg.date(c.date),'<h2>'+esc(c.event)+'</h2>'+(places.length?places.map(([key,[p,r]])=>stat('#'+r+' &nbsp; '+(gg.index.has(key)?person(gg.index.get(key)):esc(key)),'+'+p+' pts')).join(''):person(i))+'<p class="note">Only confirmed podium placements are shown.</p>')
+  const podium=places.length?places.map(([key,[p,r]])=>stat('#'+r+' &nbsp; '+(gg.index.has(key)?person(gg.index.get(key)):esc(key)),'+'+p+' pts')).join(''):person(i);
+  openPanel('Event results · '+date,'<div class="hall-result"><div><h2>'+esc(c.event)+'</h2>'+podium+'<p class="note">Only confirmed podium placements are shown.</p></div></div>');
+  const result=$('.hall-result');
+  art.then(info=>{
+   if(!info||!result.isConnected)return;
+   const link=document.createElement('a'),img=new Image();
+   link.href=info.poster;link.target='_blank';link.rel='noopener';
+   img.alt=c.event+' poster';img.onerror=()=>link.remove();img.src=info.poster;
+   link.append(img,'Open full poster ↗');
+   result.append(link);
+   const when=document.createElement('p');when.className='eyebrow';
+   when.textContent=date+' '+eventDate(c).slice(0,4)+(info.time?' · '+info.time+' MYT':'')+(info.rescheduled?' · Moved from 1 Dec':'');
+   result.querySelector('h2').after(when);
+  });
  };
  return card;
 }
@@ -170,3 +222,5 @@ function followPlayerLink(){
 }
 window.addEventListener('hashchange',followPlayerLink);
 followPlayerLink();
+// The initial fragment jump precedes the dynamically loaded ranking sections.
+if(location.hash==='#hall')$('#hall').scrollIntoView({behavior:'instant'});
