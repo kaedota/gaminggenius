@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBoard } from '../supabase/functions/gg-queuex/board.mjs';
+
+const eventId = 'evt_example';
+const key = ['qx','test','placeholder'].join('_');
+const event = {id:eventId, status:'live', visibility:'public', url:'https://qxc.app/t/example',
+  name:'Test', description:'OMIT', starts_at:'2026-12-22T12:30:00Z'};
+const call = (handler, method='GET') => handler(new Request('https://gg.invalid/board?event=other',{method}));
+function make(options={}) {
+  const calls = [];
+  let time = 100000;
+  const request = async (url, init) => {
+    calls.push(url);
+    assert.equal(init.method,'GET');
+    assert.equal(init.headers.Authorization,'Bearer '+key);
+    const path = 'https://api.queuex.co/v1/events/'+eventId;
+    if(options.fail===url.slice(path.length)) {
+      return new Response('OMIT',{status:429,headers:{'Retry-After':'90'}});
+    }
+    if(url===path) return Response.json({data:{...event,...options.override}});
+    if(url===path+'/queue') return Response.json({data:{event_status:'live',waiting_count:0,waiting:[],
+      stadiums:[{name:'1',state:'playing',match:{player1:{blader_name:'Red',score:0,id:'OMIT'},player2:{blader_name:'Blue',score:1}}},
+        {name:'2',state:'open',match:null}]}});
+    if(url===path+'/standings') return Response.json({final:!!options.final,
+      data:[{rank:1,blader_name:'Blue',rank_shared:true,points_earned:99,player_id:'OMIT',points_diff:-2}]});
+    throw Error('unexpected request');
+  };
+  const handler = createBoard({key,eventId,request,now:()=>time});
+  return {handler,calls,tick:ms=>{time+=ms}};
+}
+
+test('disabled without valid server configuration, no outbound calls',async()=>{
+  for(const args of [{key:'',eventId},{key,eventId:'../bad'}]){
+    const response = await call(createBoard({...args,request:()=>assert.fail()}));
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{error:'not_configured'});
+  }
+});
+
+test('only read operations, no request-driven ID, no private fields or GG points',async()=>{
+  const {handler,calls}=make();
+  assert.equal((await call(handler,'POST')).status,405);
+  assert.equal((await call(handler,'OPTIONS')).status,204);
+  assert.equal(calls.length,0);
+  const response = await call(handler);
+  assert.equal(response.status,200);
+  const data = await response.json();
+  assert.equal(data.test,true);
+  assert.equal(data.floor.stadiums[0].sides[0].score,0);
+  assert.equal(data.floor.stadiums[1].sides[0].score,null);
+  assert.equal(data.table.rows[0].shared,true);
+  assert.equal(data.table.rows[0].diff,-2);
+  assert.doesNotMatch(JSON.stringify(data), /OMIT|qx_test|points_earned/);
+  assert.equal(calls.length,3);
+});
+
+test('no private, draft, cancelled, unconfirmed visibility or untrusted links',async()=>{
+  for (const override of [{visibility:'invite_only'},{visibility:'code_required'},{visibility:null},
+    {status:'draft'},{status:'cancelled'},{url:'https://queuex.co.evil.invalid/'},{url:'javascript:void(0)'},{id:'evt_other'}]) {
+    const {handler,calls}=make({override});
+    assert.deepEqual(await (await call(handler)).json(),{event:null});
+    assert.equal(calls.length,1);
+  }
+});
+
+test('coalesces viewers and caches match data for 15s and event for 60s',async()=>{
+  const {handler,calls,tick}=make();
+  await Promise.all(Array.from({length:60},()=>call(handler)));
+  assert.equal(calls.length,3);
+  tick(14999);await call(handler);assert.equal(calls.length,3);
+  tick(1);await call(handler);assert.equal(calls.length,5);
+  tick(45000);await call(handler);assert.equal(calls.length,8);
+});
+
+test('only queries relevant resources for upcoming and completed events',async()=>{
+  for(const status of ['upcoming','completed']){
+    const {handler,calls}=make({override:{status},final:true});
+    const result = await (await call(handler)).json();
+    assert.equal(result.floor,null);
+    if (status==='completed') assert.equal(result.table.final,true);
+    else assert.equal(result.table,null);
+    assert.equal(calls.length, status==='completed'?2:1);
+  }
+});
+
+test('honours Retry-After and suppresses raw provider errors',async()=>{
+  const {handler,calls,tick}=make({fail:''});
+  assert.equal((await call(handler)).status,503);
+  tick(65000);
+  assert.deepEqual(await (await call(handler)).json(),{error:'unavailable'});
+  assert.equal(calls.length,1);
+  tick(25000);await call(handler);assert.equal(calls.length,2);
+});
+
+test('a failed standings request leaves the stadiums usable',async()=>{
+  const {handler}=make({fail:'/standings'});
+  const result = await (await call(handler)).json();
+  assert.equal(result.table,null);
+  assert.equal(result.floor.stadiums.length,2);
+});
