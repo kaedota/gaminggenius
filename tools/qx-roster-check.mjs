@@ -1,5 +1,7 @@
 // Node-only preflight for the host. Never import into the public site or log raw API data.
 import { pathToFileURL } from 'node:url';
+import {fetchRoster} from '../supabase/functions/gg-queuex/players.mjs';
+export {fetchRoster};
 
 const entryId = id => typeof id === 'string' && /^ply_[A-Za-z0-9_-]+$/.test(id) && !/qx_(test|live|app)_/i.test(id);
 function publicAlias(value) {
@@ -60,42 +62,6 @@ export function assessRoster(players, {b4 = false} = {}) {
   const need = Math.ceil(total * threshold / 100);
   return {total, entries:entries.size, checkedIn, linked, unlinked, unknown, extras, excluded, threshold, need,
     qualifiesEstimate:unknown === 0 && total >= 16 && linked >= need, issues};
-}
-
-// For trusted local tools only. The raw rows must never be served to browsers.
-export async function fetchRoster({key, eventId, request = fetch}) {
-  if (typeof key !== 'string' || !/^qx_(test|live)_[\w-]+$/.test(key) ||
-      typeof eventId !== 'string' || !/^evt_[\w-]+$/.test(eventId)) {
-    throw Error('请在本机环境设置 GG_QUEUEX_API_KEY 和 GG_QUEUEX_EVENT_ID。');
-  }
-  const base = 'https://api.queuex.co/v1/events/' + eventId;
-  async function get(path) {
-    let res;
-    try {
-      res = await request(base + path, {method:'GET', redirect:'error', signal:AbortSignal.timeout(10000),
-        headers:{Authorization:'Bearer ' + key, Accept:'application/json'}});
-    } catch { throw Error('无法读取 QX，请稍后重试。'); }
-    if (!res.ok) throw Error(res.status === 429 ? 'QX 暂时限流，请稍后重试。' : '读取失败，请检查赛事 ID 和只读权限。');
-    try { return await res.json(); } catch { throw Error('QX 返回格式异常，无法估算。'); }
-  }
-  const event = (await get(''))?.data;
-  if (event?.id !== eventId) throw Error('赛事 ID 不一致，已停止检查。');
-  const players = [], seen = new Set();
-  let cursor = null;
-  do {
-    const query = new URLSearchParams({limit:'100'});
-    if (cursor !== null) query.set('cursor',cursor);
-    const page = await get('/players?' + query);
-    if (!Array.isArray(page?.data)) throw Error('名单读取不完整，已停止检查。');
-    players.push(...page.data);
-    cursor = page.next_cursor ?? null;
-    if (cursor !== null) {
-      if (typeof cursor !== 'string' || !cursor || seen.has(cursor) || seen.size >= 99)
-        throw Error('分页异常，已停止检查。');
-      seen.add(cursor);
-    }
-  } while (cursor !== null);
-  return {event,players};
 }
 
 export async function readRoster({key, eventId, request = fetch, b4 = false}) {

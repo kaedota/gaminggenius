@@ -4,7 +4,7 @@ import {Buffer} from 'node:buffer';
 import {realpath, lstat, writeFile} from 'node:fs/promises';
 import {isAbsolute, relative, resolve, dirname, basename, join, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {fetchRoster} from './qx-roster-check.mjs';
+import {fetchRoster} from '../supabase/functions/gg-queuex/players.mjs';
 import {buildRoom} from '../supabase/functions/gg-glory/core/queuex-room.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -26,32 +26,11 @@ async function privateTarget(output) {
 }
 
 const jsonb = data => "convert_from(decode('" + Buffer.from(JSON.stringify(data),'utf8').toString('hex') + "','hex'),'UTF8')::jsonb";
-const eligible = (event,id) => event?.id === id && event.visibility === 'public' &&
-  ['upcoming','live'].includes(event.status);
 
 export async function prepareRoom({output, env=process.env, request=fetch}) {
   const target = await privateTarget(output);
   const {GG_QUEUEX_API_KEY:key, GG_QUEUEX_EVENT_ID:eventId} = env;
-  let denied = false;
-  // fetchRoster validates the event ID. Also refuse a restricted or ended
-  // event before the first roster request, not just before writing the file.
-  const guarded = async (url,init) => {
-    const response = await request(url,init);
-    if (response.ok && url === 'https://api.queuex.co/v1/events/'+eventId) {
-      const body = await response.json();
-      if (!eligible(body?.data,eventId)) {
-        denied = true;
-        throw Error('Event unavailable');
-      }
-      return Response.json(body);
-    }
-    return response;
-  };
-  const {event,players} = await fetchRoster({key,eventId,request:guarded}).catch(error=>{
-    if (denied) throw Error('A matching public upcoming or live event ID is required.');
-    throw error;
-  });
-  if (!eligible(event,eventId)) throw Error('Event unavailable.');
+  const {event,players} = await fetchRoster({key,eventId,request,forRoom:true});
   const roomId = randomUUID();
   const mode = key.startsWith('qx_test_') ? 'test' : 'live';
   const {state,config} = buildRoom({roomId,eventId,title:event.name,mode,players});

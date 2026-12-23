@@ -4,6 +4,9 @@ const floorViews = new WeakMap();
 const floorCopy = {
   en: {
     live: 'Live', upcoming: 'Upcoming', completed: 'Completed', test: 'Test event',
+    registration: 'Register on QueueX', details: 'View event on QueueX', full: 'Full',
+    closed: 'Registration closed', pending: 'Registration hasn’t opened yet',
+    demoRegistration: 'Preview only. No registration will be submitted.',
     stations: 'Stadiums', queue: 'Queue', standings: 'Standings', final: 'Final standings', entries:'Entries',
     stadium: 'Stadium', called: 'Called', playing: 'Playing', open: 'Open',
     go: 'Your turn', playingNow: 'Your match', me: 'You', search: 'Find a blader',
@@ -16,6 +19,8 @@ const floorCopy = {
   },
   zh: {
     live: '比赛中', upcoming: '即将开赛', completed: '已结束', test: '测试赛事',
+    registration: '去 QueueX 报名', details: '在 QueueX 查看赛事', full: '名额已满',
+    closed: '报名已截止', pending: '报名尚未开放', demoRegistration: '仅供预览，不会提交报名。',
     stations: '对战台', queue: '等候叫号', standings: '本场排名', final: '最终排名', entries:'报名名额',
     stadium: '对战台', called: '已叫号', playing: '对战中', open: '空闲',
     go: '轮到你了', playingNow: '你的对战', me: '你', search: '搜索选手昵称',
@@ -38,7 +43,8 @@ function floorEl(tag, cls, value) {
 function floorEventURL(value) {
   try {
     const url = new URL(value);
-    if (!url.username && !url.password && ['https://qxc.app','https://queuex.co','https://www.queuex.co'].includes(url.origin)) return url.href;
+    if (!url.username && !url.password && url.pathname !== '/' &&
+        ['https://qxc.app','https://queuex.co','https://www.queuex.co'].includes(url.origin)) return url.origin + url.pathname;
   } catch { /* Only open provider-owned event pages. */ }
   return null;
 }
@@ -96,7 +102,7 @@ export function renderFloor(root, model, myEntryIds = []) {
   const ui = floorViews.get(root) || initFloor(root);
   const zh = document.documentElement.lang.startsWith('zh');
   const t = floorCopy[zh ? 'zh' : 'en'];
-  const event = model?.event;
+  const event = model?.event?.visibility && model.event.visibility !== 'public' ? null : model?.event;
   const live = event?.status === 'live';
   const complete = event?.status === 'completed';
   const upcoming = event?.status === 'upcoming';
@@ -134,19 +140,34 @@ export function renderFloor(root, model, myEntryIds = []) {
 
   ui.head.hidden = false;
   ui.head.append(floorEl('h2','name',event.name),floorEl('span','status',model.test ? t.test : t[event.status]));
-  const link = floorEventURL(event.url);
-  if (link) {
-    const anchor = floorEl('a','source','Powered by QueueX');
+  const link = model.test === false && floorEventURL(event.url);
+  function eventLink(cls, label) {
+    const anchor = floorEl('a',cls,label);
     anchor.href = link;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
-    ui.note.append(anchor);
+    return anchor;
   }
+  ui.note.append(link ? eventLink('source','Powered by QueueX') : floorEl('span','','Powered by QueueX'));
   const hint = floorEl('span','hint');
   ui.note.prepend(hint);
   if (upcoming) {
     if (Number.isInteger(event.entries))
       ui.head.append(floorEl('span','status',t.entries + ' · ' + event.entries + (event.capacity ? ' / ' + event.capacity : '')));
+    const full = Number.isInteger(event.capacity) && event.capacity > 0 &&
+      Number.isInteger(event.entries) && event.entries >= event.capacity;
+    const unavailable = event.registration === 'closed' ? t.closed :
+      event.registration === 'not_open' ? t.pending : null;
+    const register = event.registration === 'open' && !full;
+    const label = register ? t.registration : t.details;
+    const cls = register ? 'register' : 'details';
+    if (unavailable || full) ui.head.append(floorEl('span','status',unavailable || t.full));
+    if (!unavailable && link) ui.head.append(eventLink(cls,label));
+    else if (!unavailable && model.test) {
+      const demo = floorEl('details','preview');
+      demo.append(floorEl('summary',cls,label),floorEl('small','',t.demoRegistration));
+      ui.head.append(demo);
+    }
     const start = Date.parse(event.start);
     hint.textContent = Number.isFinite(start) ? t.starts + ' · ' +
       new Intl.DateTimeFormat(zh ? 'zh-CN':'en-MY', {dateStyle:'medium',timeStyle:'short',hourCycle:'h23',timeZone:'Asia/Kuala_Lumpur'}).format(start) + ' MYT' : t.upcoming;

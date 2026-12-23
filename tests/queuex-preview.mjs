@@ -7,7 +7,7 @@ function example(status) {
   return {
     test:true,
     event:{name:'GG Weekly Night Battle', status, url:'https://queuex.co/', start:'2027-01-05T12:30:00Z',
-      ...(status==='upcoming' ? {entries:0,capacity:16} : {})},
+      ...(status==='upcoming' ? {entries:0,capacity:16,registration:'open'} : {})},
     floor:status === 'upcoming' ? {
       stadiums:['Stadium A','Stadium B'].map(name => ({name,state:'open',sides:[]})), count:null, waiting:[]
     } : status === 'live' ? {

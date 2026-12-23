@@ -8,9 +8,11 @@ function publicEvent(data, eventId) {
   try { url = new URL(data.url); } catch { return null; }
   if (!['https://queuex.co', 'https://qxc.app', 'https://www.queuex.co'].includes(url.origin)
       || url.username || url.password) return null;
-  const registration = data.status === 'upcoming' && number(data.players_count) !== null && data.players_count >= 0
+  const signup = data.status === 'upcoming' && number(data.players_count) !== null && data.players_count >= 0
     ? {entries:data.players_count, capacity:number(data.capacity) > 0 ? data.capacity : null} : {};
-  return {id: eventId, name: data.name, status: data.status, url: url.href, ...registration,
+  if (data.status === 'upcoming' && ['open','not_open','closed'].includes(data.registration))
+    signup.registration = data.registration;
+  return {id: eventId, name: data.name, status: data.status, url: url.href, ...signup,
     start: Number.isFinite(Date.parse(data.starts_at)) ? data.starts_at : null};
 }
 

@@ -3,6 +3,7 @@ import { postgresRepository } from '../gg-glory/postgres-repo.mjs';
 import { gloryJsonType } from '../gg-glory/json-parameter-types.mjs';
 import { createBoard } from './board.mjs';
 import { createWebhook } from './webhook.mjs';
+import { createRosterJob } from './roster.mjs';
 import { saveEvent } from './bridge.mjs';
 
 const env = (name: string) => Deno.env.get('GG_QUEUEX_' + name) || '';
@@ -28,4 +29,8 @@ const webhook = createWebhook({
     await saveEvent(repo,event);
   }
 });
-Deno.serve((request: Request) => request.method === 'POST' ? webhook(request) : board(request));
+const rosterJob = createRosterJob({repo,key,eventId,roomId,secret:env('ROSTER_SECRET')});
+Deno.serve((request: Request) => {
+  if (new URL(request.url).pathname.endsWith('/roster-sync')) return rosterJob(request);
+  return request.method === 'POST' ? webhook(request) : board(request);
+});

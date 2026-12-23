@@ -4,6 +4,17 @@
 .qx-top,.qx-foot,.qx-controls { flex-wrap:wrap; padding:1.2rem clamp(1rem,2vw,1.8rem) }
 .qx-top h2 { margin-top:.45rem; font-size:clamp(1.45rem,3vw,2.3rem); overflow-wrap:anywhere }
 .qx-top .eyebrow { font-size:.8rem }
+.qx-top .qx-register {
+  display:flex; align-items:center; justify-content:center; min-height:44px; padding:.65rem 1rem;
+  color:white; background:#bd123d; border-radius:5px; text-decoration:none; font-weight:700; cursor:pointer;
+}
+.qx-top .qx-register:hover { background:#d11746 }
+.qx-top .qx-details {
+  display:flex; align-items:center; min-height:44px; color:#efeff6;
+  text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+}
+.qx-top :is(.qx-register,.qx-details):focus-visible { outline:2px solid white; outline-offset:3px }
+.qx-registration-preview small { display:block; margin-top:.4rem; color:#c6ccd8 }
 .qx-test { font:700 .78rem Arial,sans-serif; text-transform:uppercase; letter-spacing:.05em; color:#ffd280; border:1px solid #715733; padding:.5rem .75rem }
 .qx-controls { justify-content:flex-start; padding-block:0; border-block:1px solid #2b2f39 }
 .qx-controls button { min-height:48px; padding:.6em .25em; border:0; background:none; font-weight:700; color:#adb3c1; border-bottom:3px solid transparent }
@@ -30,6 +41,7 @@
 .qx-foot { border-top:1px solid #2b2f39; gap:.3rem; padding-block:.9rem }
 .qx-foot a { color:#efeff6; text-decoration:underline; text-underline-offset:.18em }
 @media(max-width:660px) {
+  .qx-register,.qx-registration-preview { width:100%; box-sizing:border-box }
   .qx-controls { gap:.2rem .7rem; padding-bottom:.4rem }
   .qx-controls button { font-size:.92rem }
   .qx-controls input { width:100%; margin-top:.25rem }

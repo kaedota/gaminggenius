@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { renderFloor } from '../glory/qx-floor.mjs';
+
+// Minimal DOM for offline rendering. No navigation, provider calls or polling.
+class Element {
+  constructor(tag) { this.tag = tag; }
+  children = [];
+  classList = {add() {}};
+  dataset = {};
+  append(...items) { this.children.push(...items); }
+  prepend(...items) { this.children.unshift(...items); }
+  replaceChildren(...items) { this.children = items; }
+  setAttribute(key, value) { this[key] = value; }
+  all() { return [this, ...this.children.flatMap(child => child.all())]; }
+}
+
+test('Glory Go and GG Live use public pre-start event links only', async t => {
+  globalThis.document = {documentElement:{lang:'en'}, createElement:tag => new Element(tag),
+    addEventListener() {}, querySelector:() => null};
+  globalThis.window = {addEventListener() {}};
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  const { mountBoard } = await import('../queuex-board.mjs');
+  const board = new Element('section'), floor = new Element('section');
+  let model = null;
+  const update = mountBoard(board, async () => model);
+  await new Promise(resolve => setImmediate(resolve));
+  const url = 'https://qxc.app/t/example';
+  async function check(event, verify, test = false) {
+    model = {test,event:{status:'upcoming',url,name:'Example',...event},floor:{waiting:[],stadiums:[]},table:{rows:[]}};
+    renderFloor(floor, model);
+    await update();
+    for (const root of [floor,board]) {
+      const nodes = root.all();
+      verify(nodes.filter(n => n.className?.endsWith('-register')), nodes.filter(n => n.href), nodes);
+    }
+  }
+  for (const [lang, label, details, closed, pending, full] of [
+    ['en','Register on QueueX','View event on QueueX','Registration closed','Registration hasn’t opened yet','Full'],
+    ['zh-CN','去 QueueX 报名','在 QueueX 查看赛事','报名已截止','报名尚未开放','名额已满']
+  ]) {
+    document.documentElement.lang = lang;
+    await check({url:url+'?private=omit#token',registration:'open',entries:15,capacity:16}, (cta, links) => {
+      assert.equal(cta.length, 1);
+      assert.equal(cta[0].textContent, label);
+      assert.equal(cta[0].tag, 'a');
+      assert.ok(links.some(n => n.textContent === 'Powered by QueueX'));
+      for (const link of links) {
+        assert.equal(link.href, url);
+        assert.equal(link.target, '_blank');
+        assert.equal(link.rel, 'noopener noreferrer');
+      }
+    });
+    await check({registration:'open'}, (cta, links, nodes) => {
+      assert.equal(links.length, 0);
+      assert.equal(cta[0].tag, 'summary');
+      assert.equal(cta[0].textContent, label);
+      assert.ok(nodes.some(n => n.textContent === 'Powered by QueueX'));
+    }, true);
+    for (const [registration, status] of [['closed',closed],['not_open',pending]]) {
+      for (const demo of [true,false]) await check({registration}, (cta, links, nodes) => {
+        assert.equal(cta.length, 0);
+        assert.ok(nodes.some(n => n.textContent === status));
+        assert.ok(nodes.some(n => n.textContent === 'Powered by QueueX'));
+        assert.deepEqual(links.map(n => n.textContent), demo ? [] : ['Powered by QueueX']);
+      }, demo);
+    }
+    for (const event of [{}, {registration:'unknown'}, {registration:'open',entries:16,capacity:16},
+      {registration:'open',entries:17,capacity:16}]) await check(event, (cta, links, nodes) => {
+      assert.equal(cta.length, 0);
+      assert.deepEqual(links.map(n => n.textContent), [details,'Powered by QueueX']);
+      assert.equal(links[0].href, url);
+      assert.equal(nodes.some(n => n.textContent === full), Boolean(event.capacity));
+    });
+    await check({}, (cta, links, nodes) => {
+      assert.equal(cta.length, 0);
+      assert.equal(links.length, 0);
+      assert.ok(nodes.some(n => n.tag === 'summary' && n.textContent === details));
+    }, true);
+  }
+  for (const status of ['live','completed']) await check({status, registration:'open'}, (cta, links) => {
+    assert.equal(cta.length, 0);
+    assert.deepEqual(links.map(n => n.textContent), ['Powered by QueueX']);
+  });
+  for (const event of [{visibility:'private'}, {url:'https://queuex.co/'}, {url:'javascript:alert(1)'},
+    {url:'https://user@queuex.co/t/demo'}, {url:'https://qxc.app.invalid/t/demo'}, {url:'http://qxc.app/t/demo'}]) {
+    await check({registration:'open',...event}, (cta, links) => {
+      assert.equal(cta.length, 0);
+      assert.equal(links.length, 0);
+    });
+  }
+});

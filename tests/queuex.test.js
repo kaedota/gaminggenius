@@ -137,3 +137,13 @@ test('a failed standings request leaves the stadiums usable',async()=>{
   assert.equal(result.table,null);
   assert.equal(result.floor.stadiums.length,2);
 });
+
+test('only recognized registration states appear, and only before play starts',async()=>{
+  for(const status of ['upcoming','live','completed']){
+    for(const registration of ['open','closed','not_open','secret']){
+      const {handler}=make({override:{status,registration}});
+      const data=await (await call(handler)).json();
+      assert.equal(data.event.registration,status==='upcoming' && registration!=='secret' ? registration : undefined);
+    }
+  }
+});

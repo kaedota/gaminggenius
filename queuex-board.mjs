@@ -1,6 +1,9 @@
 const labels = {
   en: {
     live:'MATCH CENTRE', upcoming:'UP NEXT', completed:'EVENT RESULTS', floor:'Stadiums', entries:'Entries',
+    registration:'Register on QueueX', details:'View event on QueueX', full:'Full',
+    closed:'Registration closed', pending:'Registration hasn’t opened yet',
+    demoRegistration:'Preview only. No registration will be submitted.',
     wait:'Queue', table:'Standings', end:'Final standings', playing:'Playing', called:'Called',
     open:'Open', stadium:'Stadium', player:'Blader', rank:'Rank', record:'W–L–T', diff:'Diff',
     empty:'No matches here yet.', none:'No matching players in this view.', search:'Find a blader',
@@ -11,6 +14,8 @@ const labels = {
   },
   zh: {
     live:'赛场动态', upcoming:'下场赛事', completed:'赛事结果', floor:'对战台', entries:'报名名额', wait:'等候叫号',
+    registration:'去 QueueX 报名', details:'在 QueueX 查看赛事', full:'名额已满',
+    closed:'报名已截止', pending:'报名尚未开放', demoRegistration:'仅供预览，不会提交报名。',
     table:'本场排名', end:'最终排名', playing:'对战中', called:'已叫号', open:'空闲', stadium:'对战台',
     player:'选手', rank:'名次', record:'胜–负–平', diff:'净胜分', empty:'目前没有待显示的对战。',
     none:'当前列表没有找到这名选手。', search:'搜索选手昵称', preview:'测试赛事',
@@ -28,6 +33,15 @@ function node(tag, value, cls) {
 }
 const text = (value, cls) => node('p', value, cls);
 const shown = n => Number.isSafeInteger(n) ? n : '–';
+
+function boardEventURL(value) {
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password && url.pathname !== '/' &&
+        ['https://qxc.app','https://queuex.co','https://www.queuex.co'].includes(url.origin)) return url.origin + url.pathname;
+  } catch { /* Only open provider-owned event pages. */ }
+  return null;
+}
 
 export function mountBoard(root, load) {
   const top = node('div', null, 'qx-top');
@@ -56,10 +70,9 @@ export function mountBoard(root, load) {
     if (model === undefined || document.hidden) return;
     const lang = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
     const t = labels[lang];
-    const event = model?.event;
+    const event = model?.event?.visibility && model.event.visibility !== 'public' ? null : model?.event;
     root.setAttribute('aria-label', t.live);
     root.hidden = !!model && !event;
-    if (root.hidden) return;
     const live = event?.status === 'live';
     const upcoming = event?.status === 'upcoming';
     const open = upcoming ? model.floor?.stadiums?.filter(s => s.state === 'open') : null;
@@ -70,6 +83,7 @@ export function mountBoard(root, load) {
     top.replaceChildren();
     body.replaceChildren();
     footer.replaceChildren();
+    if (root.hidden) return;
     if (!event) {
       top.append(text(t.offline, 'qx-info'));
       return;
@@ -86,11 +100,31 @@ export function mountBoard(root, load) {
     }).format(date ? new Date(date) : checked) + ' MYT';
     const info = !ready && event.start ? t.time + ' · ' + stamp(event.start) :
       t.updated + ' · ' + stamp(null);
-    const link = node('a','Powered by QueueX');
-    link.href = event.url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    footer.append(node('span', info), link);
+    const url = model.test === false && boardEventURL(event.url);
+    function eventLink(label, cls) {
+      const link = node('a',label,cls);
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    }
+    if (upcoming) {
+      const full = Number.isInteger(event.capacity) && event.capacity > 0 &&
+        Number.isInteger(event.entries) && event.entries >= event.capacity;
+      const unavailable = event.registration === 'closed' ? t.closed :
+        event.registration === 'not_open' ? t.pending : null;
+      const register = event.registration === 'open' && !full;
+      const label = register ? t.registration : t.details;
+      const cls = register ? 'qx-register' : 'qx-details';
+      if (unavailable || full) heading.append(text(unavailable || t.full,'qx-info'));
+      if (!unavailable && url) top.append(eventLink(label,cls));
+      else if (!unavailable && model.test) {
+        const demo = node('details',null,'qx-registration-preview');
+        demo.append(node('summary',label,cls), node('small',t.demoRegistration));
+        top.append(demo);
+      }
+    }
+    footer.append(node('span', info), url ? eventLink('Powered by QueueX') : node('span','Powered by QueueX'));
     if (body.hidden) return;
     if (!live) selected = upcoming ? 'floor' : 'table';
     const {floor, table} = model;
