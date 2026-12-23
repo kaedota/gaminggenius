@@ -2,6 +2,7 @@
 import {planGroup,planGroups,moveGroupPosition,groupLabels} from './group-plan.mjs';
 import {editOrganizerPlan} from './organizer-plan.mjs';
 import {judgeDirectory} from './judges.mjs';
+import {isQueueX,queuexSnapshot} from '../queuex-room.mjs';
 import {newTournamentRoom} from '../server/room-config.mjs';
 import {createHash} from 'node:crypto';
 import {draftSettings} from './settings.mjs';
@@ -15,11 +16,11 @@ export const gloryDDL=`CREATE TABLE IF NOT EXISTS br_judge_directory(account_id 
 export async function gloryState(tx,id){return(await tx.query('SELECT state FROM glory_events WHERE id=$1',[id])).rows[0]?.state;}
 export function matches(t){return t.remote?.matches||[];}
 export function tournamentControlReady(t){
- if(t.status!=='live')return false;
+ if(isQueueX(t)||t.status!=='live')return false;
  if(t.apiGroups?.mode!=='challonge-api-groups')return true;
  return ['live','final_live'].includes(t.apiGroups.status)&&!t.apiGroups.dirty&&!t.apiGroups.pendingSources?.length;
 }
-export function snapshot(t){const remote=t.remote;return{id:t.id,title:remote?.title||t.title,status:t.status,phase:t.apiGroups?.status||t.stage,controlReady:tournamentControlReady(t),round:Math.max(0,...matches(t).filter(m=>m.stage==='swiss').map(m=>m.round)),rounds:t.swissRounds,revision:t.revision||1,entries:t.entries.map(e=>({id:e.id,playerId:e.playerId,displayName:e.name+(e.slot?' · '+e.slot:'')})),matches:matches(t).map(m=>{
+export function snapshot(t){if(isQueueX(t))return queuexSnapshot(t);const remote=t.remote;return{id:t.id,title:remote?.title||t.title,status:t.status,phase:t.apiGroups?.status||t.stage,controlReady:tournamentControlReady(t),round:Math.max(0,...matches(t).filter(m=>m.stage==='swiss').map(m=>m.round)),rounds:t.swissRounds,revision:t.revision||1,entries:t.entries.map(e=>({id:e.id,playerId:e.playerId,displayName:e.name+(e.slot?' · '+e.slot:'')})),matches:matches(t).map(m=>{
  const live=t.liveMatches?.[m.id],battle=t.battleHistory?.[m.id]||live?.battle||m.battle;
  const held=m.status==='complete'&&live?.stadiumId&&battle&&battle.syncState!=='verified'&&!battle.completedAt;
  return{...m,...(live||{}),target:m.stage==='elimination'?(t.finalTargetScore||4):(t.targetScore||4),battle,status:held?live.status||'in_progress':['complete','bye'].includes(m.status)?'complete':live?.status||m.status,...(held?{resultReviewPending:true,scoreA:null,scoreB:null,winner:null}:{})};
@@ -81,15 +82,22 @@ export async function gloryTournamentCommand(tx,id,actor,op,config,context){
 export function gloryService(repo,{sync=null}={}){return async(action,id,actor,input)=>{
  if(['directory','directory_update','claim'].includes(action))return judgeDirectory(repo)(action,id,actor,input);
  if(!actor?.id||!['owner','admin'].includes(actor.role)||actor.aal!=='aal2')fail('STAFF_MFA_REQUIRED');
- if(['sync','remote','configure','connection','native_auth','restore'].includes(action)){if(!sync)fail('CHALLONGE_NOT_CONFIGURED');return sync(action,id,actor,input);}
+ if(['sync','remote','configure','connection','native_auth','restore'].includes(action)){
+  if(!sync)fail('CHALLONGE_NOT_CONFIGURED');
+  if(id&&action!=='connection'){
+   const chat=await repo.transaction(async tx=>(await tx.query("SELECT 1 FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1 AND (r.config->>'chatOnly'='true' OR e.state->>'engine'='queuex-chat' OR e.state->>'stage'='queuex' OR e.state->'queuex' IS NOT NULL)",[id])).rows.length);
+   if(chat)fail('QUEUEX_COMMAND_NOT_ALLOWED');
+  }
+  return sync(action,id,actor,input);}
  return repo.transaction(async tx=>{
   
-  if(action==='list')return{events:(await tx.query('SELECT id,state FROM glory_events ORDER BY id')).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
+  if(action==='list')return{events:(await tx.query("SELECT id,state FROM glory_events WHERE state->>'engine' IS DISTINCT FROM 'queuex-chat' ORDER BY id")).rows.map(x=>({id:x.id,title:x.state.title,status:x.state.status,entries:x.state.entries.length}))};
   if(!/^[0-9a-f-]{36}$/i.test(id||''))fail('INVALID_EVENT_ID');
   if(action==='read'){
    const r=(await tx.query('SELECT e.state,r.revision FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.id=$1',[id])).rows[0];
-   const before=r?.state;if(!before)fail('EVENT_NOT_FOUND');return{manualTies:before.tieBreaks&&before.status!=='draft'?tieCases(before):[],matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
+   const before=r?.state;if(!before||isQueueX(before))fail('EVENT_NOT_FOUND');return{manualTies:before.tieBreaks&&before.status!=='draft'?tieCases(before):[],matchBattles:Object.fromEntries(snapshot(before).matches.filter(m=>m.battle).map(m=>[m.id,publicBattle({battle:m.battle,status:m.status},{target:m.target||4,match:m})])),state:before,revision:String(r.revision),standings:before.remote?.entries.map(e=>({id:e.id,rank:e.rank,group:e.groupId,...e.statistics}))||[],results:before.remote?.entries.filter(e=>e.rank).map(e=>({id:e.id,rank:e.rank}))||[],groups:[...new Set(before.entries.map(e=>e.group).filter(Boolean))]};}
   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0],before=await gloryState(tx,id);
+  if(isQueueX(before)||r?.config?.chatOnly)fail('QUEUEX_COMMAND_NOT_ALLOWED');
   if(actor.preview===true&&r&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');
   if(action!=='command')fail('INVALID_ACTION');if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');const c=input.command,hash=createHash('sha256').update(JSON.stringify(c)).digest('hex');
   const old=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];if(old){if(old.fingerprint!==hash)fail('REQUEST_ID_REUSED');return old.result;}

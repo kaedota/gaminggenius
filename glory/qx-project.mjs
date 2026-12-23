@@ -1,0 +1,36 @@
+// Signed webhook changes cover the short gap before the QueueX queue read catches up.
+// A webhook never creates a standings row, a GG result or a QX profile record.
+export function withCalls(model, room, now = Date.now()) {
+  if (!model?.event || model.event.id !== room.eventId ||
+      model.test !== (room.mode === 'test')) return null;
+  const changes = room.changes || [];
+  if (changes.some(c => c.state === 'cancelled')) return {event:null};
+  if (changes.some(c => c.state === 'completed')) {
+    return {...model,event:{...model.event,status:'completed'},floor:null,
+      table:model.table?.final ? model.table : null};
+  }
+  if (model.event.status !== 'live' || !model.floor) return model;
+  const floor = structuredClone(model.floor);
+  const changesNow = changes.filter(c => c.at > now-30000 && c.at <= now+5000)
+    .sort((a,b) => a.at-b.at);
+  const released = new Set();
+  for (const c of changesNow) {
+    const dest = floor.stadiums.find(s => s.name === c.stadium);
+    if (!dest || !c.matchId) continue;
+    if (c.state === 'open') {
+      if (dest.matchId === c.matchId) Object.assign(dest,{state:'open',matchId:null,sides:[]});
+      released.add(c.matchId);
+      continue;
+    }
+    if (!['called','playing'].includes(c.state) || c.sides?.length !== 2) continue;
+    if (dest.state !== 'open' && dest.matchId !== c.matchId) continue;
+    if (dest.state === 'playing') continue;
+    if (floor.stadiums.some(s => s !== dest && s.matchId === c.matchId)) continue;
+    Object.assign(dest,{state:c.state,matchId:c.matchId,sides:c.sides});
+    released.add(c.matchId);
+  }
+  const waiting = floor.waiting.filter(item => !released.has(item.matchId));
+  if (Number.isInteger(floor.count)) floor.count = Math.max(0,floor.count - (floor.waiting.length-waiting.length));
+  floor.waiting = waiting;
+  return {...model,floor};
+}

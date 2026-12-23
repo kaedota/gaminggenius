@@ -14,6 +14,7 @@ function workspaceNotice(type,detail={}){if(gloryEmbedded)parent.postMessage({ty
 const sessionId=sessionStorage.getItem('gg-br-session')||crypto.randomUUID();sessionStorage.setItem('gg-br-session',sessionId);
 let judgeFactor=null;let embeddedSession=false,roomSessionBridge=null;let state,client=null,token=null,previewToken=null,role='spectator',busy=false,pending=null,replyTo=null,lastCall='',pollTimer,scrollPinned=true,newCount=0;
 let messages=new Map(),oldest=null,historyMode=false,latestData=[],latestSeen=0n,matchOffset=0,memberOffset=0,selectedGroup=null,competitionOffset=0,detailMatchId=null,judgeMatchId=null,selectedStadium=null;
+let qxView;
 let refreshSerial=0,appliedRefreshIdentity=null,detailLoading=false,detailLoadError='',openedAwaitingRead=null;
 let requestedControls=false;let judgeDirectory=null,directoryLoading=false,directoryError='',directoryDraft={accountId:'',displayName:''};const assignmentDrafts=new Map();
 const errorText={AUTH_REQUIRED:'请先登录 GG 账号。',CHAT_APPROVAL_REQUIRED:'账号尚未通过本场发言资格／年龄保护确认，请联系工作人员。',USER_MUTED:'你暂时被禁言，请联系工作人员。',USER_BANNED:'此账号已被限制参与本场聊天室。',SLOW_MODE:'发言太快，请稍等再发送。',DUPLICATE_MESSAGE:'刚刚已发送相同内容。',EXTERNAL_LINK_BLOCKED:'本聊天室不允许发送外部链接。',PRIVATE_CONTACT_BLOCKED:'请勿公开邮箱或电话号码。',MODERATION_REVIEW_REQUIRED:'内容需要调整或由工作人员核对。',STADIUM_BUSY:'该 Stadium 仍被占用，请先完赛或安全转移。',PLAYER_BUSY:'这位选手另一 Slot 正在其他 Stadium，请先核对。',REVISION_CONFLICT:'现场状态已更新，请按最新状态重新操作。',JUDGE_HANDOVER_REQUIRED:'进行中的比赛更换主裁判须明确确认交接。',ARRIVAL_CONFIRMATION_REQUIRED:'请确认双方选手到齐。',RECALL_COOLDOWN:'请等15秒后再叫号。',SOURCE_MUTATION_NOT_CONFIGURED:'正式赛事控制尚未接入，此页面不能修改真实比赛。'};
@@ -333,21 +334,29 @@ async function refresh(){
   if(awaitingScoreRead){awaitingScoreRead=false;waitingRevision=null;note('');}
   if(changed('header',[data.title,data.archived,data.live,data.phase,data.round,data.rounds,data.online])){$('#title').textContent=data.title;$('#live').textContent=data.archived?'ARCHIVED':data.live?'● LIVE':['complete','ended'].includes(data.phase)?'ENDED':['prepared','draft','registration','final_prepared'].includes(data.phase)?'PREVIEW':'WAITING · 待核对';$('#round').textContent=data.phase?.startsWith('final')||data.phase==='elimination'?'ELIMINATION · 淘汰赛':`Swiss Round ${data.round} / ${data.rounds}`;$('#online').textContent=data.online+' room users';}if($('#network').textContent!=='Connected')$('#network').textContent='Connected';
   $('#login').hidden=!!token;$('#logout').hidden=!token;$('#controls-toggle').hidden=!data.viewer?.staff||!['owner','admin'].includes(data.viewer.role);if(changed('judge-name',[data.viewer,data.control?.playStadium,data.control?.playBlockedReason,data.control?.config?.judges]))renderJudgeIdentity();if(requestedControls&&manager()){requestedControls=false;renderControls();$('#controls').showModal();void loadJudgeDirectory();}if(detailMatchId){detailLoading=false;detailLoadError='';}if(data.matchDetail?.battle?.enabled&&openedAwaitingRead===data.matchDetail.id)openedAwaitingRead=null;
-  $('#send').disabled=!data.viewer?.canChat||busy;if(changed('chat-permission',[data.viewer?.displayName,data.viewer?.canChat])){$('#text').disabled=!data.viewer?.canChat;$('#emote-toggle').disabled=!data.viewer?.canChat;
+  $('#send').disabled=!data.viewer?.canChat||busy;if(changed('chat-permission',[data.viewer?.displayName,data.viewer?.canChat])){$('#text').disabled=!data.viewer?.canChat;$('#text').placeholder=data.viewer?.canChat?'说点什么…':'登录并获准后加入比赛交流…';$('#emote-toggle').disabled=!data.viewer?.canChat;
   $('#chat-permission').textContent=data.viewer?`${data.viewer.displayName} · ${data.viewer.canChat?'已获准发言':'Read-only · 等待工作人员确认发言资格'}`:'Spectator mode · GG 登录后可申请参与';}
   latestData=data.messages;let added=0;for(const m of data.messages){if(BigInt(m.id)>latestSeen)added++;if(!historyMode||messages.has(m.id))messages.set(m.id,m);}if(data.messages.length)latestSeen=BigInt(data.messages.at(-1).id)>latestSeen?BigInt(data.messages.at(-1).id):latestSeen;if(!scrollPinned&&added){newCount+=added;$('#new-messages').textContent=newCount+' 条新消息 ↓';$('#new-messages').hidden=false;}
   for(const id of data.removedMessageIds||[]){const m=messages.get(id);if(m)messages.set(id,{...m,deleted:true,text:'[Message removed]',emoteId:null});}
-  void push.update(data);
-  if(changed('stadiums',[data.stadiums,data.myCalls]))updateGrid();
+  if(data.queuex){
+   if(!qxView){
+    const {attachQX}=await import('../glory/qx-room.mjs');
+    if(!current())return;
+    qxView=attachQX();
+    activateRoom('chat');
+   }
+   void qxView(data);
+  }else if(qxView){void qxView(null);location.reload();return;}else void push.update(data);
+  if(!data.queuex&&changed('stadiums',[data.stadiums,data.myCalls]))updateGrid();
   if(changed('messages',[...messages.values(),data.viewer?.role,data.emotes,historyMode]))drawMessages();
   if(changed('emotes',[data.emotes,localStorage.getItem('gg-br-recent-emotes')]))renderEmotes();
-  renderCompetition();
-  if(!busy||!$('#judge-dialog').open)renderMatchDialogs();
+  if(!data.queuex)renderCompetition();
+  if(!data.queuex&&(!busy||!$('#judge-dialog').open))renderMatchDialogs();
   if($('#controls').open&&(!manager()||!document.activeElement?.matches('#controls input,#controls select,#controls textarea'))&&
      changed('controls',[data.viewer?.role,data.control?.config,data.control?.playerBindings,data.control?.members,judgeDirectory]))renderControls();
   if(changed('host',[data.title,data.revision,data.phase]))workspaceNotice('gg-battle-room-state',{title:data.title,revision:String(data.revision),phase:data.phase});
- }catch(e){if(current()){$('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
- finally{if(serial===refreshSerial)scheduleRead(awaitingScoreRead?1400:6000);}
+ }catch(e){if(current()){if(qxView)void qxView(null);$('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
+ finally{if(serial===refreshSerial)scheduleRead(awaitingScoreRead?1400:state?.queuex?3500:6000);}
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible')void refresh();
@@ -397,7 +406,7 @@ function renderJudgeIdentity(){
  }else root.textContent=(state.viewer.role==='head_judge'?'Head Judge':'Owner / Admin')+' · 可选择任意 Stadium 处理比赛。';
 }
 function matchStatus(m){return({pending:'待比赛',assigned:'已排场',called:'等待选手',in_progress:'进行中',complete:'已完成',bye:'BYE',cancelled:'已取消'})[m.status]||m.status;}
-function activateRoom(view){if(!['competition','chat'].includes(view))return;if(view==='chat')for(const id of ['judge-dialog','match-dialog','controls'])if($('#'+id).open)$('#'+id).close();for(const key of ['competition','chat']){const active=key===view;$('#'+key+'-view').hidden=!active;$('#tab-room-'+key).setAttribute('aria-selected',String(active));$('#tab-room-'+key).tabIndex=active?0:-1;}if(view==='chat')drawMessages();workspaceNotice('gg-battle-view-changed',{view});}
+function activateRoom(view){if(state?.queuex)view='chat';if(!['competition','chat'].includes(view))return;if(view==='chat')for(const id of ['judge-dialog','match-dialog','controls'])if($('#'+id).open)$('#'+id).close();for(const key of ['competition','chat']){const active=key===view;$('#'+key+'-view').hidden=!active;$('#tab-room-'+key).setAttribute('aria-selected',String(active));$('#tab-room-'+key).tabIndex=active?0:-1;}if(view==='chat')drawMessages();workspaceNotice('gg-battle-view-changed',{view});}
 $('#tab-room-competition').onclick=()=>activateRoom('competition');$('#tab-room-chat').onclick=()=>activateRoom('chat');
 let boardRows=new Map();
 function chooseBoard(group,offset=0){
@@ -587,7 +596,7 @@ $('#login-form').onsubmit=async e=>{
   token=data.session.access_token;messages.clear();$('#login-dialog').close();await refresh();await beat();
  }catch{$('#login-error').textContent='登录未完成，请检查已有 GG 账号。Google 登录请使用官网会员中心。';}
 };
-$('#logout').onclick=async()=>{await push.stopAll();roomSessionBridge?.close();embeddedSession=false;previewToken=null;if(client)await client.auth.signOut({scope:'local'});token=null;pending=null;messages.clear();judgeDirectory=null;assignmentDrafts.clear();await refresh();$('#login-dialog').showModal();};
+$('#logout').onclick=async()=>{if(qxView)void qxView(null);await push.stopAll();roomSessionBridge?.close();embeddedSession=false;previewToken=null;if(client)await client.auth.signOut({scope:'local'});token=null;pending=null;messages.clear();judgeDirectory=null;assignmentDrafts.clear();await refresh();$('#login-dialog').showModal();};
 $('#controls-toggle').onclick=()=>{renderControls();$('#controls').showModal();void loadJudgeDirectory();};$('#controls-close').onclick=()=>$('#controls').close();
 function select(options,value){const n=el('select');for(const [id,label]of options){const o=el('option',label);o.value=id;if(String(value||'')===String(id))o.selected=true;n.append(o);}return n;}
 function section(title){const n=el('section',undefined,'control-row');n.append(el('h3',title));return n;}
@@ -607,7 +616,7 @@ function renderPlayerBindingControls(root){
  search.type='search';search.placeholder='搜索参赛名字';search.value=draft.search;search.setAttribute('aria-label','搜索待绑定选手');confirmed.type='checkbox';confirmed.checked=draft.confirmed;confirmed.setAttribute('aria-label','确认选手绑定');
  const pick=select([['','请选择已登录本场的 GG 玩家'],...candidates.map(candidate=>[bindingTargetKey(candidate),candidate.displayName+' · '+candidate.accountName+' · '+candidate.accountId.slice(-6)])],draft.targetKey);pick.setAttribute('aria-label','绑定目标 GG 玩家');
  const unconfirm=()=>{draft.confirmed=false;confirmed.checked=false;draft.selectionStamp=stamp();};pick.onchange=()=>{if(draft.targetKey!==pick.value){draft.targetKey=pick.value;unconfirm();}};confirmed.onchange=()=>draft.confirmed=confirmed.checked;
- panel.append(el('p','选手先用自己的 GG 账号登录本场，再从这里选择已验证的玩家档案。可一次勾选同一人的 A／B Slot；绑定不会修改参赛名字或 Challonge 名单。'),search,pick,summary,list);
+ panel.append(el('p',state.queuex?'请先核对选手的 GG 账号和 QX 参赛编号。可以勾选同一人的两个名额。绑定只用于 GG 提醒，不会更改 QX 个人战绩。':'选手先用自己的 GG 账号登录本场，再从这里选择已验证的玩家档案。可一次勾选同一人的 A／B Slot；绑定不会修改参赛名字或 Challonge 名单。'),search,pick,summary,list);
  const update=()=>{summary.textContent='已选 '+selected.size+' 个 Slot';};
  const draw=()=>{list.replaceChildren();const query=search.value.trim().toLocaleLowerCase(),visible=query?entries.filter(entry=>entry.displayName.toLocaleLowerCase().includes(query)):entries;for(const entry of visible.slice(0,100)){const row=el('div',undefined,'binding-entry'),check=el('input'),label=el('label',undefined,'inline');check.type='checkbox';check.checked=selected.has(entry.id);check.disabled=entry.locked;check.setAttribute('aria-label','绑定 Slot '+entry.displayName);check.onchange=()=>{if(check.checked)selected.add(entry.id);else selected.delete(entry.id);unconfirm();update();};label.append(check,document.createTextNode(entry.displayName+(entry.bound?' · '+entry.boundName:' · 尚未绑定')+(entry.locked?' · 已排场':'')));row.append(label);if(!entry.locked)row.append(btn('选此人的全部 Slot',()=>{const before=selected.size;for(const item of entries)if(item.personKey===entry.personKey&&!item.locked)selected.add(item.id);if(before!==selected.size)unconfirm();draw();}));list.append(row);}if(visible.length>100)list.append(el('p','显示前100个，请搜索名字缩小范围。'));update();};let filterTimer;
  search.oninput=e=>{draft.search=search.value;clearTimeout(filterTimer);if(!e?.isComposing)filterTimer=setTimeout(()=>{if(search.isConnected!==false)draw();},100);};
@@ -635,6 +644,11 @@ function renderDirectory(root){
 }
 function renderControls(){
  const root=$('#admin-controls');root.replaceChildren();if(!manager()||!state.control){root.append(el('p','比赛与计分请直接点击赛表中的对局卡。'));return;}
+ if(state.queuex){
+  renderPlayerBindingControls(root);
+  renderChatModeration(root);
+  return;
+ }
  const cfg=state.control.config,settings=section('今天的 Judge 场地设置');settings.classList.add('today-judge-settings');settings.append(el('p','Admin 赛前选 Judge 后明确保存。MC 口头叫选手；Judge 登录后直接点对局卡 → Play，不用认领场地。'));
  const judges=(cfg.judges||[]).filter(judge=>judge.active).map(judge=>judge.pending===true?{...judge,displayName:judge.displayName+' · 待验证'}:judge);
  for(const stadium of cfg.stadiums){
@@ -653,7 +667,10 @@ function renderControls(){
  for(const stadium of cfg.stadiums){const row=section(stadiumTitle(stadium)),number=el('input'),label=el('input');number.type='number';number.min='1';number.value=stadium.number;number.setAttribute('aria-label','Stadium Number · '+stadiumTitle(stadium));label.value=stadium.label||'';label.maxLength=12;label.placeholder='场地标签 STAGE / A / B';label.setAttribute('aria-label','Stadium Label · '+stadiumTitle(stadium));const options=[['','未安排'],...judges.map(judge=>[judge.id,judge.displayName])],primary=select(options,stadium.assignedJudge),backup=select(options,stadium.backupJudge);primary.setAttribute('aria-label','Assigned Judge · '+stadiumTitle(stadium));backup.setAttribute('aria-label','Backup Judge · '+stadiumTitle(stadium));const active=el('input'),available=el('input'),handover=el('input');for(const input of [active,available,handover])input.type='checkbox';active.checked=stadium.active;available.checked=stadium.available;const wrap=(text,input)=>{const node=el('label',undefined,'inline');node.append(input,document.createTextNode(text));return node;};row.append(number,label,el('span','主裁判'),primary,el('span','候补'),backup,wrap('启用',active),wrap('可用',available),wrap('已明确确认进行中的裁判交接',handover),btn('保存高级场地设置',()=>command({type:'stadium_update',stadiumId:stadium.id,patch:{number:Number(number.value),label:label.value.trim(),active:active.checked,available:available.checked,assignedJudge:primary.value||null,backupJudge:backup.value||null},handoverConfirmed:handover.checked})));advanced.append(row);}
  renderPlayerBindingControls(advanced);
  if(judgeDirectory?.canManage){const roles=section('名册角色 / 启停');for(const judge of judgeDirectory.judges||[]){const row=el('div',undefined,'control-row');row.append(el('strong',judge.profile.displayName),btn(judge.profile.active?'停用':'启用',async()=>{await directoryAPI('directory_update',{operation:judge.profile.active?'deactivate':'activate',accountId:judge.account_id});await refresh();await loadJudgeDirectory();}),btn(judge.profile.headJudge?'设为普通 Judge':'设为 Head Judge',async()=>{await directoryAPI('directory_update',{operation:judge.profile.headJudge?'judge':'head',accountId:judge.account_id});await refresh();await loadJudgeDirectory();}));roles.append(row);}advanced.append(roles);}
- const mod=section('聊天室管理');mod.append(btn('慢速模式5秒',()=>command({type:'settings',slowModeSeconds:5})),btn('归档 / 重新开放',()=>command({type:'settings',archived:!cfg.archived})));for(const member of state.control.members||[]){const row=el('div',undefined,'control-row');row.append(el('span',member.profile.displayName),btn('禁言10分钟',()=>command({type:'member',action:'mute',accountId:member.account_id})),btn('封禁1小时',()=>command({type:'member',action:'ban',accountId:member.account_id})),btn('解除',()=>command({type:'member',action:'unmute',accountId:member.account_id})));if(!member.profile.canChat){const approval=select([['adult_verified','已核对成人资格'],['guardian_approved','已确认家长授权']],''),confirmed=el('input');confirmed.type='checkbox';const wrap=el('label',undefined,'inline');wrap.append(confirmed,document.createTextNode('已核对资格及授权'));row.append(approval,wrap,btn('允许本场发言',()=>command({type:'member',action:'approve_chat',accountId:member.account_id,ageApproval:approval.value,confirmed:confirmed.checked})));}mod.append(row);}advanced.append(mod);root.append(advanced);
+ renderChatModeration(advanced);root.append(advanced);
+}
+function renderChatModeration(advanced){
+ const mod=section('聊天室管理');mod.append(btn('慢速模式5秒',()=>command({type:'settings',slowModeSeconds:5})),btn('归档 / 重新开放',()=>command({type:'settings',archived:!cfg.archived})));for(const member of state.control.members||[]){const row=el('div',undefined,'control-row');row.append(el('span',member.profile.displayName),btn('禁言10分钟',()=>command({type:'member',action:'mute',accountId:member.account_id})),btn('封禁1小时',()=>command({type:'member',action:'ban',accountId:member.account_id})),btn('解除',()=>command({type:'member',action:'unmute',accountId:member.account_id})));if(!member.profile.canChat){const approval=select([['adult_verified','已核对成人资格'],['guardian_approved','已确认家长授权']],''),confirmed=el('input');confirmed.type='checkbox';const wrap=el('label',undefined,'inline');wrap.append(confirmed,document.createTextNode('已核对资格及授权'));row.append(approval,wrap,btn('允许本场发言',()=>command({type:'member',action:'approve_chat',accountId:member.account_id,ageApproval:approval.value,confirmed:confirmed.checked})));}mod.append(row);}advanced.append(mod);
 }
 async function beat(){try{await api('heartbeat',{sessionId});}catch{}}
 window.addEventListener('resize',()=>{if(state){const grid=$('#stadium-grid');grid.style.setProperty('--columns',gridColumns(state.stadiums.length,grid.clientWidth||innerWidth));}});window.visualViewport?.addEventListener('resize',()=>document.documentElement.style.setProperty('--visual-height',window.visualViewport.height+'px'));

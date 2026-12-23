@@ -8,12 +8,12 @@ function publicEvent(data, eventId) {
   try { url = new URL(data.url); } catch { return null; }
   if (!['https://queuex.co', 'https://qxc.app', 'https://www.queuex.co'].includes(url.origin)
       || url.username || url.password) return null;
-  return {name: data.name, status: data.status, url: url.href,
+  return {id: eventId, name: data.name, status: data.status, url: url.href,
     start: Number.isFinite(Date.parse(data.starts_at)) ? data.starts_at : null};
 }
 
 function pairing(match) {
-  const side = p => ({name: label(p?.blader_name), score: number(p?.score)});
+  const side = p => ({id: /^ply_[0-9a-zA-Z_-]+$/.test(p?.id) ? p.id : null, name: label(p?.blader_name), score: number(p?.score)});
   return [side(match?.player1), side(match?.player2)];
 }
 
@@ -22,9 +22,9 @@ function queue(data) {
       !Array.isArray(data.waiting)) return null;
   return {
     stadiums: data.stadiums.filter(s => ['playing','called','open'].includes(s?.state))
-      .map(s => ({name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
+      .map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
     count: number(data.waiting_count),
-    waiting: data.waiting.slice(0, 25).map(w => ({position: number(w.position), sides: pairing(w.match)}))
+    waiting: data.waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
   };
 }
 
@@ -68,7 +68,8 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     return entry.task;
   }
 
-  return async req => {
+  const currentEvent = () => configured ? get('', 60000, r => publicEvent(r.data, eventId)) : Promise.resolve(null);
+  const handler = async req => {
     const origin = req.headers.get('Origin');
     const headers = {
       'Access-Control-Allow-Origin': ['https://gaminggenius.my', 'https://www.gaminggenius.my',
@@ -81,7 +82,7 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     if (req.method !== 'GET') return reply({error:'read_only'}, 405);
     if (!configured) return reply({error:'not_configured'}, 503);
     try {
-      const event = await get('', 60000, r => publicEvent(r.data, eventId));
+      const event = await currentEvent();
       if (!event) return reply({event:null});
       const live = event.status === 'live';
       const [floor, table] = await Promise.all([
@@ -93,4 +94,5 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
       return reply({error:'unavailable'}, 503);
     }
   };
+  return Object.assign(handler, { currentEvent });
 }

@@ -1,0 +1,18 @@
+.lobby.qx-room{height:auto;max-width:1190px;min-height:100dvh;padding-bottom:22px}
+.qx-room :is(.room-tabs,#stadium-section,#competition-view,#judge-assignment,#judge-verify,#push-enable,#push-status){display:none!important}
+.qx-room header,.qx-room .header-right{flex-wrap:wrap}
+.qx-room #live{color:#e7be72}
+.qx-shell{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(325px,1fr);gap:16px;align-items:start;margin-top:10px}
+.qx-shell #chat-view{border:1px solid #303642;border-radius:9px;background:#10151e;min-width:0;height:clamp(465px,72dvh,740px);overflow:hidden}
+.qx-shell .chat-panel{border:0;padding:0 12px}
+.qx-shell #messages{overflow-wrap:anywhere}
+.qx-shell #composer{padding:10px}
+.qx-shell #text{min-width:0;font-size:16px}
+.qx-shell #composer button{flex-shrink:0}
+.qx-shell .message.system{border-left:2px solid #e7be72;padding-left:9px}
+@media(max-width:840px){
+  .qx-shell{grid-template-columns:minmax(0,1fr);gap:12px}
+  .qx-shell #chat-view{height:clamp(340px,58dvh,510px)}
+}
+.qx-room #title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.qx-room header .brand{font-size:17px}

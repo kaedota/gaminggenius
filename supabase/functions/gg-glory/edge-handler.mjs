@@ -51,7 +51,7 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    if(!(scope==='glory'?gloryActions:roomActions).has(action))return json(404,{error:'NOT_FOUND'});
    if(scope==='room'&&action==='judge_claim'||scope==='glory'&&action==='claim')return json(403,{error:'JUDGE_SELF_ASSIGNMENT_DISABLED',message:'Stadium 由 Owner／Admin 赛前分配；请联系工作人员设置本人场地。'});
    if(action==='public_list'){
-    const events=await repo.transaction(async tx=>(await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' ORDER BY e.id DESC LIMIT 100")).rows);
+    const events=await repo.transaction(async tx=>(await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' AND r.config->>'chatOnly' IS DISTINCT FROM 'true' AND e.state->>'engine' IS DISTINCT FROM 'queuex-chat' ORDER BY e.id DESC LIMIT 100")).rows);
     return json(200,{events});
    }
    if(scope==='glory'&&action==='remote'&&!remoteOperations.has(input.operation))fail('INVALID_CHALLONGE_OPERATION');
@@ -88,7 +88,10 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    else if(action==='heartbeat')result=await room.heartbeat(id,actor,input.sessionId);
    else if(action==='command')result=await room.mutate(id,actor,input);
    else if(action==='judge_claim')result=await glory('claim',id,actor,input);
-   else if(action.startsWith('push_'))result=await notifications.action(action,id,actor,input);
+   else if(action.startsWith('push_')){
+    if(action!=='push_unsubscribe'&&actor&&await repo.transaction(async tx=>(await tx.query("SELECT 1 FROM br_rooms WHERE id=$1 AND config->>'chatOnly'='true'",[id])).rows.length))fail('QUEUEX_COMMAND_NOT_ALLOWED');
+    result=await notifications.action(action,id,actor,input);
+   }
    else fail('INVALID_ACTION');
    if(publicCacheKey){
     if(publicSnapshots.size>=16)publicSnapshots.delete(publicSnapshots.keys().next().value);

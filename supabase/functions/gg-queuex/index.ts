@@ -1,7 +1,31 @@
+import postgres from 'npm:postgres@3.4.7';
+import { postgresRepository } from '../gg-glory/postgres-repo.mjs';
+import { gloryJsonType } from '../gg-glory/json-parameter-types.mjs';
 import { createBoard } from './board.mjs';
+import { createWebhook } from './webhook.mjs';
+import { saveEvent } from './bridge.mjs';
 
-// Public, read-only projection. No database or member credentials are needed.
-Deno.serve(createBoard({
-  key: Deno.env.get('GG_QUEUEX_API_KEY') ?? '',
-  eventId: Deno.env.get('GG_QUEUEX_EVENT_ID') ?? '',
-}));
+const env = (name: string) => Deno.env.get('GG_QUEUEX_' + name) || '';
+const key = env('API_KEY');
+const eventId = env('EVENT_ID');
+const roomId = env('ROOM_ID');
+const mode = key.startsWith('qx_test_') ? 'test' : key.startsWith('qx_live_') ? 'live' : '';
+const board = createBoard({key,eventId});
+const database = Deno.env.get('SUPABASE_DB_URL');
+const repo = database && roomId ? postgresRepository(postgres(database, {
+  prepare:false, max:1, idle_timeout:5, connect_timeout:3,
+  ssl:{rejectUnauthorized:true}, types:{gloryJson:gloryJsonType}
+})) : null;
+const webhook = createWebhook({
+  eventId, mode, roomId, secret:env('WEBHOOK_SECRET'),
+  save: async (event: Parameters<typeof saveEvent>[1]) => {
+    if (!repo) throw Error('NOT_CONFIGURED');
+    // A valid signature alone never makes a private event public.
+    if (event.type === 'event.cancelled') return saveEvent(repo,event);
+    const current = await board.currentEvent();
+    if (!current) return;
+    if (current.status === 'completed' && ['match.started','match.called'].includes(event.type)) return;
+    await saveEvent(repo,event);
+  }
+});
+Deno.serve((request: Request) => request.method === 'POST' ? webhook(request) : board(request));
