@@ -1,6 +1,6 @@
 const labels = {
   en: {
-    live:'MATCH CENTRE', upcoming:'UP NEXT', completed:'EVENT RESULTS', floor:'Stadiums',
+    live:'MATCH CENTRE', upcoming:'UP NEXT', completed:'EVENT RESULTS', floor:'Stadiums', entries:'Entries',
     wait:'Queue', table:'Standings', end:'Final standings', playing:'Playing', called:'Called',
     open:'Open', stadium:'Stadium', player:'Blader', rank:'Rank', record:'W–L–T', diff:'Diff',
     empty:'No matches here yet.', none:'No matching players in this view.', search:'Find a blader',
@@ -10,7 +10,7 @@ const labels = {
     waiting:'Matches waiting', limit:'Only the first 25 matches are shown.', time:'Starts', updated:'Checked'
   },
   zh: {
-    live:'赛场动态', upcoming:'下场赛事', completed:'赛事结果', floor:'对战台', wait:'等候叫号',
+    live:'赛场动态', upcoming:'下场赛事', completed:'赛事结果', floor:'对战台', entries:'报名名额', wait:'等候叫号',
     table:'本场排名', end:'最终排名', playing:'对战中', called:'已叫号', open:'空闲', stadium:'对战台',
     player:'选手', rank:'名次', record:'胜–负–平', diff:'净胜分', empty:'目前没有待显示的对战。',
     none:'当前列表没有找到这名选手。', search:'搜索选手昵称', preview:'测试赛事',
@@ -61,9 +61,11 @@ export function mountBoard(root, load) {
     root.hidden = !!model && !event;
     if (root.hidden) return;
     const live = event?.status === 'live';
+    const upcoming = event?.status === 'upcoming';
+    const open = upcoming ? model.floor?.stadiums?.filter(s => s.state === 'open') : null;
     const ready = live || event?.status === 'completed';
     nav.hidden = !ready;
-    body.hidden = !ready;
+    body.hidden = !ready && !open?.length;
     footer.hidden = !event;
     top.replaceChildren();
     body.replaceChildren();
@@ -74,6 +76,8 @@ export function mountBoard(root, load) {
     }
     const heading = node('div');
     heading.append(text(t[event.status], 'eyebrow'), node('h2', event.name));
+    if (upcoming && Number.isInteger(event.entries))
+      heading.append(text(t.entries + ' · ' + event.entries + (event.capacity ? ' / ' + event.capacity : ''), 'qx-info'));
     top.append(heading);
     if (model.test) top.append(node('strong', t.preview, 'qx-test'));
     const stamp = date => new Intl.DateTimeFormat(lang === 'en' ? 'en-MY' : 'zh-CN', {
@@ -87,8 +91,8 @@ export function mountBoard(root, load) {
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     footer.append(node('span', info), link);
-    if (!ready) return;
-    if (!live) selected = 'table';
+    if (body.hidden) return;
+    if (!live) selected = upcoming ? 'floor' : 'table';
     const {floor, table} = model;
     const query = search.value.trim().toLowerCase();
     const matches = str => str.toLowerCase().includes(query);
@@ -120,8 +124,8 @@ export function mountBoard(root, load) {
     }
     if (!floor) return body.append(text(t.offline, 'qx-info'));
     const wait = selected === 'wait';
-    const rows = (wait ? floor.waiting : floor.stadiums).filter(m => !query || m.sides.some(p => matches(p.name)));
-    body.append(text(wait ? t.waiting + ' · ' + shown(floor.count) +
+    const rows = open ?? (wait ? floor.waiting : floor.stadiums).filter(m => !query || m.sides.some(p => matches(p.name)));
+    if (!upcoming) body.append(text(wait ? t.waiting + ' · ' + shown(floor.count) +
       (floor.count > 25 ? '  /  ' + t.limit : '') : t.delayed, 'qx-info'));
     if (!rows.length) return body.append(text(query ? t.none : t.empty));
     const grid = node('div', null, 'qx-grid');

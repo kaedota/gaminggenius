@@ -6,8 +6,11 @@ function example(status) {
     [{name:names[index],score:first},{name:names[index+1],score:second}];
   return {
     test:true,
-    event:{name:'GG Weekly Night Battle', status, url:'https://queuex.co/', start:'2027-01-05T12:30:00Z'},
-    floor:status === 'live' ? {
+    event:{name:'GG Weekly Night Battle', status, url:'https://queuex.co/', start:'2027-01-05T12:30:00Z',
+      ...(status==='upcoming' ? {entries:0,capacity:16} : {})},
+    floor:status === 'upcoming' ? {
+      stadiums:['Stadium A','Stadium B'].map(name => ({name,state:'open',sides:[]})), count:null, waiting:[]
+    } : status === 'live' ? {
       stadiums:[
         {name:'1',state:'playing',sides:pair(0,3,2)},
         {name:'2',state:'called',sides:pair(2)},

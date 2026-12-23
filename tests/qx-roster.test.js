@@ -90,6 +90,26 @@ test('reports only actionable nicknames, entry IDs and summary, never contacts o
   assert.equal('players' in report,false);
 });
 
+test('a positive API flag never turns a test event into a ranked result',async()=>{
+  for (const status of ['upcoming','completed']) {
+    const {request}=mock([{data:{...event,status}},{data:[...roster(16,16),extra]}]);
+    const output=formatCheck(await readRoster({key,eventId,request}));
+    assert.match(output,/不计个人胜负和榜分/);
+    assert.match(output,/请勿据此确认/);
+    assert.doesNotMatch(output,/标记为计入排名|各名额的有效战绩/);
+  }
+});
+
+test('multiple slots count once for attendance and retain separate profile records',()=>{
+  const r={...assessRoster([...roster(16,16),extra]),test:false,eventStatus:'upcoming',countsForRankings:true};
+  const output=formatCheck(r);
+  assert.equal(r.total,16);
+  assert.match(output,/各名额的有效战绩都计入个人档案/);
+  assert.match(output,/只取表现最好的一个名额/);
+  assert.doesNotMatch(output,/标记为计入排名|不单独累积/);
+  assert.match(formatCheck({...r,eventStatus:'completed'}),/标记为计入排名/);
+});
+
 test('invalid credentials, cross-event responses, repeated cursors and HTTP errors fail closed',async()=>{
   const invalid=mock([]);
   await assert.rejects(readRoster({key,eventId:'../bad',request:invalid.request}));

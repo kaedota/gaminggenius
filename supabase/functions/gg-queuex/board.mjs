@@ -8,13 +8,24 @@ function publicEvent(data, eventId) {
   try { url = new URL(data.url); } catch { return null; }
   if (!['https://queuex.co', 'https://qxc.app', 'https://www.queuex.co'].includes(url.origin)
       || url.username || url.password) return null;
-  return {id: eventId, name: data.name, status: data.status, url: url.href,
+  const registration = data.status === 'upcoming' && number(data.players_count) !== null && data.players_count >= 0
+    ? {entries:data.players_count, capacity:number(data.capacity) > 0 ? data.capacity : null} : {};
+  return {id: eventId, name: data.name, status: data.status, url: url.href, ...registration,
     start: Number.isFinite(Date.parse(data.starts_at)) ? data.starts_at : null};
 }
 
 function pairing(match) {
   const side = p => ({id: /^ply_[0-9a-zA-Z_-]+$/.test(p?.id) ? p.id : null, name: label(p?.blader_name), score: number(p?.score)});
   return [side(match?.player1), side(match?.player2)];
+}
+
+// Before the event starts, show unoccupied stadiums only. Never announce early
+// pairings, even if the provider switches to live between these two requests.
+function preStart(data) {
+  if (data?.event_status !== 'upcoming' || !Array.isArray(data.stadiums)) return null;
+  const stadiums = data.stadiums.filter(s => s?.state === 'open' && s.match === null && label(s.name).trim())
+    .map(s => ({name:s.name, state:'open', sides:[]}));
+  return stadiums.length ? {stadiums, count:null, waiting:[]} : null;
 }
 
 function queue(data) {
@@ -42,8 +53,8 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
   let retryAt = 0;
 
   // A single in-flight request per resource per warm worker. Do not cache raw upstream data.
-  async function get(path, ttl, project) {
-    const hit = cache.get(path);
+  async function get(path, ttl, project, cacheKey = path) {
+    const hit = cache.get(cacheKey);
     if (hit && hit.until > now()) return hit.task;
     if (retryAt > now()) throw Error('paused');
     const entry = {until: now() + ttl, task: null};
@@ -64,7 +75,7 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
       entry.until = now() + 15000;
       throw Error('unavailable');
     });
-    cache.set(path, entry);
+    cache.set(cacheKey, entry);
     return entry.task;
   }
 
@@ -84,12 +95,17 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     try {
       const event = await currentEvent();
       if (!event) return reply({event:null});
+      const test = key.startsWith('qx_test_');
+      if (event.status === 'upcoming') {
+        const floor = await get('/queue', 60000, r => preStart(r.data), 'pre-start').catch(() => null);
+        return reply({test, event, floor, table:null});
+      }
       const live = event.status === 'live';
       const [floor, table] = await Promise.all([
         live ? get('/queue', 15000, r => queue(r.data)).catch(() => null) : null,
-        event.status === 'upcoming' ? null : get('/standings', live ? 15000 : 60000, standings).catch(() => null)
+        get('/standings', live ? 15000 : 60000, standings).catch(() => null)
       ]);
-      return reply({test: key.startsWith('qx_test_'), event, floor, table});
+      return reply({test, event, floor, table});
     } catch {
       return reply({error:'unavailable'}, 503);
     }

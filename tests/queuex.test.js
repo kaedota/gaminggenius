@@ -19,7 +19,7 @@ function make(options={}) {
       return new Response('OMIT',{status:429,headers:{'Retry-After':'90'}});
     }
     if(url===path) return Response.json({data:{...event,...options.override}});
-    if(url===path+'/queue') return Response.json({data:{event_status:'live',waiting_count:0,waiting:[],
+    if(url===path+'/queue') return Response.json({data:options.floor ?? {event_status:'live',waiting_count:0,waiting:[],
       stadiums:[{name:'1',state:'playing',match:{player1:{blader_name:'Red',score:0,id:'OMIT'},player2:{blader_name:'Blue',score:1}}},
         {name:'2',state:'open',match:null}]}});
     if(url===path+'/standings') return Response.json({final:!!options.final,
@@ -80,8 +80,46 @@ test('only queries relevant resources for upcoming and completed events',async()
     assert.equal(result.floor,null);
     if (status==='completed') assert.equal(result.table.final,true);
     else assert.equal(result.table,null);
-    assert.equal(calls.length, status==='completed'?2:1);
+    assert.equal(calls.length,2);
+    assert.ok(calls[1].endsWith(status==='completed'?'/standings':'/queue'));
   }
+});
+
+test('upcoming: keep 0/16 and two open stadiums without publishing calls or ranking flags',async()=>{
+  const options = {
+    override:{status:'upcoming',registration:'open',players_count:0,capacity:16,counts_for_rankings:true},
+    floor:{event_status:'upcoming', waiting_count:1, waiting:[{match:{id:'OMIT'}}],
+      stadiums:[...['Stadium A','Stadium B'].map(name=>({name,state:'open',match:null})),
+        {name:'OMIT',state:'called',match:{id:'OMIT'}},{name:'OMIT',state:'open',match:{id:'OMIT'}}]}
+  };
+  const {handler,calls,tick}=make(options);
+  const read=async()=> (await call(handler)).json();
+  const data=await read();
+  assert.equal(data.test,true);
+  assert.equal(data.event.entries,0);
+  assert.equal(data.event.capacity,16);
+  assert.deepEqual(data.floor.stadiums.map(s=>s.name),['Stadium A','Stadium B']);
+  assert.deepEqual(data.floor.waiting,[]);
+  assert.equal(data.table,null);
+  assert.doesNotMatch(JSON.stringify(data),/OMIT|counts_for_rankings/);
+  await read();
+  assert.equal(calls.length,2);
+  tick(60000);
+  options.override.status='live';
+  delete options.floor;
+  const started=await read();
+  assert.equal(started.floor.stadiums[0].state,'playing');
+  assert.equal(started.event.entries,undefined);
+  assert.equal(calls.length,5);
+});
+
+test('upcoming: an unavailable queue leaves the registration count usable',async()=>{
+  const {handler}=make({override:{status:'upcoming',players_count:2,capacity:0},fail:'/queue'});
+  const data=await (await call(handler)).json();
+  assert.equal(data.event.entries,2);
+  assert.equal(data.event.capacity,null);
+  assert.equal(data.floor,null);
+  assert.equal(data.table,null);
 });
 
 test('honours Retry-After and suppresses raw provider errors',async()=>{

@@ -42,7 +42,7 @@ export function assessRoster(players, {b4 = false} = {}) {
     people.get(id).push(row);
     if (row.slot) {
       extras++;
-      flag(row, 'extra', '额外名额 #' + row.slot.number + '，归入 ' + id + '，不单独累积 QX 个人记录');
+      flag(row, 'extra', '额外名额 #' + row.slot.number + '，与 ' + id + ' 属于同一人，参赛人数只算一次');
     }
   }
   for (const [id, group] of people) {
@@ -108,14 +108,20 @@ export async function readRoster({key, eventId, request = fetch, b4 = false}) {
 
 export function formatCheck(r) {
   const lines = [
-    'QX 赛前检查 · ' + (r.threshold === 50 ? '官方 B4' : '普通赛事') + (r.test ? ' · 测试模式，不计正式战绩' : ''),
+    'QX 赛前检查 · ' + (r.threshold === 50 ? '官方 B4' : '普通赛事') + (r.test ? ' · 测试模式，不计个人胜负和榜分' : ''),
     '已报名及已签到共 ' + r.entries + ' 个名额，按主名额估算 ' + r.total + ' 人，其中已签到 ' + r.checkedIn + ' 人。',
     '已关联 ' + r.linked + ' 人' + (r.total ? '（' + (100*r.linked/r.total).toFixed(1) + '%）' : '') + '，未关联 ' + r.unlinked + ' 人，额外名额 ' + r.extras + ' 个，待查 ' + r.unknown + ' 项。',
     '至少 16 位真人，账号关联比例至少 ' + r.threshold + '%。当前人数下至少要关联 ' + r.need + ' 人。',
     '报名人数和关联比例' + (r.unknown ? '尚需核实。' : r.qualifiesEstimate ? '初步达标。' : '暂未达标。')
   ];
   if (r.eventStatus === 'cancelled') lines.push('赛事已取消。');
-  if (r.eventStatus === 'completed' && r.countsForRankings !== null)
+  // A test event can return counts_for_rankings=true before it starts.
+  // That flag does not establish player credit or override the key's mode.
+  if (r.test && r.countsForRankings === true)
+    lines.push('测试赛的 API 排名标记为开启。请勿据此确认榜分或个人战绩。');
+  if (!r.test && r.extras > 0)
+    lines.push('正式赛各名额的有效战绩都计入个人档案，排行榜每场只取表现最好的一个名额。');
+  if (!r.test && r.eventStatus === 'completed' && r.countsForRankings != null)
     lines.push(r.countsForRankings ? 'QX 已将该赛事标记为计入排名。' : 'QX 已将该赛事标记为不计入排名。');
   for (const row of r.issues) lines.push('• ' + row.name + ' [' + row.id + ']  ' + row.reason);
   lines.push('这是名单估算，无法验证实际到场、真人身份或个人战绩。积分及战绩以完赛后 QX 官方判定为准。');

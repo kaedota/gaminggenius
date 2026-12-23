@@ -4,7 +4,7 @@ const floorViews = new WeakMap();
 const floorCopy = {
   en: {
     live: 'Live', upcoming: 'Upcoming', completed: 'Completed', test: 'Test event',
-    stations: 'Stadiums', queue: 'Queue', standings: 'Standings', final: 'Final standings',
+    stations: 'Stadiums', queue: 'Queue', standings: 'Standings', final: 'Final standings', entries:'Entries',
     stadium: 'Stadium', called: 'Called', playing: 'Playing', open: 'Open',
     go: 'Your turn', playingNow: 'Your match', me: 'You', search: 'Find a blader',
     none: 'No matching players in this list.', noWaiting: 'No matches waiting.',
@@ -16,7 +16,7 @@ const floorCopy = {
   },
   zh: {
     live: '比赛中', upcoming: '即将开赛', completed: '已结束', test: '测试赛事',
-    stations: '对战台', queue: '等候叫号', standings: '本场排名', final: '最终排名',
+    stations: '对战台', queue: '等候叫号', standings: '本场排名', final: '最终排名', entries:'报名名额',
     stadium: '对战台', called: '已叫号', playing: '对战中', open: '空闲',
     go: '轮到你了', playingNow: '你的对战', me: '你', search: '搜索选手昵称',
     none: '当前列表找不到这名选手。', noWaiting: '暂无等候中的对战。',
@@ -108,8 +108,9 @@ export function renderFloor(root, model, myEntryIds = []) {
     ui.eventKey = eventKey;
   }
   if (complete) ui.view = 'standings';
-  const floor = live ? model.floor : null;
-  const stations = floorList(floor?.stadiums).filter(m => ['open','called','playing'].includes(m.state));
+  if (upcoming) { ui.view = 'stations'; ui.search.value = ''; }
+  const floor = live || upcoming ? model.floor : null;
+  const stations = floorList(floor?.stadiums).filter(m => m.state === 'open' || (live && ['called','playing'].includes(m.state)));
   const mine = new Set(myEntryIds || []);
   const isMe = p => !!p?.id && mine.has(p.id);
   const activeMine = m => m.state !== 'open' && floorList(m.sides).some(isMe);
@@ -123,7 +124,7 @@ export function renderFloor(root, model, myEntryIds = []) {
   ui.toolbar.hidden = !live && !complete;
   ui.note.replaceChildren();
   ui.note.hidden = !live && !upcoming && !complete;
-  ui.content.hidden = upcoming;
+  ui.content.hidden = upcoming && !stations.length;
   if (!live && !upcoming && !complete) {
     ui.paint = () => {};
     ui.content.replaceChildren(floorEl('p','empty', model ? t.noEvent : t.offline));
@@ -144,6 +145,8 @@ export function renderFloor(root, model, myEntryIds = []) {
   const hint = floorEl('span','hint');
   ui.note.prepend(hint);
   if (upcoming) {
+    if (Number.isInteger(event.entries))
+      ui.head.append(floorEl('span','status',t.entries + ' · ' + event.entries + (event.capacity ? ' / ' + event.capacity : '')));
     const start = Date.parse(event.start);
     hint.textContent = Number.isFinite(start) ? t.starts + ' · ' +
       new Intl.DateTimeFormat(zh ? 'zh-CN':'en-MY', {dateStyle:'medium',timeStyle:'short',hourCycle:'h23',timeZone:'Asia/Kuala_Lumpur'}).format(start) + ' MYT' : t.upcoming;
@@ -161,8 +164,8 @@ export function renderFloor(root, model, myEntryIds = []) {
     }
     const area = ui.content;
     const empty = message => area.replaceChildren(floorEl('p','empty',message));
-    if (upcoming) return area.replaceChildren();
-    hint.textContent = table ? t.eventOnly : waiting && floor?.count > 25 ? t.limited : t.delayed;
+    if (upcoming && !stations.length) return area.replaceChildren();
+    if (!upcoming) hint.textContent = table ? t.eventOnly : waiting && floor?.count > 25 ? t.limited : t.delayed;
     const query = ui.search.value.trim().toLowerCase();
     const matches = name => String(name || '').toLowerCase().includes(query);
     if (table) {
