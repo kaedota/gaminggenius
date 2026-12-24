@@ -200,7 +200,7 @@ export function mountBoard(root, load) {
       draw();
     } finally {
       busy = false;
-      timer = setTimeout(update, model?.event?.status === 'live' ? 15000 : 60000);
+      timer = setTimeout(update, ['upcoming', 'live'].includes(model?.event?.status) ? 15000 : 60000);
     }
   }
   document.addEventListener('visibilitychange', () => {

@@ -607,18 +607,34 @@ function clearPlayerBindingDraft(){playerBindingDraft=null;}
 function bindingDraft(){const identity=refreshIdentity();if(!playerBindingDraft)playerBindingDraft={identity,selected:new Set(),search:'',targetKey:'',confirmed:false,selectionStamp:null};return playerBindingDraft;}
 function bindingTargetKey(candidate){return JSON.stringify([candidate.accountId,candidate.playerId]);}
 function renderPlayerBindingControls(root){
- const data=state.control?.playerBindings;if(!data)return;
+ const data=state.control?.playerBindings,qx=!!state.queuex;if(!data||(qx&&!manager()))return;
  const draft=bindingDraft(),selected=draft.selected,panel=section('选手账号绑定 · 本场比赛'),search=el('input'),list=el('div'),summary=el('p'),confirmed=el('input');panel.dataset.playerBinding='true';
  const entries=data.entries||[],candidates=data.candidates||[],available=new Set(entries.filter(entry=>!entry.locked).map(entry=>entry.id));for(const id of selected)if(!available.has(id)){selected.delete(id);draft.confirmed=false;}
  const stamp=(items=entries)=>JSON.stringify(items.filter(entry=>selected.has(entry.id)).map(entry=>[entry.id,entry.bound,entry.boundName,entry.locked]).sort((a,b)=>a[0].localeCompare(b[0])));
  const selectedStamp=stamp();if(draft.selectionStamp!==null&&draft.selectionStamp!==selectedStamp)draft.confirmed=false;draft.selectionStamp=selectedStamp;
  if(draft.targetKey&&!candidates.some(candidate=>bindingTargetKey(candidate)===draft.targetKey)){draft.targetKey='';draft.confirmed=false;}
- search.type='search';search.placeholder='搜索参赛名字';search.value=draft.search;search.setAttribute('aria-label','搜索待绑定选手');confirmed.type='checkbox';confirmed.checked=draft.confirmed;confirmed.setAttribute('aria-label','确认选手绑定');
+ search.type='search';search.placeholder=qx?'搜索参赛名字或 QX 参赛编号':'搜索参赛名字';search.value=draft.search;search.setAttribute('aria-label',qx?search.placeholder:'搜索待绑定选手');confirmed.type='checkbox';confirmed.checked=draft.confirmed;confirmed.setAttribute('aria-label','确认选手绑定');
  const pick=select([['','请选择已登录本场的 GG 玩家'],...candidates.map(candidate=>[bindingTargetKey(candidate),candidate.displayName+' · '+candidate.accountName+' · '+candidate.accountId.slice(-6)])],draft.targetKey);pick.setAttribute('aria-label','绑定目标 GG 玩家');
  const unconfirm=()=>{draft.confirmed=false;confirmed.checked=false;draft.selectionStamp=stamp();};pick.onchange=()=>{if(draft.targetKey!==pick.value){draft.targetKey=pick.value;unconfirm();}};confirmed.onchange=()=>draft.confirmed=confirmed.checked;
  panel.append(el('p',state.queuex?'请先核对选手的 GG 账号和 QX 参赛编号。可以勾选同一人的两个名额。绑定只用于 GG 提醒，不会更改 QX 个人战绩。':'选手先用自己的 GG 账号登录本场，再从这里选择已验证的玩家档案。可一次勾选同一人的 A／B Slot；绑定不会修改参赛名字或 Challonge 名单。'),search,pick,summary,list);
  const update=()=>{summary.textContent='已选 '+selected.size+' 个 Slot';};
- const draw=()=>{list.replaceChildren();const query=search.value.trim().toLocaleLowerCase(),visible=query?entries.filter(entry=>entry.displayName.toLocaleLowerCase().includes(query)):entries;for(const entry of visible.slice(0,100)){const row=el('div',undefined,'binding-entry'),check=el('input'),label=el('label',undefined,'inline');check.type='checkbox';check.checked=selected.has(entry.id);check.disabled=entry.locked;check.setAttribute('aria-label','绑定 Slot '+entry.displayName);check.onchange=()=>{if(check.checked)selected.add(entry.id);else selected.delete(entry.id);unconfirm();update();};label.append(check,document.createTextNode(entry.displayName+(entry.bound?' · '+entry.boundName:' · 尚未绑定')+(entry.locked?' · 已排场':'')));row.append(label);if(!entry.locked)row.append(btn('选此人的全部 Slot',()=>{const before=selected.size;for(const item of entries)if(item.personKey===entry.personKey&&!item.locked)selected.add(item.id);if(before!==selected.size)unconfirm();draw();}));list.append(row);}if(visible.length>100)list.append(el('p','显示前100个，请搜索名字缩小范围。'));update();};let filterTimer;
+ // Only the staff list exposes the QX entry number. Identical names need not be the same person.
+ const entryLabel=entry=>qx?entry.displayName+' · '+entry.id:entry.displayName;
+ const draw=()=>{
+  list.replaceChildren();
+  const query=search.value.trim().toLocaleLowerCase(),visible=query?entries.filter(entry=>entryLabel(entry).toLocaleLowerCase().includes(query)):entries;
+  for(const entry of visible.slice(0,100)){
+   const row=el('div',undefined,'binding-entry'),check=el('input'),label=el('label',undefined,'inline'),name=entryLabel(entry);
+   check.type='checkbox';check.checked=selected.has(entry.id);check.disabled=entry.locked;check.setAttribute('aria-label','绑定 Slot '+name);
+   check.onchange=()=>{if(check.checked)selected.add(entry.id);else selected.delete(entry.id);unconfirm();update();};
+   label.append(check,document.createTextNode(name+(entry.bound?' · '+entry.boundName:' · 尚未绑定')+(entry.locked?' · 已排场':'')));
+   row.append(label);
+   if(!qx&&!entry.locked)row.append(btn('选此人的全部 Slot',()=>{const before=selected.size;for(const item of entries)if(item.personKey===entry.personKey&&!item.locked)selected.add(item.id);if(before!==selected.size)unconfirm();draw();}));
+   list.append(row);
+  }
+  if(visible.length>100)list.append(el('p',qx?'显示前100个，请搜索名字或 QX 参赛编号缩小范围。':'显示前100个，请搜索名字缩小范围。'));
+  update();
+ };let filterTimer;
  search.oninput=e=>{draft.search=search.value;clearTimeout(filterTimer);if(!e?.isComposing)filterTimer=setTimeout(()=>{if(search.isConnected!==false)draw();},100);};
  search.oncompositionend=()=>search.oninput();draw();
  const confirmLabel=el('label',undefined,'inline');confirmLabel.append(confirmed,document.createTextNode('已核对这是正确选手及其 GG 玩家档案'));

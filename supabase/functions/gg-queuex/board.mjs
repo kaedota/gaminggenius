@@ -59,7 +59,8 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     const hit = cache.get(cacheKey);
     if (hit && hit.until > now()) return hit.task;
     if (retryAt > now()) throw Error('paused');
-    const entry = {until: now() + ttl, task: null};
+    const started = now();
+    const entry = {until: Infinity, task: null};
     entry.task = (async () => {
       const response = await request('https://api.queuex.co/v1/events/' + eventId + path, {
         method: 'GET', headers: {Authorization: 'Bearer ' + key, Accept: 'application/json'},
@@ -72,7 +73,9 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
         }
         throw Error('upstream');
       }
-      return project(await response.json());
+      const value = project(await response.json());
+      entry.until = started + (typeof ttl === 'function' ? ttl(value) : ttl);
+      return value;
     })().catch(() => {
       entry.until = now() + 15000;
       throw Error('unavailable');
@@ -81,7 +84,9 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     return entry.task;
   }
 
-  const currentEvent = () => configured ? get('', 60000, r => publicEvent(r.data, eventId)) : Promise.resolve(null);
+  // Refresh signup counts and detect kickoff without increasing idle stadium or live event requests.
+  const eventTtl = event => event?.status === 'upcoming' ? 15000 : 60000;
+  const currentEvent = () => configured ? get('', eventTtl, r => publicEvent(r.data, eventId)) : Promise.resolve(null);
   const handler = async req => {
     const origin = req.headers.get('Origin');
     const headers = {

@@ -64,13 +64,51 @@ test('no private, draft, cancelled, unconfirmed visibility or untrusted links',a
   }
 });
 
-test('coalesces viewers and caches match data for 15s and event for 60s',async()=>{
+test('coalesces viewers and caches match data for 15s and live event for 60s',async()=>{
   const {handler,calls,tick}=make();
   await Promise.all(Array.from({length:60},()=>call(handler)));
   assert.equal(calls.length,3);
   tick(14999);await call(handler);assert.equal(calls.length,3);
   tick(1);await call(handler);assert.equal(calls.length,5);
   tick(45000);await call(handler);assert.equal(calls.length,8);
+});
+
+test('refreshes signups and kickoff every 15s without refetching idle stadiums',async()=>{
+  const options={
+    override:{status:'upcoming',registration:'open',players_count:2,capacity:4},
+    floor:{event_status:'upcoming',stadiums:[{name:'A',state:'open',match:null}]}
+  };
+  const {handler,calls,tick}=make(options);
+  const read=async()=> (await call(handler)).json();
+  const initial=await read();
+  assert.equal(initial.event.entries,2);
+  assert.equal(initial.event.registration,'open');
+  assert.equal(calls.length,2);
+
+  Object.assign(options.override,{players_count:4,registration:'closed'});
+  tick(14999);
+  assert.equal((await read()).event.entries,2);
+  tick(1);
+  const [closed]=await Promise.all(Array.from({length:30},read));
+  assert.equal(closed.event.entries,4);
+  assert.equal(closed.event.registration,'closed');
+  assert.deepEqual(closed.floor,initial.floor);
+  assert.equal(calls.length,3);
+
+  options.override.status='live';
+  options.floor={event_status:'live',waiting_count:0,waiting:[],stadiums:[{
+    name:'A',state:'called',match:{id:'mat_1',player1:{blader_name:'Red'},player2:{blader_name:'Blue'}}
+  }]};
+  tick(14999);
+  assert.equal((await read()).floor.stadiums[0].state,'open');
+  tick(1);
+  const live=await read();
+  assert.equal(live.event.status,'live');
+  assert.equal(live.event.registration,undefined);
+  assert.equal(live.event.entries,undefined);
+  assert.equal(live.floor.stadiums[0].state,'called');
+  assert.equal(live.floor.stadiums[0].matchId,'mat_1');
+  assert.equal(calls.length,6);
 });
 
 test('only queries relevant resources for upcoming and completed events',async()=>{
