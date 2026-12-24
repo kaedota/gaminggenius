@@ -12,7 +12,8 @@
 .qx-shell .message.system{border-left:2px solid #e7be72;padding-left:9px}
 @media(max-width:840px){
   .qx-shell{grid-template-columns:minmax(0,1fr);gap:12px}
-  .qx-shell #chat-view{height:clamp(340px,58dvh,510px)}
+  /* Keep the newest call in view below a single stadium and player alert. */
+  .qx-shell #chat-view{height:clamp(285px,100dvh - 480px,510px)}
 }
 .qx-room #title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .qx-room header .brand{font-size:17px}
