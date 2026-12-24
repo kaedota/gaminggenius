@@ -1,3 +1,5 @@
+import {progressFormat, progressMatch, progressBoard} from './progress.mjs';
+
 // One operator-selected event per broadcast. Never take a URL or event ID from the viewer.
 const label = value => typeof value === 'string' ? value : '';
 const number = value => Number.isSafeInteger(value) ? value : null;
@@ -32,21 +34,33 @@ function preStart(data) {
   return stadiums.length ? {stadiums, count:null, waiting:[]} : null;
 }
 
-function queue(data,eventId) {
+const publicFixture = (value,eventId) =>
+  (value?.event_id==null || value.event_id===eventId) &&
+  (value?.event_status==null || ['live','completed'].includes(value.event_status)) &&
+  (value?.visibility==null || value.visibility==='public');
+
+function queue(data,eventId,withProgress) {
   if (data?.event_status !== 'live' || !Array.isArray(data.stadiums) ||
-      !Array.isArray(data.waiting) || (data.event_id != null && data.event_id !== eventId)) return null;
+      !Array.isArray(data.waiting) || !publicFixture(data,eventId)) return null;
+  const eligible=m=>validMatch(m,eventId) && publicFixture(m,eventId);
+  const stadiums=data.stadiums.filter(s=>['playing','called','open'].includes(s?.state) &&
+    (!withProgress || (safe(s.name) && (s.state==='open' ? s.match==null : eligible(s.match)))));
+  const waiting=withProgress ? data.waiting.filter(w=>eligible(w?.match)) : data.waiting;
   // Internal identity checks for the secondary feed. Do not publish the lookup.
   const rounds = new Map();
-  for (const {match:m} of [...data.stadiums,...data.waiting.slice(0,25)].filter(Boolean)) {
+  for (const {match:m} of [...stadiums,...waiting.slice(0,25)].filter(Boolean)) {
     if (!m?.id || typeof m.id !== 'string') continue;
     rounds.set(m.id,rounds.has(m.id) || m.bye === true ||
       (m.event_id != null && m.event_id !== eventId) ? null : number(m.round?.number));
   }
-  return {rounds,floor:{
-    stadiums: data.stadiums.filter(s => ['playing','called','open'].includes(s?.state))
-      .map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
+  const queueRows = withProgress ? [
+    ...stadiums.filter(s=>s.state!=='open'),
+    ...waiting.slice(0,800)
+  ].slice(0,800).map(item=>progressMatch(item?.match,eventId)).filter(Boolean) : undefined;
+  return {rounds,queueRows,floor:{
+    stadiums: stadiums.map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
     count: number(data.waiting_count),
-    waiting: data.waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
+    waiting: waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
   }};
 }
 
@@ -64,7 +78,12 @@ const validMatch = (m,eventId) => m && m.bye !== true && (m.event_id == null || 
   typeof m.id === 'string' && /^mat_[\w-]{1,180}$/.test(m.id) && !/qx_(test|live|app)_/i.test(m.id);
 const validPage = (result,eventId) => Array.isArray(result?.data) && result.data.length <= 100 &&
   (result.event_id == null || result.event_id === eventId);
-const latest = rows => [...rows.values()].sort((a,b)=>(b.round ?? 0)-(a.round ?? 0)).slice(0,4);
+// The cut can restart at round 1. The existing four-result strip must remain
+// score-only even when the private checkpoint also carries bracket positions.
+const isCut = m => m.stage==='cut' || m.stage==='third';
+const latest = rows => [...rows.values()].sort((a,b)=>isCut(b)-isCut(a) || (b.round ?? 0)-(a.round ?? 0))
+  .slice(0,4).map(({matchId,round,stadium,sides})=>({matchId,round,stadium,
+    sides:sides.map(({name,score})=>({name,score}))}));
 
 // /matches has round numbers, not completion times. Keep the confirmed score
 // separate from live calls. Never derive a winner or an arrival time.
@@ -148,10 +167,104 @@ function mergeLive(snapshot,active,finals) {
   return {...floor,waiting};
 }
 
-export function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null}) {
+// The official unpaged bracket carries each round once. Keep the same bounds
+// as the cursor feed and retain any more specific per-match round information.
+function bracketSnapshot(result,eventId) {
+  if (!publicFixture(result,eventId)) return {blocked:true};
+  if (!result?.event_status || !Array.isArray(result.data)) return null;
+  const data=[];
+  let partial=result.data.length>800;
+  outer: for (const round of result.data.slice(0,800)) {
+    if (!publicFixture(round,eventId)) return {blocked:true};
+    if (!Array.isArray(round?.matches)) return null;
+    for (const match of round.matches) {
+      if (data.length===800) { partial=true; break outer; }
+      if (!publicFixture(match,eventId)) return {blocked:true};
+      data.push({...match,round:{
+        number:number(match?.round?.number) ?? number(match?.round) ?? number(round.number),
+        label:label(match?.round?.label) || label(round.label)
+      }});
+    }
+  }
+  if (data.length && !data.some(m=>progressMatch(m,eventId))) return null;
+  const n=number(result.current_round);
+  return {data,next_cursor:null,partial,currentRound:n>0 && n<=64 ? n : null};
+}
+
+// One snapshot feeds the bracket, confirmed results and faster score checks.
+// A cursor is used only to construct the next GET. Never checkpoint it or any
+// unprojected matches. A truncated snapshot cannot promote calls on the floor.
+async function progressFeed(read,eventId,confirmed,preferBracket) {
+  const signal=AbortSignal.timeout(3000);
+  const unique=new Map(), seen=new Set();
+  let bracket=null;
+  if (preferBracket) {
+    try { bracket=bracketSnapshot(await read('/bracket',signal),eventId); }
+    catch { /* Unsupported endpoints use /matches within the same timeout and rate limit. */ }
+    if (bracket?.blocked) return {blocked:true};
+  }
+  let cursor=null, partial=!!bracket?.partial || signal.aborted;
+  for (let page=0;page<8 && !signal.aborted;page++) {
+    let result;
+    try {
+      const path='/matches?limit=100'+(cursor ? '&cursor='+encodeURIComponent(cursor) : '');
+      result=bracket ?? await read(path,signal);
+    } catch { partial=true; break; }
+    if (!bracket && (!validPage(result,eventId) || !publicFixture(result,eventId))) {
+      partial=true;
+      break;
+    }
+    for (const m of result.data) {
+      const row=publicFixture(m,eventId) && progressMatch(m,eventId);
+      if (!row) { partial=true; continue; }
+      const previous=unique.get(row.matchId);
+      if (previous) {
+        // Pages may overlap as the event changes. Do not decide which of
+        // two conflicting updates was newer without provider timestamps.
+        if (JSON.stringify(previous.row)!==JSON.stringify(row)) previous.conflict=true;
+        partial=true;
+      } else unique.set(row.matchId,{row,raw:m});
+    }
+    cursor=result.next_cursor;
+    if (cursor==null) {
+      if (cursor===undefined && result.data.length===100) partial=true;
+      break;
+    }
+    if (typeof cursor!=='string' || !cursor.trim() || cursor.length>1024 ||
+        seen.has(cursor) || page===7 || signal.aborted) { partial=true; break; }
+    seen.add(cursor);
+  }
+  // Explicit resets and removals on a complete read release old finals.
+  // A lagging call alone must never put a finished game back on the floor.
+  if (!partial) {
+    for (const id of confirmed.keys()) {
+      const state=unique.get(id)?.row.state;
+      if (!state || state==='pending' || state==='bye') confirmed.delete(id);
+    }
+  }
+  const rows=[], raw=[];
+  for (const {row,raw:m,conflict} of unique.values()) {
+    if (conflict) continue;
+    if (row.state==='completed' && row.sides.every(p=>p.score!=null))
+      confirmed.set(row.matchId,row);
+    const final=confirmed.get(row.matchId);
+    rows.push(final?.state==='completed' ? final : row);
+    raw.push(m);
+  }
+  if (partial) {
+    for (const final of confirmed.values()) {
+      if (rows.length>=800) break;
+      if (final.state==='completed' && !unique.has(final.matchId)) rows.push(final);
+    }
+  }
+  return {rows,partial,currentRound:bracket?.currentRound ?? null,
+    paginated:seen.size>0,active:partial ? [] : activeRows(raw,eventId)};
+}
+
+export function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null, withProgress = false}) {
   const configured = /^qx_(test|live)_[A-Za-z0-9_-]+$/.test(key) && /^evt_[A-Za-z0-9_-]+$/.test(eventId);
   const cache = new Map();
-  let retryAt = 0, firstLive, paginated=false;
+  let retryAt = 0, firstLive, paginated=false, format;
   const small = new WeakSet(), confirmed = new Map();
   const test = configured && key.startsWith('qx_test_');
   // Only the private server cache can supply a checkpoint. Restore each
@@ -160,6 +273,7 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
     retryAt=checkpoint.retryAt;
     firstLive=checkpoint.firstLive;
     paginated=checkpoint.paginated;
+    if (withProgress) format=checkpoint.format;
     for (const [id,row] of checkpoint.confirmed) confirmed.set(id,row);
     for (const {path,started,until,value,failed,fast} of checkpoint.entries) {
       if (until<=now()) continue;
@@ -179,7 +293,8 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
     }
     const visible=entries.some(e=>e.path==='' && e.value && !e.failed);
     return {version:1,eventId,test,retryAt,firstLive:visible ? firstLive : undefined,
-      paginated:visible && paginated,confirmed:visible ? [...confirmed].slice(-100) : [],
+      ...(withProgress && visible ? {format} : {}),
+      paginated:visible && paginated,confirmed:visible ? [...confirmed].slice(withProgress ? -800 : -100) : [],
       entries:visible ? entries : entries.filter(e=>e.path==='')};
   }
 
@@ -227,6 +342,7 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
   const refreshAfter = path => Math.max(0, Math.min(15000, (cache.get(path)?.until ?? Infinity) - now()));
   const currentEvent = () => configured ? get('', eventTtl, r => {
     const event=publicEvent(r.data,eventId);
+    if (withProgress) format=event && event.status!=='upcoming' ? progressFormat(r.data) : undefined;
     const n=number(r.data?.players_count);
     if (fastMatches && event?.status==='live' && n>=2 && n<=32) small.add(event);
     return event;
@@ -246,6 +362,14 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
       collectFinals(confirmed,result.data,eventId);
       return activeRows(result.data,eventId);
     }).catch(()=>[]);
+  }
+  function fixtures(path,live,fast) {
+    if (fast && now()<firstLive+5000) return null;
+    return cached(path, feed=>!live ? 60000 : fast && !feed.paginated ? 10000 : 15000, async()=>{
+      const feed=await progressFeed(read,eventId,confirmed,format?.bracket);
+      if (feed.paginated) paginated=true;
+      return feed;
+    }).catch(()=>null);
   }
   const handler = async req => {
     const origin = req.headers.get('Origin');
@@ -270,20 +394,24 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
       const fast=small.has(event) && !paginated;
       if (fast) firstLive ??= now();
       const finals=()=>cached('results',live ? 15000 : 60000,()=>completedResults(read,eventId)).catch(()=>[]);
+      const feedPath=live ? 'fixtures-live' : 'fixtures-final';
       const [snapshot, table, matches] = await Promise.all([
-        live ? get('/queue',15000,r=>queue(r.data,eventId)).catch(()=>null) : null,
+        live ? get('/queue',15000,r=>queue(r.data,eventId,withProgress)).catch(()=>null) : null,
         get('/standings',live ? 15000 : 60000,standings).catch(()=>null),
-        fast ? liveMatches() : finals()
+        withProgress ? fixtures(feedPath,live,fast) : fast ? liveMatches() : finals()
       ]);
+      if (withProgress && matches?.blocked) return reply({event:null});
       let floor=snapshot?.floor ?? null, results, refreshAfterMs;
-      if (fast && !paginated) {
+      if (withProgress || (fast && !paginated)) {
         // Compare request generations, not provider timestamps (there are none).
-        const matchRead=cache.get('live-matches');
+        const path=withProgress ? feedPath : 'live-matches';
+        const matchRead=cache.get(path);
         const newer=matchRead?.started > cache.get('/queue')?.started;
-        floor=mergeLive(snapshot,newer ? matches || [] : [],confirmed);
+        const active=withProgress ? matches?.active : matches;
+        floor=mergeLive(snapshot,newer ? active || [] : [],confirmed);
         results=latest(confirmed);
         refreshAfterMs=Math.min(refreshAfter('/queue'),refreshAfter('/standings'),
-          matchRead ? refreshAfter('live-matches') : Math.max(0,firstLive+5000-now()));
+          matchRead ? refreshAfter(path) : Math.max(0,firstLive+5000-now()));
       } else {
         results=fast ? await finals() : matches;
         // Keep already-confirmed results through the handoff if the paginated
@@ -298,7 +426,12 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
         refreshAfterMs=Math.min(refreshAfterMs,refreshAfter(''));
         if (retryAt>now()) refreshAfterMs=Math.min(15000,retryAt-now());
       }
-      return reply({test,event,floor,table,results,...(live ? {refreshAfterMs} : {})});
+      const progress=withProgress
+        ? progressBoard({...format,currentRound:matches?.currentRound ?? null},
+          matches?.rows ?? [...confirmed.values()].filter(m=>m.state==='completed'),
+          snapshot?.queueRows ?? [],floor,matches?.partial ?? true)
+        : undefined;
+      return reply({test,event,floor,table,results,progress,...(live ? {refreshAfterMs} : {})});
     } catch {
       return reply({error:'unavailable'}, 503);
     }

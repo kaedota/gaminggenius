@@ -340,7 +340,7 @@ async function refresh(){
   for(const id of data.removedMessageIds||[]){const m=messages.get(id);if(m)messages.set(id,{...m,deleted:true,text:'[Message removed]',emoteId:null});}
   if(data.queuex){
    if(!qxView){
-    const {attachQX}=await import('../glory/qx-room.mjs');
+    const {attachQX}=await import('../glory/qx-room.mjs?v=20261225-rounds');
     if(!current())return;
     qxView=attachQX();
     activateRoom('chat');

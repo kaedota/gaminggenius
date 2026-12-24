@@ -1,3 +1,5 @@
+import {drawRounds} from './qx-rounds.mjs';
+
 // Only bind "your match" to an explicitly linked tournament entry. A display name
 // can be shared, renamed, or used for several slots in the same event.
 const floorViews = new WeakMap();
@@ -65,7 +67,7 @@ function initFloor(root) {
   ui.personal.setAttribute('role','status');
   ui.personal.setAttribute('aria-atomic','true');
   ui.content.tabIndex = 0;
-  for (const view of ['stations','queue','standings']) {
+  for (const view of ['stations','queue','swiss','cut','standings']) {
     const button = floorEl('button','tab');
     button.type = 'button';
     button.onclick = () => { ui.view = view; ui.paint(); ui.content.scrollTop = 0; };
@@ -140,7 +142,7 @@ export function renderFloor(root, model, myEntryIds = []) {
     ui.content.scrollTop = 0;
     ui.eventKey = eventKey;
   }
-  if (complete) ui.view = 'standings';
+  if (complete && ['stations','queue'].includes(ui.view)) ui.view = 'standings';
   if (upcoming) { ui.view = 'stations'; ui.search.value = ''; }
   const floor = live || upcoming ? model.floor : null;
   const notices = upcoming ? floorList(model.notices).filter(m=>['called','playing'].includes(m.state)) : [];
@@ -210,9 +212,10 @@ export function renderFloor(root, model, myEntryIds = []) {
     const waiting = ui.view === 'queue';
     const table = ui.view === 'standings';
     for (const [key,btn] of Object.entries(ui.tabs)) {
-      btn.hidden = !live && key !== 'standings';
+      btn.hidden = !live && !(complete && ['standings','swiss','cut'].includes(key));
       btn.setAttribute('aria-pressed', String(key === ui.view));
-      btn.textContent = key === 'queue' && Number.isInteger(floor?.count) ? t.queue + ' ' + floor.count :
+      btn.textContent = key === 'swiss' ? 'Swiss' : key === 'cut' ? 'Top Cut' :
+        key === 'queue' && Number.isInteger(floor?.count) ? t.queue + ' ' + floor.count :
         key === 'standings' && model.table?.final ? t.final : t[key];
     }
     const area = ui.content;
@@ -220,6 +223,10 @@ export function renderFloor(root, model, myEntryIds = []) {
     if (upcoming && !stations.length) return area.replaceChildren();
     if (!upcoming) hint.textContent = table ? t.eventOnly : waiting && floor?.count > 25 ? t.limited : t.delayed;
     const query = ui.search.value.trim().toLowerCase();
+    if (ui.view === 'swiss' || ui.view === 'cut') {
+      hint.textContent = zh ? '左右滑动查看各轮 · 比分由 QX 更新' : 'Swipe across rounds · Scores from QX';
+      return drawRounds(area,model.progress,ui.view,query,zh,eventKey);
+    }
     const matches = name => String(name || '').toLowerCase().includes(query);
     // Keep past records out of the active stadiums, queue and personal alerts.
     const notes = !waiting && (!table || complete) && !upcoming;

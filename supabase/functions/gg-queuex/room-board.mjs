@@ -8,7 +8,7 @@ export function createRoomBoard({key,eventId,roomId,shared,now=Date.now,request=
     /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId);
   let last, inflight;
   async function load(checkpoint) {
-    const worker=createBoard({key,eventId,checkpoint,now,request});
+    const worker=createBoard({key,eventId,checkpoint,now,request,withProgress:true});
     const response=await worker(new Request('https://gg.invalid/board'));
     const body=await response.json();
     const until=now()+Math.max(500,Math.min(15000,body.refreshAfterMs ?? 15000));

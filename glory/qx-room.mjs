@@ -1,5 +1,5 @@
 import {attachCallNotices} from './qx-calls.mjs';
-import { renderFloor } from './qx-floor.mjs';
+import { renderFloor } from './qx-floor.mjs?v=20261225-rounds';
 import { withCalls } from './qx-project.mjs';
 
 // app.mjs has already checked the room response against the requested room.
