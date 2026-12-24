@@ -9,6 +9,7 @@ const floorCopy = {
     demoRegistration: 'Preview only. No registration will be submitted.',
     stations: 'Stadiums', queue: 'Queue', standings: 'Standings', final: 'Final standings', entries:'Entries',
     stadium: 'Stadium', called: 'Called', playing: 'Playing', open: 'Open',
+    history: 'Recent activity · MYT', results: 'QueueX results', pastCall: 'Past call', result: 'Final score',
     go: 'Your turn', playingNow: 'Your match', me: 'You', search: 'Find a blader',
     none: 'No matching players in this list.', noWaiting: 'No matches waiting.',
     noStadiums: 'No stadiums assigned yet.', noResults: 'No standings yet.',
@@ -24,6 +25,7 @@ const floorCopy = {
     closed: '报名已截止', pending: '报名尚未开放', demoRegistration: '仅供预览，不会提交报名。',
     stations: '对战台', queue: '等候叫号', standings: '本场排名', final: '最终排名', entries:'报名名额',
     stadium: '对战台', called: '已叫号', playing: '对战中', open: '空闲',
+    history: '最近记录 · 马来西亚时间', results: 'QueueX 赛果', pastCall: '叫号记录', result: '终场比分',
     go: '轮到你了', playingNow: '你的对战', me: '你', search: '搜索选手昵称',
     none: '当前列表找不到这名选手。', noWaiting: '暂无等候中的对战。',
     noStadiums: '暂未分配对战台。', noResults: '暂无排名。',
@@ -82,6 +84,29 @@ function initFloor(root) {
 
 const floorNumber = n => Number.isSafeInteger(n) ? n : '–';
 const floorList = rows => Array.isArray(rows) ? rows.filter(Boolean) : [];
+const localTime = new Intl.DateTimeFormat('en-GB',{
+  timeZone:'Asia/Kuala_Lumpur',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'
+});
+function floorHistory(history,t,recovered=false) {
+  const section = floorEl('section','history');
+  section.append(floorEl('h3','history-title',recovered ? t.results : t.history));
+  for (const c of history) {
+    const final = recovered || c.state === 'open';
+    const [a,b] = c.sides;
+    const row = floorEl('div','record');
+    row.dataset.kind = final ? 'result' : 'call';
+    const place = /^\d+$/.test(c.stadium) ? t.stadium+' '+c.stadium : c.stadium || '–';
+    const stamp = recovered ? floorEl('span','when',Number.isInteger(c.round) ? 'R'+c.round : 'QX')
+      : floorEl('time','when',localTime.format(c.at));
+    if (!recovered) stamp.dateTime = new Date(c.at).toISOString();
+    row.append(stamp,floorEl('span','what',final ? t.result : t.pastCall),
+      floorEl('span','where',place),floorEl('span','pair',
+        a.name+'   '+(final ? a.score+' – '+b.score : 'vs')+'   '+b.name));
+    section.append(row);
+  }
+  return section;
+}
+
 function floorTable(rows, t) {
   const table = floorEl('table','table');
   const head = table.createTHead().insertRow();
@@ -196,17 +221,30 @@ export function renderFloor(root, model, myEntryIds = []) {
     if (!upcoming) hint.textContent = table ? t.eventOnly : waiting && floor?.count > 25 ? t.limited : t.delayed;
     const query = ui.search.value.trim().toLowerCase();
     const matches = name => String(name || '').toLowerCase().includes(query);
+    // Keep past records out of the active stadiums, queue and personal alerts.
+    const notes = !waiting && (!table || complete) && !upcoming;
+    const history = notes ? floorList(model.history)
+      .filter(c=>!(c.state === 'called' && stations.some(s=>s.state === 'called' && s.matchId === c.matchId))
+        && c.sides.some(p=>matches(p.name))).slice(0,4) : [];
+    const shown = new Set(history.filter(c=>c.state==='open').map(c=>c.matchId));
+    const results = notes ? floorList(model.results)
+      .filter(c=>!shown.has(c.matchId) && c.sides.some(p=>matches(p.name))).slice(0,4) : [];
+    const display = node => {
+      area.replaceChildren(node);
+      if (history.length) area.append(floorHistory(history,t));
+      if (results.length) area.append(floorHistory(results,t,true));
+    };
     if (table) {
-      if (complete && model.awaitingFinal) return empty(t.awaitingFinal);
-      if (!Array.isArray(model.table?.rows)) return empty(t.offline);
+      if (complete && model.awaitingFinal) return display(floorEl('p','empty',t.awaitingFinal));
+      if (!Array.isArray(model.table?.rows)) return display(floorEl('p','empty',t.offline));
       const rows = floorList(model.table.rows).filter(r => matches(r.player));
-      if (!rows.length) return empty(query ? t.none : t.noResults);
-      return area.replaceChildren(floorTable(rows,t));
+      if (!rows.length) return display(floorEl('p','empty',query ? t.none : t.noResults));
+      return display(floorTable(rows,t));
     }
-    if (!floor) return empty(t.offline);
+    if (!floor) return display(floorEl('p','empty',t.offline));
     const rows = (waiting ? floorList(floor.waiting) : stations).filter(m => !query ||
       (m.state !== 'open' && floorList(m.sides).some(p => matches(p.name))));
-    if (!rows.length) return empty(query ? t.none : waiting ? t.noWaiting : t.noStadiums);
+    if (!rows.length && !history.length && !results.length) return empty(query ? t.none : waiting ? t.noWaiting : t.noStadiums);
     const grid = floorEl('div','grid');
     for (const match of rows) {
       const card = floorEl('article','station');
@@ -228,7 +266,7 @@ export function renderFloor(root, model, myEntryIds = []) {
       }
       grid.append(card);
     }
-    area.replaceChildren(grid);
+    display(grid);
   };
   ui.paint();
 }

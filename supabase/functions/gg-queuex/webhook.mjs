@@ -148,16 +148,17 @@ async function verified(raw, header, key, now) {
 }
 
 export function createWebhook({secret,mode,eventId,roomId,save,now=Date.now}) {
-  const configured = typeof secret === 'string' && !!secret.trim() &&
-    ['test','live'].includes(mode) && token(eventId) && typeof roomId === 'string' &&
+  // QueueX can verify ownership before the operator selects a tournament.
+  // Authenticating the challenge never requires a board read or a database write.
+  const deliveryReady = ['test','live'].includes(mode) && token(eventId) && typeof roomId === 'string' &&
     !!roomId.trim() && typeof save === 'function';
-  const key = configured && crypto.subtle.importKey('raw',utf8.encode(secret),
+  const key = typeof secret === 'string' && !!secret.trim() && crypto.subtle.importKey('raw',utf8.encode(secret),
     {name:'HMAC',hash:'SHA-256'},false,['verify']);
   const reply = (status,body) => new Response(body ? JSON.stringify(body) : null,
     {status,headers:{'Cache-Control':'no-store','Content-Type':'application/json'}});
   return async req => {
     if (req.method !== 'POST') return reply(405);
-    if (!configured) return reply(503);
+    if (!key) return reply(503);
     const header = req.headers.get('QueueX-Signature');
     if (!header) return reply(401);
     let body;
@@ -174,6 +175,8 @@ export function createWebhook({secret,mode,eventId,roomId,save,now=Date.now}) {
       return typeof body.challenge === 'string' && body.challenge && body.challenge.length <= 1024
         ? reply(200,{challenge:body.challenge}) : reply(400);
     }
+    // Let QueueX retry real deliveries until their destination is configured.
+    if (!deliveryReady) return reply(503);
     const event = normalize(body,mode,eventId,roomId,clock);
     if (!event) return reply(204);
     try {

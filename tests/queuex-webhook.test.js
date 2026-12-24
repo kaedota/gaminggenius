@@ -34,6 +34,37 @@ test('signed challenge uses exact UTF-8 body and cannot write a message',async()
   assert.deepEqual(saved,[]);
 });
 
+test('only a fresh, signed verification challenge is accepted with just the signing secret',async()=>{
+  const receive=createWebhook({secret:config.secret,now:config.now});
+  const body={type:'webhook.verify',challenge:'场地-01',extra:'OMIT'};
+  const reply=await receive(signed(body));
+  assert.equal(reply.status,200);
+  assert.deepEqual(await reply.json(),{challenge:body.challenge});
+  for (const opts of [{secret:'wrong'}, {drift:-300}, {header:''}, {body:JSON.stringify(body)}]) {
+    assert.equal((await receive(signed(body,opts))).status,401);
+  }
+  for (const challenge of [undefined,'',false,{},'x'.repeat(1025)]) {
+    assert.equal((await receive(signed({...body,challenge}))).status,400);
+  }
+  for (const secret of [undefined,'','   ']) {
+    assert.equal((await createWebhook({secret,now:config.now})(signed(body))).status,503);
+  }
+  assert.equal((await receive(signed(message()))).status,503);
+});
+
+test('verification never routes a match and incomplete destinations never acknowledge delivery',async()=>{
+  const saved=[];
+  for (const opts of [{mode:''},{eventId:''},{roomId:'  '},{save:undefined}]) {
+    const receive=receiver(saved,opts);
+    const verify={...message(),type:'webhook.verify',challenge:'check'};
+    assert.equal((await receive(signed(verify))).status,200);
+    const result=await receive(signed({...message(),challenge:'check'}));
+    assert.equal(result.status,503);
+    assert.equal(await result.text(),'');
+  }
+  assert.deepEqual(saved,[]);
+});
+
 test('reject missing configuration, bad signature, malformed or oversized request and stale signature',async()=>{
   const saved=[], receive=receiver(saved);
   const body=message();

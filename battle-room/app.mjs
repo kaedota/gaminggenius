@@ -356,7 +356,13 @@ async function refresh(){
      changed('controls',[data.viewer?.role,data.control?.config,data.control?.playerBindings,data.control?.members,judgeDirectory]))renderControls();
   if(changed('host',[data.title,data.revision,data.phase]))workspaceNotice('gg-battle-room-state',{title:data.title,revision:String(data.revision),phase:data.phase});
  }catch(e){if(current()){if(qxView)void qxView(null);$('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
- finally{if(serial===refreshSerial)scheduleRead(awaitingScoreRead?1400:state?.queuex?3500:6000);}
+ finally{
+  if(serial===refreshSerial){
+   const refresh=state?.queuexBoard?.nextRefreshAt,remaining=refresh-Date.now();
+   const interval=remaining>0 ? Math.max(1000,Math.min(3500,remaining+100)) : 3500;
+   scheduleRead(awaitingScoreRead?1400:state?.queuex?interval:6000);
+  }
+ }
 }
 document.addEventListener('visibilitychange',()=>{
  if(document.visibilityState==='visible')void refresh();

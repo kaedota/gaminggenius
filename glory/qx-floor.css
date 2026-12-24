@@ -54,6 +54,17 @@
 .qxf-side { line-height:1.85; font-weight:600 }
 .qxf-score { color:var(--accent); font-size:15px; font-weight:800 }
 .qxf-me { margin-left:6px; color:#ffdf9e; font-size:11px }
+.qxf-history { margin-top:14px; border-top:1px solid #394658; font-size:12px }
+.qxf .qxf-history-title { margin:10px 0 4px; color:#c6cfdf; font:650 12px/1.5 Inter,system-ui,sans-serif }
+.qxf-record {
+  display:grid; grid-template-columns:auto auto minmax(76px,22%) 1fr; align-items:baseline;
+  gap:3px 12px; padding:7px 0; color:#bcc9db; overflow-wrap:anywhere;
+}
+.qxf-record + .qxf-record { border-top:1px solid #2b3442 }
+.qxf-when { color:#9daec7 }
+.qxf-pair { color:#edf1f8; font-size:13px }
+.qxf-record[data-kind=result] .qxf-what { color:#9ce6c8 }
+.qxf-record[data-kind=result] .qxf-pair { font-weight:650 }
 .qxf .qxf-table { min-width:0; width:100%; border-collapse:collapse; font-size:13px }
 .qxf-table :is(th,td) { padding:10px 4px; text-align:left; border-bottom:1px solid #2b3442; white-space:nowrap }
 .qxf-table th { background:#10151e; color:#b7c4d7; font-size:12px; position:sticky; top:calc(0px - var(--qxf-edge)); z-index:1 }
@@ -71,5 +82,19 @@
   .qxf-station { padding:8px }
   .qxf-line { font-size:12px; gap:4px; flex-wrap:wrap }
   .qxf-side { font-size:13px }
+  .qxf-record { grid-template-columns:auto auto 1fr; column-gap:8px }
+  .qxf-pair { grid-column:1 / -1 }
   .qxf-content { max-height:24rem }
 }
+/* Independent, read-only activity above native chat. Message scroll, replies
+   and chat permissions remain under the room's existing control. */
+.qxc-feed[hidden]{display:none!important}
+.qxc-feed{flex:0 1 auto;min-height:46px;max-height:132px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;color:#c0ccdf;font:13px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.qxc-call{display:flex;gap:2px 9px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;background:#1a2230;border-left:3px solid #65728a;padding:7px 10px;overflow-wrap:anywhere}
+.qxc-call+.qxc-call{margin-top:3px}
+.qxc-call[data-state=called]{color:#fff0d0;background:#391e24;border-left-color:#ff5b70}
+.qxc-call[data-state=called] b{color:#ffd68c}
+.qxc-call time{color:inherit;font-size:11px}
+.qxc-call span{flex-basis:100%;font-weight:650}
+.qxf-station[data-status=open]{background:#1c222d;border-top-color:#68758a}
+.qxf-station[data-status=playing][data-mine=true]{--accent:#90cdff;background:#152b42;border-color:#356b9b;border-top-color:#4baaff}

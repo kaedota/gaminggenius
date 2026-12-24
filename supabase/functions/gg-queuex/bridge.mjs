@@ -1,5 +1,15 @@
 import {mergeQueueEvent} from './webhook.mjs';
 
+// A scored release carries only the two public labels and the confirmed score.
+// A transfer or an unscored close carries no result.
+function finalSides(a,b) {
+  if (![a,b].every(p => Number.isSafeInteger(p?.score) && p.score >= 0 && typeof p.name === 'string')) return [];
+  return [a,b].map(({name,score}) => ({
+    name:/@|https?:|www\.|qx_(test|live|app)_|(?:\d[\s().+-]*){7,}/i.test(name) ? 'GG Player' : name,
+    score
+  }));
+}
+
 // Produce an announcement and temporary visual updates for the GG room. Never score a match.
 export function projectDelivery(previous, event) {
   const {snapshot,notify} = mergeQueueEvent(previous,event);
@@ -17,8 +27,9 @@ export function projectDelivery(previous, event) {
   // Releases are scoped to a match ID and never evict a newer occupant.
   const done = type === 'match.completed';
   if (snapshot.status === 'live') {
-    if (old && old !== stadium && (done || previous.stadiums?.[old]?.matchId === matchId)) change(old,'open');
-    if (stadium && done) change(stadium,'open');
+    if (old && old !== stadium && (done || previous.stadiums?.[old]?.matchId === matchId))
+      change(old,'open',done && !stadium ? finalSides(a,b) : []);
+    if (stadium && done) change(stadium,'open',finalSides(a,b));
     else if (stadium && snapshot.stadiums?.[stadium]?.matchId === matchId) {
       change(stadium,type === 'match.started' ? 'playing' : 'called',[a,b]);
     }
@@ -65,7 +76,7 @@ export async function saveEvent(repo, event) {
     if (['completed','cancelled'].includes(snapshot.status)) state.status='ended';
     state.revision = (state.revision||0)+1;
     const recent = (cfg.queuexChanges || []).filter(c =>
-      c.at > Date.now()-60000 || c.state==='completed' || c.state==='cancelled');
+      c.at > Date.now()-120000 || c.state==='completed' || c.state==='cancelled');
     cfg.queuexChanges = [...recent,...changes].slice(-80);
     await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(state),roomId]);
     await tx.query('UPDATE br_rooms SET config=$1, revision=revision+1 WHERE id=$2',[JSON.stringify(cfg),roomId]);

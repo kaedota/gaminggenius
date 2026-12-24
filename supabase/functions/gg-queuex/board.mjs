@@ -8,6 +8,7 @@ function publicEvent(data, eventId) {
   try { url = new URL(data.url); } catch { return null; }
   if (!['https://queuex.co', 'https://qxc.app', 'https://www.queuex.co'].includes(url.origin)
       || url.username || url.password) return null;
+  url.search = url.hash = '';
   const signup = data.status === 'upcoming' && number(data.players_count) !== null && data.players_count >= 0
     ? {entries:data.players_count, capacity:number(data.capacity) > 0 ? data.capacity : null} : {};
   if (data.status === 'upcoming' && ['open','not_open','closed'].includes(data.registration))
@@ -17,7 +18,8 @@ function publicEvent(data, eventId) {
 }
 
 function pairing(match) {
-  const side = p => ({id: /^ply_[0-9a-zA-Z_-]+$/.test(p?.id) ? p.id : null, name: label(p?.blader_name), score: number(p?.score)});
+  const side = p => ({id: typeof p?.id==='string' && /^ply_[0-9a-zA-Z_-]{1,180}$/.test(p.id) && !/qx_(test|live|app)_/i.test(p.id) ? p.id : null,
+    name: !p ? '' : safe(p.blader_name) ? p.blader_name : 'GG Player', score: number(p?.score)});
   return [side(match?.player1), side(match?.player2)];
 }
 
@@ -30,50 +32,184 @@ function preStart(data) {
   return stadiums.length ? {stadiums, count:null, waiting:[]} : null;
 }
 
-function queue(data) {
+function queue(data,eventId) {
   if (data?.event_status !== 'live' || !Array.isArray(data.stadiums) ||
-      !Array.isArray(data.waiting)) return null;
-  return {
+      !Array.isArray(data.waiting) || (data.event_id != null && data.event_id !== eventId)) return null;
+  // Internal identity checks for the secondary feed. Do not publish the lookup.
+  const rounds = new Map();
+  for (const {match:m} of [...data.stadiums,...data.waiting.slice(0,25)].filter(Boolean)) {
+    if (!m?.id || typeof m.id !== 'string') continue;
+    rounds.set(m.id,rounds.has(m.id) || m.bye === true ||
+      (m.event_id != null && m.event_id !== eventId) ? null : number(m.round?.number));
+  }
+  return {rounds,floor:{
     stadiums: data.stadiums.filter(s => ['playing','called','open'].includes(s?.state))
       .map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
     count: number(data.waiting_count),
     waiting: data.waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
-  };
+  }};
 }
 
 function standings(result) {
   if (!Array.isArray(result?.data)) return null;
   return {final: result.final === true, rows: result.data.map(s => ({
-    rank: number(s.rank), shared: s.rank_shared === true, player: label(s.blader_name),
+    rank: number(s.rank), shared: s.rank_shared === true, player: safe(s.blader_name) ? s.blader_name : 'GG Player',
     wins: number(s.wins), losses: number(s.losses), ties: number(s.ties), diff: number(s.points_diff)
   }))};
 }
 
-export function createBoard({key, eventId, request = fetch, now = Date.now}) {
+const safe = value => typeof value === 'string' && value.trim() && value.length <= 160 &&
+  !/[\p{Cc}\p{Cf}]|@|https?:|www\.|qx_(test|live|app)_|(?:\d[\s().+-]*){7,}/iu.test(value);
+const validMatch = (m,eventId) => m && m.bye !== true && (m.event_id == null || m.event_id === eventId) &&
+  typeof m.id === 'string' && /^mat_[\w-]{1,180}$/.test(m.id) && !/qx_(test|live|app)_/i.test(m.id);
+const validPage = (result,eventId) => Array.isArray(result?.data) && result.data.length <= 100 &&
+  (result.event_id == null || result.event_id === eventId);
+const latest = rows => [...rows.values()].sort((a,b)=>(b.round ?? 0)-(a.round ?? 0)).slice(0,4);
+
+// /matches has round numbers, not completion times. Keep the confirmed score
+// separate from live calls. Never derive a winner or an arrival time.
+function collectFinals(rows,data,eventId) {
+  const side = p => ({name:safe(p.blader_name) ? p.blader_name.trim() : 'GG Player',score:p.score});
+  for (const m of data) {
+    if (m?.status !== 'completed' || !validMatch(m,eventId) ||
+        ![m.player1,m.player2].every(p => Number.isSafeInteger(p?.score) && p.score >= 0)) continue;
+    rows.set(m.id,{matchId:m.id,round:number(m.round?.number),stadium:safe(m.stadium) ? m.stadium.trim() : null,
+      sides:[side(m.player1),side(m.player2)]});
+  }
+}
+
+async function completedResults(read,eventId) {
+  const rows = new Map(), seen = new Set();
+  const signal = AbortSignal.timeout(1800);
+  // Bound the optional lookup and its total deadline even on a very large event.
+  let cursor = null;
+  for (let page=0; page<4; page++) {
+    const path = '/matches?status=completed&limit=100' + (cursor ? '&cursor='+encodeURIComponent(cursor) : '');
+    const result = await read(path,signal);
+    if (!validPage(result,eventId)) return [];
+    collectFinals(rows,result.data,eventId);
+    cursor = result.next_cursor;
+    if (cursor == null) break;
+    if (typeof cursor !== 'string' || !cursor || cursor.length>1024 || seen.has(cursor)) return [];
+    seen.add(cursor);
+  }
+  return latest(rows);
+}
+
+// Never promote an unassigned fixture, infer a call from a start, or replay a
+// snapshot over a newer queue. Only the queue supplies names and seat identity.
+function activeRows(data,eventId) {
+  const rows = [], ids = new Set(), duplicates = new Set();
+  for (const m of data) {
+    if (!validMatch(m,eventId)) continue;
+    if (ids.has(m.id)) duplicates.add(m.id);
+    ids.add(m.id);
+    if (!['called','in_progress'].includes(m.status) || !safe(m.stadium) ||
+        !(number(m.round?.number)>0)) continue;
+    const players=[m.player1,m.player2];
+    const playing=m.status==='in_progress';
+    if (!players.every(p=>typeof p?.id==='string' && /^ply_[\w-]{1,180}$/.test(p.id) &&
+      !/qx_(test|live|app)_/i.test(p.id) && (!playing || (Number.isSafeInteger(p.score) && p.score>=0))) ||
+        players[0].id===players[1].id) continue;
+    rows.push({id:m.id,stadium:m.stadium,round:m.round.number,playing,
+      players:players.map(p=>({id:p.id,score:playing?p.score:null}))});
+  }
+  return rows.filter(r=>!duplicates.has(r.id) && rows.filter(o=>o.stadium===r.stadium).length===1);
+}
+
+function mergeLive(snapshot,active,finals) {
+  if (!snapshot) return null;
+  const {rounds}=snapshot;
+  const floor=structuredClone(snapshot.floor);
+  const busy=new Set();
+  for (const seat of floor.stadiums) {
+    if (finals.has(seat.matchId)) Object.assign(seat,{state:'open',matchId:'',sides:[]});
+    if (seat.state!=='open') for (const p of seat.sides) busy.add(p.id);
+  }
+  const moved=new Set();
+  for (const m of active) {
+    if (finals.has(m.id) || rounds.get(m.id)!==m.round) continue;
+    const seats=floor.stadiums.filter(s=>s.name===m.stadium);
+    if (seats.length!==1) continue;
+    const seat=seats[0];
+    const vacant=seat.state==='open' && !seat.matchId;
+    const source=vacant ? floor.waiting.find(w=>w.matchId===m.id) : seat;
+    if (source?.matchId!==m.id || (seat.state==='playing' && !m.playing) ||
+        !source.sides.every((p,i)=>safe(p.name) && p.id===m.players[i].id &&
+          (!vacant || !busy.has(p.id)) &&
+          (seat.state!=='playing' || p.score==null || m.players[i].score>=p.score))) continue;
+    Object.assign(seat,{matchId:m.id,state:m.playing?'playing':'called',
+      sides:source.sides.map((p,i)=>({...p,score:m.players[i].score}))});
+    moved.add(m.id);
+    for (const p of seat.sides) busy.add(p.id);
+  }
+  const waiting=floor.waiting.filter(w=>!moved.has(w.matchId) && !finals.has(w.matchId));
+  if (floor.count!=null) floor.count=Math.max(0,floor.count-floor.waiting.length+waiting.length);
+  return {...floor,waiting};
+}
+
+export function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null}) {
   const configured = /^qx_(test|live)_[A-Za-z0-9_-]+$/.test(key) && /^evt_[A-Za-z0-9_-]+$/.test(eventId);
   const cache = new Map();
-  let retryAt = 0;
+  let retryAt = 0, firstLive, paginated=false;
+  const small = new WeakSet(), confirmed = new Map();
+  const test = configured && key.startsWith('qx_test_');
+  // Only the private server cache can supply a checkpoint. Restore each
+  // resource's original deadline so cold workers keep the staggered reads.
+  if (configured && checkpoint?.version===1 && checkpoint.eventId===eventId && checkpoint.test===test) {
+    retryAt=checkpoint.retryAt;
+    firstLive=checkpoint.firstLive;
+    paginated=checkpoint.paginated;
+    for (const [id,row] of checkpoint.confirmed) confirmed.set(id,row);
+    for (const {path,started,until,value,failed,fast} of checkpoint.entries) {
+      if (until<=now()) continue;
+      if (path==='' && fast && fastMatches && value) small.add(value);
+      const restored=path==='/queue' && value ? {...value,rounds:new Map(value.rounds)} : value;
+      cache.set(path,{started,until,task:Promise.resolve(restored),failed});
+    }
+  }
+  async function capture() {
+    const entries=[];
+    for (const [path,entry] of cache) {
+      if (entry.until<=now()) continue;
+      let value=null, failed=!!entry.failed;
+      try { value=await entry.task; } catch { failed=true; }
+      if (path==='/queue' && value) value={...value,rounds:[...value.rounds]};
+      entries.push({path,value,started:entry.started,until:entry.until,failed,fast:small.has(value)});
+    }
+    const visible=entries.some(e=>e.path==='' && e.value && !e.failed);
+    return {version:1,eventId,test,retryAt,firstLive:visible ? firstLive : undefined,
+      paginated:visible && paginated,confirmed:visible ? [...confirmed].slice(-100) : [],
+      entries:visible ? entries : entries.filter(e=>e.path==='')};
+  }
 
+  async function read(path,signal=AbortSignal.timeout(4000)) {
+    if (retryAt > now()) throw Error('paused');
+    const response = await request('https://api.queuex.co/v1/events/' + eventId + path, {
+      method: 'GET', headers: {Authorization: 'Bearer ' + key, Accept: 'application/json'},
+      signal, redirect: 'error'
+    });
+    if (!response.ok) {
+      if ([401,403,429].includes(response.status)) {
+        const retry = Number(response.headers.get('Retry-After')) || 60;
+        retryAt = Math.max(retryAt, now() + Math.max(15, retry) * 1000);
+      }
+      throw Error('upstream');
+    }
+    return response.json();
+  }
   // A single in-flight request per resource per warm worker. Do not cache raw upstream data.
-  async function get(path, ttl, project, cacheKey = path) {
+  async function cached(cacheKey, ttl, load) {
     const hit = cache.get(cacheKey);
-    if (hit && hit.until > now()) return hit.task;
+    if (hit && hit.until > now()) {
+      if (hit.failed) throw Error('unavailable');
+      return hit.task;
+    }
     if (retryAt > now()) throw Error('paused');
     const started = now();
-    const entry = {until: Infinity, task: null};
+    const entry = {started, until: Infinity, task: null};
     entry.task = (async () => {
-      const response = await request('https://api.queuex.co/v1/events/' + eventId + path, {
-        method: 'GET', headers: {Authorization: 'Bearer ' + key, Accept: 'application/json'},
-        signal: AbortSignal.timeout(4000), redirect: 'error'
-      });
-      if (!response.ok) {
-        if ([401,403,429].includes(response.status)) {
-          const retry = Number(response.headers.get('Retry-After')) || 60;
-          retryAt = Math.max(retryAt, now() + Math.max(15, retry) * 1000);
-        }
-        throw Error('upstream');
-      }
-      const value = project(await response.json());
+      const value = await load();
       entry.until = started + (typeof ttl === 'function' ? ttl(value) : ttl);
       return value;
     })().catch(() => {
@@ -83,12 +219,34 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     cache.set(cacheKey, entry);
     return entry.task;
   }
+  const get = (path,ttl,project,cacheKey=path) => cached(cacheKey,ttl,async()=>project(await read(path)));
 
   // Refresh signup counts and detect kickoff without increasing idle stadium or live event requests.
   const eventTtl = event => event?.status === 'upcoming' ? 15000 : 60000;
   // Viewers joining mid-cycle should wait only for the remainder of the shared cache.
   const refreshAfter = path => Math.max(0, Math.min(15000, (cache.get(path)?.until ?? Infinity) - now()));
-  const currentEvent = () => configured ? get('', eventTtl, r => publicEvent(r.data, eventId)) : Promise.resolve(null);
+  const currentEvent = () => configured ? get('', eventTtl, r => {
+    const event=publicEvent(r.data,eventId);
+    const n=number(r.data?.players_count);
+    if (fastMatches && event?.status==='live' && n>=2 && n<=32) small.add(event);
+    return event;
+  }) : Promise.resolve(null);
+
+  function liveMatches() {
+    // No background work. The first viewer after the five-second offset starts
+    // this worker's shared read. A multi-page event falls back to bounded finals.
+    if (now()<firstLive+5000) return null;
+    return cached('live-matches',10000,async()=>{
+      const result=await read('/matches?limit=100',AbortSignal.timeout(1800));
+      if (!validPage(result,eventId)) return [];
+      if (result.next_cursor!=null || (result.data.length===100 && result.next_cursor===undefined)) {
+        paginated=true;
+        return [];
+      }
+      collectFinals(confirmed,result.data,eventId);
+      return activeRows(result.data,eventId);
+    }).catch(()=>[]);
+  }
   const handler = async req => {
     const origin = req.headers.get('Origin');
     const headers = {
@@ -104,20 +262,46 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
     try {
       const event = await currentEvent();
       if (!event) return reply({event:null});
-      const test = key.startsWith('qx_test_');
       if (event.status === 'upcoming') {
         const floor = await get('/queue', 60000, r => preStart(r.data), 'pre-start').catch(() => null);
         return reply({test, event, floor, table:null, refreshAfterMs:refreshAfter('')});
       }
       const live = event.status === 'live';
-      const [floor, table] = await Promise.all([
-        live ? get('/queue', 15000, r => queue(r.data)).catch(() => null) : null,
-        get('/standings', live ? 15000 : 60000, standings).catch(() => null)
+      const fast=small.has(event) && !paginated;
+      if (fast) firstLive ??= now();
+      const finals=()=>cached('results',live ? 15000 : 60000,()=>completedResults(read,eventId)).catch(()=>[]);
+      const [snapshot, table, matches] = await Promise.all([
+        live ? get('/queue',15000,r=>queue(r.data,eventId)).catch(()=>null) : null,
+        get('/standings',live ? 15000 : 60000,standings).catch(()=>null),
+        fast ? liveMatches() : finals()
       ]);
-      return reply({test, event, floor, table, ...(live ? {refreshAfterMs:refreshAfter('/queue')} : {})});
+      let floor=snapshot?.floor ?? null, results, refreshAfterMs;
+      if (fast && !paginated) {
+        // Compare request generations, not provider timestamps (there are none).
+        const matchRead=cache.get('live-matches');
+        const newer=matchRead?.started > cache.get('/queue')?.started;
+        floor=mergeLive(snapshot,newer ? matches || [] : [],confirmed);
+        results=latest(confirmed);
+        refreshAfterMs=Math.min(refreshAfter('/queue'),refreshAfter('/standings'),
+          matchRead ? refreshAfter('live-matches') : Math.max(0,firstLive+5000-now()));
+      } else {
+        results=fast ? await finals() : matches;
+        // Keep already-confirmed results through the handoff if the paginated
+        // or final endpoint is lagging or temporarily unavailable.
+        if (confirmed.size) {
+          for (const row of results) confirmed.set(row.matchId,row);
+          results=latest(confirmed);
+        }
+        refreshAfterMs=Math.min(refreshAfter('/queue'),refreshAfter('/standings'),refreshAfter('results'));
+      }
+      if (live) {
+        refreshAfterMs=Math.min(refreshAfterMs,refreshAfter(''));
+        if (retryAt>now()) refreshAfterMs=Math.min(15000,retryAt-now());
+      }
+      return reply({test,event,floor,table,results,...(live ? {refreshAfterMs} : {})});
     } catch {
       return reply({error:'unavailable'}, 503);
     }
   };
-  return Object.assign(handler, { currentEvent });
+  return Object.assign(handler, { currentEvent, capture });
 }

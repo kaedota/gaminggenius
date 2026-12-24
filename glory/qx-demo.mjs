@@ -1,3 +1,4 @@
+import {attachCallNotices} from './qx-calls.mjs';
 // Synthetic fixture only. No remote requests, scoring endpoint or credentials.
 import {projectDelivery} from '../supabase/functions/gg-queuex/bridge.mjs';
 import {renderFloor} from './qx-floor.mjs';
@@ -5,6 +6,7 @@ import {withCalls} from './qx-project.mjs';
 
 const pick = selector => document.querySelector(selector);
 const log = pick('.log'), board = pick('#board');
+const notices = attachCallNotices(pick('.chat'));
 const person = (name,score = null) => ({id:'ply_'+name.toLowerCase(),name,score});
 const entries = [person('Orbit'),person('Nova')];
 const room = {eventId:'evt_demo',mode:'test'};
@@ -19,6 +21,7 @@ function chat(author,text) {
   log.scrollTop=log.scrollHeight;
 }
 function draw() {
+  notices(model);
   renderFloor(board,model,mine ? ['ply_orbit'] : []);
   pick('#switch').textContent = mine ? '切换到观众视角' : '切换到选手视角';
   const note = ['Orbit 和 Nova 正在等候叫号。','请 Orbit 和 Nova 到 '+place+' 号台。',
@@ -44,11 +47,12 @@ function send(type) {
     model.table.rows.sort((a,b)=>b.wins-a.wins || b.diff-a.diff);
     model.table.rows.forEach((r,i)=>{r.rank=i+1;});
   }
-  if (out.message) chat(null,out.message);
+  if (out.message && type !== 'match.called') chat(null,out.message);
   draw();
 }
 function reset() {
   phase=0; place='3'; snapshot={};
+  notices(null);
   log.replaceChildren();
   pick('form input').value='';
   const station = (name,state='open',sides=[]) => ({name,state,sides,matchId:sides.length?'mat_'+name:null});

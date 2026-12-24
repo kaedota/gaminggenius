@@ -148,3 +148,62 @@ test('a reversed final delivery can post the last result once without reopening 
     assert.equal(projectDelivery(closed.snapshot,final).message,null);
   }
 });
+
+test('a fast call, start and final all survive one read without displacing the next match',()=>{
+  const board=model();
+  const at=ms=>new Date(now+ms).toISOString();
+  const one=projectDelivery({},call);
+  const play=projectDelivery(one.snapshot,{...call,id:'whk_two',type:'match.started',createdAt:at(100)});
+  const end=projectDelivery(play.snapshot,{...call,id:'whk_three',type:'match.completed',stadium:null,
+    createdAt:at(200),player1:{...call.player1,score:0},player2:{...call.player2,score:4}});
+  assert.deepEqual(end.changes,[{matchId:call.matchId,stadium:'3',state:'open',at:now+200,
+    sides:[{name:'Orbit',score:0},{name:'Nova',score:4}]}]);
+  const next=projectDelivery(end.snapshot,{...call,id:'whk_four',matchId:'mat_other',createdAt:at(300)});
+  const changes=[...one.changes,...play.changes,...end.changes,...next.changes,...one.changes];
+  const current=withCalls(board,{...room,changes},now+400);
+  assert.equal(current.floor.stadiums[0].matchId,'mat_other');
+  assert.deepEqual(current.history.map(r=>[r.state,r.matchId]),
+    [['called','mat_other'],['open','mat_1'],['called','mat_1']]);
+  assert.deepEqual(current.history[1].sides,[{name:'Orbit',score:0},{name:'Nova',score:4}]);
+  assert.equal(current.history[2].at,now);
+  assert.doesNotMatch(JSON.stringify(current.history),/ply_|whk_/);
+  const later=withCalls(board,{...room,changes},now+75000);
+  assert.equal(later.floor.stadiums[0].state,'open');
+  assert.deepEqual(later.history.map(r=>r.state),['open','called']);
+  assert.deepEqual(withCalls(board,{...room,changes},now+121000),board);
+});
+
+test('history never fabricates a result on transfer or an earlier call from a start',()=>{
+  const original=projectDelivery({},call);
+  const move=projectDelivery(original.snapshot,{...call,id:'whk_move',stadium:'5',
+    createdAt:new Date(now+100).toISOString()});
+  assert.deepEqual(move.changes[0].sides,[]);
+  const moved=withCalls(model(),{...room,changes:[...original.changes,...move.changes]},now+200);
+  assert.deepEqual(moved.history.map(r=>[r.stadium,r.state]),[['5','called']]);
+  const start=projectDelivery({},{...call,type:'match.started'});
+  assert.equal(withCalls(model(),{...room,changes:start.changes},now).history,undefined);
+  const release={...original.changes[0],state:'open'};
+  for (const patch of [{},{sides:[{name:'A',score:0},{name:'B',score:null}]},
+    {sides:[{name:'A',score:0},{name:'private@example.org',score:4}]}]) {
+    assert.equal(withCalls(model(),{...room,changes:[{...release,...patch}]},now).history,undefined);
+  }
+  assert.deepEqual(withCalls(model(),{...room,changes:[...original.changes,{state:'cancelled'}]},now),{event:null});
+});
+
+test('recovered scores retire only their own queued or signed match when the release is missing',()=>{
+  const board=model();
+  const changes=projectDelivery({},call).changes;
+  board.results=[{matchId:call.matchId,round:1,stadium:'3',
+    sides:[{name:'Orbit',score:0},{name:'Nova',score:4}]}];
+  const seat=board.floor.stadiums[0];
+  Object.assign(seat,{matchId:call.matchId,state:'playing',sides:[call.player1,call.player2]});
+  const past=withCalls(board,{...room,changes},now);
+  assert.equal(past.floor.stadiums[0].state,'open');
+  assert.equal(past.floor.waiting.length,0);
+  assert.equal(past.history[0].state,'called');
+  assert.equal(seat.state,'playing');
+  seat.matchId='mat_fresh';
+  const current=withCalls(board,{...room,changes},now);
+  assert.deepEqual(current.floor.stadiums[0],seat);
+  assert.deepEqual(current.results,board.results);
+});

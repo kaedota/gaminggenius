@@ -71,3 +71,14 @@ test('public queue changes whitelist only board data, retain zeroes, clear stale
   assert.equal(q.changes.length,2);
   assert.doesNotMatch(JSON.stringify(q),/private|secret/);
 });
+
+test('only scored releases retain names and points, never identifiers or profile fields',()=>{
+  const {state,config}=buildRoom(spec);
+  const release={at:1700000000000,matchId:'mat_a',stadium:'A',state:'open',
+    sides:[{id:'ply_1',name:'QX Test',score:0,private:'secret'},{name:'private@example.org',score:4}]};
+  config.queuexChanges=[release,{...release,sides:[]},{...release,sides:[release.sides[0]]},
+    {...release,sides:[release.sides[0],{name:'Unknown',score:null}]}];
+  const result=publicQueueX(state.queuex,config);
+  assert.deepEqual(result.changes.map(c=>c.sides),[[{name:'QX Test',score:0},{name:'GG Player',score:4}],[],[],[]]);
+  assert.doesNotMatch(JSON.stringify(result),/secret|private|ply_1/);
+});

@@ -69,7 +69,12 @@ export function publicQueueX(queuex,config) {
       continue;
     }
     if ((c.matchId != null && !validId(c.matchId)) || !validText(c.stadium)) continue;
-    const sides = Array.isArray(c.sides) && c.state !== 'open' ? c.sides.slice(0,2).map(p=>({
+    // Only a scored release can carry the two labels and final points.
+    // Transfers and unscored releases keep their empty sides.
+    const final = c.state === 'open' && c.matchId && Array.isArray(c.sides) && c.sides.length === 2 &&
+      c.sides.every(p=>validText(p?.name) && Number.isSafeInteger(p.score) && p.score>=0);
+    const sides = final ? c.sides.map(p=>({name:publicName(p.name),score:p.score})) :
+      Array.isArray(c.sides) && c.state !== 'open' ? c.sides.slice(0,2).map(p=>({
       id:validId(p?.id)?p.id:null, name:validText(p?.name)?publicName(p.name):'',
       score:Number.isSafeInteger(p?.score)?p.score:null
     })) : [];

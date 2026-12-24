@@ -118,3 +118,58 @@ test('kickoff shows only announced stadiums and hides the cached signup link',t=
   assert.equal(nodes('player').length,0);
   assert.equal(nodes('personal')[0].hidden,true);
 });
+
+test('past calls and final scores stay separate from active notices, even during search',t=>{
+  globalThis.document={documentElement:{lang:'zh-CN'},createElement:tag=>new Element(tag)};
+  t.after(()=>{delete globalThis.document;});
+  const root=new Element('section');
+  const nodes=cls=>root.all().filter(n=>n.className==='qxf-'+cls);
+  const at=Date.parse('2026-12-24T05:00:00Z');
+  const item={at,state:'called',matchId:'mat_one',stadium:'3',sides:[{name:'Orbit'},{name:'Nova'}]};
+  const model={test:true,event:{id:'evt_demo',status:'live',name:'Demo'},
+    floor:{stadiums:[{name:'3',state:'open',sides:[]}],waiting:[],count:0},
+    history:[{...item,state:'open',at:at+1000,sides:[{name:'Orbit',score:0},{name:'Nova',score:4}]},item]};
+  renderFloor(root,model,['ply_one']);
+  assert.deepEqual(nodes('when').map(n=>n.textContent),['13:00:01','13:00:00']);
+  assert.deepEqual(nodes('what').map(n=>n.textContent),['终场比分','叫号记录']);
+  assert.match(nodes('pair')[0].textContent,/Orbit\s+0 – 4\s+Nova/);
+  assert.equal(nodes('station').length,1);
+  assert.equal(nodes('personal')[0].hidden,true);
+  assert.equal(nodes('player').length,0);
+  const search=nodes('search')[0];
+  search.value='Orbit';
+  search.oninput();
+  assert.equal(nodes('station').length,0);
+  assert.equal(nodes('record').length,2);
+  search.value='other';
+  search.oninput();
+  assert.equal(nodes('history').length,0);
+  search.value='';
+  nodes('tab')[1].onclick();
+  assert.equal(nodes('record').length,0);
+  nodes('tab')[0].onclick();
+  assert.equal(nodes('record').length,2);
+  renderFloor(root,{event:null});
+  assert.equal(nodes('record').length,0);
+});
+
+test('recovered results use round numbers, never fake timestamps or duplicate a signed final',t=>{
+  globalThis.document={documentElement:{lang:'en'},createElement:tag=>new Element(tag)};
+  t.after(()=>{delete globalThis.document;});
+  const root=new Element('section');
+  const nodes=cls=>root.all().filter(n=>n.className==='qxf-'+cls);
+  const result={round:2,matchId:'mat_one',stadium:null,sides:[{name:'Orbit',score:0},{name:'Nova',score:4}]};
+  const model={test:true,event:{id:'evt_demo',status:'live',name:'Demo'},
+    floor:{stadiums:[{name:'3',state:'open',sides:[]}],waiting:[],count:0},results:[result]};
+  renderFloor(root,model);
+  assert.equal(nodes('what')[0].textContent,'Final score');
+  assert.equal(nodes('when')[0].textContent,'R2');
+  assert.equal(nodes('when')[0].dateTime,undefined);
+  assert.equal(nodes('personal')[0].hidden,true);
+  assert.equal(nodes('score').length,0);
+  renderFloor(root,{...model,history:[{...result,at:Date.parse('2026-12-24T05:01:00Z'),state:'open'}]});
+  assert.equal(nodes('record').length,1);
+  assert.equal(nodes('when')[0].textContent,'13:01:00');
+  renderFloor(root,{...model,event:{...model.event,status:'upcoming'}});
+  assert.equal(nodes('record').length,0);
+});

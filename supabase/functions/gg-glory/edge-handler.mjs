@@ -35,7 +35,7 @@ export function authReader(authenticate=authenticateGG,{now=Date.now,ttl=15000,m
   return actor;
  };
 }
-export function createHandler(repo,{key='',authenticate=authenticateGG,push={},waitUntil=promise=>promise.catch(()=>{}),fetchImpl=fetch}={}){
+export function createHandler(repo,{key='',readQueueX=null,authenticate=authenticateGG,push={},waitUntil=promise=>promise.catch(()=>{}),fetchImpl=fetch}={}){
  const auth=authReader(authenticate),notifications=pushRuntime(repo,push),publicSnapshots=new Map();
  return async function handler(request){
   const origin=request.headers.get('origin'),headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin',...(origin===ORIGIN?{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'}:{})};
@@ -84,7 +84,15 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    let result;
    if(scope==='glory')result=await glory(action,id,actor,input);
    else if(action==='identity')result={viewer:actor?{displayName:actor.displayName,role:actor.role,preview:false}:null};
-   else if(action==='state')result=await room.read(id,actor,input);
+   else if(action==='state'){
+    result=await room.read(id,actor,input);
+    // Do not hold a room transaction across provider I/O. Cache only the
+    // board across viewers, never their chat, permissions or private data.
+    if(result.queuex&&input.before==null){
+     result.queuexBoard=null;
+     if(readQueueX)try{result.queuexBoard=await readQueueX(result);}catch{/* Chat stays available. */}
+    }
+   }
    else if(action==='heartbeat')result=await room.heartbeat(id,actor,input.sessionId);
    else if(action==='command')result=await room.mutate(id,actor,input);
    else if(action==='judge_claim')result=await glory('claim',id,actor,input);
@@ -95,7 +103,7 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    else fail('INVALID_ACTION');
    if(publicCacheKey){
     if(publicSnapshots.size>=16)publicSnapshots.delete(publicSnapshots.keys().next().value);
-    publicSnapshots.set(publicCacheKey,{value:result,until:Date.now()+1500});
+    publicSnapshots.set(publicCacheKey,{value:result,until:Math.min(Date.now()+1500,result.queuexBoard?.nextRefreshAt??Infinity)});
    }else if((scope==='room'&&['command','judge_claim'].includes(action))||(scope==='glory'&&['command','remote','directory_update','claim'].includes(action))){
     for(const cacheKey of publicSnapshots.keys())if(!id||cacheKey.startsWith(id+':'))publicSnapshots.delete(cacheKey);
    }
