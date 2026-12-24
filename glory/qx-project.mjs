@@ -14,15 +14,23 @@ export function withCalls(model, room, now = Date.now()) {
   const changesNow = changes.filter(c => c.at > now-30000 && c.at <= now+5000)
     .sort((a,b) => a.at-b.at);
   const released = new Set();
+  // A completion can be timestamped after the next call. Clear stale occupants
+  // and their old announcements before placing the remaining calls.
+  const pending = new Map();
   for (const c of changesNow) {
     const dest = floor.stadiums.find(s => s.name === c.stadium);
     if (!dest || !c.matchId) continue;
     if (c.state === 'open') {
       if (dest.matchId === c.matchId) Object.assign(dest,{state:'open',matchId:null,sides:[]});
+      if (pending.get(dest)?.matchId === c.matchId) pending.delete(dest);
       released.add(c.matchId);
       continue;
     }
     if (!['called','playing'].includes(c.state) || c.sides?.length !== 2) continue;
+    // At most one active call per stadium, even if a release is late.
+    pending.set(dest,c);
+  }
+  for (const [dest,c] of pending) {
     if (dest.state !== 'open' && dest.matchId !== c.matchId) continue;
     if (dest.state === 'playing') continue;
     if (floor.stadiums.some(s => s !== dest && s.matchId === c.matchId)) continue;

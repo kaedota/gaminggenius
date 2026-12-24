@@ -13,10 +13,13 @@ export function projectDelivery(previous, event) {
     return result;
   }
   const old = previous?.matches?.[matchId]?.stadium;
-  if (old && old !== stadium && previous.stadiums?.[old]?.matchId === matchId) change(old,'open');
-  if (stadium && snapshot.stadiums?.[stadium]?.matchId === matchId) {
-    if (type === 'match.completed') change(stadium,'open');
-    else change(stadium,type === 'match.started' ? 'playing' : 'called',[a,b]);
+  // The queue can still show this match after the journal has moved on.
+  // Releases are scoped to a match ID and never evict a newer occupant.
+  const done = type === 'match.completed';
+  if (old && old !== stadium && (done || previous.stadiums?.[old]?.matchId === matchId)) change(old,'open');
+  if (stadium && done) change(stadium,'open');
+  else if (stadium && snapshot.stadiums?.[stadium]?.matchId === matchId) {
+    change(stadium,type === 'match.started' ? 'playing' : 'called',[a,b]);
   }
   if (!notify) return result;
   const place = stadium && (/^\d+$/.test(stadium) ? 'Stadium ' + stadium : stadium);

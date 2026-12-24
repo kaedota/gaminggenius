@@ -52,6 +52,44 @@ test('a stale change never overwrites a newer match, another event or an already
   }
 });
 
+test('a final score clears only its stale match, even when the next call arrives first',()=>{
+  const board=model();
+  const seat=board.floor.stadiums[0];
+  Object.assign(seat,{state:'playing',matchId:call.matchId,sides:[{score:3},{score:0}]});
+  const next={...call,id:'whk_next',matchId:'mat_2',createdAt:new Date(now+2000).toISOString(),
+    player1:{name:'Reef',id:'ply_c'},player2:{name:'Wind',id:'ply_d'}};
+  board.floor.waiting=[{matchId:next.matchId}];
+  const start=projectDelivery({},{...call,type:'match.started'});
+  for (const [finishFirst,delay,stadium] of [[true,1000,'3'],[false,1000,'3'],[false,3000,null]]) {
+    const finish={...call,type:'match.completed',id:'whk_end',stadium,createdAt:new Date(now+delay).toISOString(),
+      player1:{...call.player1,score:5},player2:{...call.player2,score:0}};
+    const first=projectDelivery(start.snapshot,finishFirst?finish:next);
+    const last=projectDelivery(first.snapshot,finishFirst?next:finish);
+    assert.match((finishFirst?first:last).message,/5 – 0/);
+    assert.equal(last.snapshot.stadiums['3'].matchId,next.matchId);
+    const changes=[...start.changes,...first.changes,...last.changes];
+    const view=withCalls(board,{...room,changes},now+4000);
+    assert.deepEqual(view.floor.stadiums[0],{name:'3',state:'called',matchId:next.matchId,sides:[next.player1,next.player2]});
+    assert.equal(view.floor.count,0);
+    assert.equal(seat.sides[0].score,3);
+    const fresh=structuredClone(board);
+    Object.assign(fresh.floor.stadiums[0],{matchId:next.matchId,sides:[{score:1},{score:2}]});
+    assert.deepEqual(withCalls(fresh,{...room,changes},now+4000).floor.stadiums[0],fresh.floor.stadiums[0]);
+  }
+});
+
+test('only the latest signed call occupies an otherwise empty stadium',()=>{
+  const first=projectDelivery({},call);
+  const second=projectDelivery(first.snapshot,{...call,matchId:'mat_2',id:'whk_two',
+    createdAt:new Date(now+1000).toISOString()});
+  const board=model();
+  const changes=[...second.changes,...first.changes];
+  const view=withCalls(board,{...room,changes},now+2000);
+  assert.equal(view.floor.stadiums[0].matchId,'mat_2');
+  assert.equal(view.floor.stadiums[0].state,'called');
+  assert.equal(board.floor.stadiums[0].state,'open');
+});
+
 test('completion suppresses stale calls and interim standings, cancellation hides the event',()=>{
   const board=model();
   const finish=projectDelivery({},{type:'event.completed',createdAt:call.createdAt});
