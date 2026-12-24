@@ -1,6 +1,7 @@
 // Shared presentation only. Existing page modules own authentication and bookings.
 const primary = [
   ['EVENTS', 'index.html#events', '活动赛事'],
+  ['GLORY GO', '/glorygo/', 'GLORY GO'],
   ['GG RANKINGS', '/rankings/', 'GG 排名'],
   ['BOOK GAMING', 'member-test/booking.html', '游戏预约'],
   ['WEEKEND CAMP', 'weekend-camp.html', '周末体验营'],
@@ -16,7 +17,7 @@ const partnership = ['MALL & CORPORATE EVENTS', 'partnerships.html', '商场与�
 export const navigation = Object.freeze([...primary, ...secondary, partnership]
   .map(([label, path]) => Object.freeze([label, path])));
 
-// Build each destination once. Reuse the same booking link and account controls
+// Build each destination once. Reuse the same shortcuts and account controls
 // across the breakpoint so handlers, saved sessions and keyboard order survive.
 function mountNavigation({ create, doc, win, inner, shell, siteRoot }) {
   const nav = create('nav', 'gg-shell-nav');
@@ -50,6 +51,8 @@ function mountNavigation({ create, doc, win, inner, shell, siteRoot }) {
   toggle.append(icon);
 
   const main = primary.map(item => link(item));
+  const glory = main.find(a => a.pathname === '/glorygo/');
+  glory.className = 'gg-shell-glory';
   const booking = main.find(a => a.pathname.endsWith('/member-test/booking.html'));
   booking.className = 'gg-shell-book';
   const overflow = create('div', 'gg-shell-overflow');
@@ -106,7 +109,7 @@ function mountNavigation({ create, doc, win, inner, shell, siteRoot }) {
   function layout() {
     close();
     if (compact.matches) {
-      toggle.before(booking);
+      toggle.before(glory, booking);
       panel.prepend(mall);
     } else {
       panel.prepend(...main);

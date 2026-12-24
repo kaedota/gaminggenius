@@ -10,10 +10,11 @@
 .gg-site-shell .gg-shell-brand img{display:block;width:76px;height:59px;object-fit:contain}
 .gg-site-shell .gg-shell-brand small{display:block;font:400 8px/1.4 'Barlow',Arial,sans-serif;letter-spacing:2px;color:#969ba7;margin-top:6px}
 .gg-site-shell .gg-shell-nav{display:flex;align-items:center;gap:12px;margin:0;padding:0;font:600 15px/1.25 'Barlow Condensed','Arial Narrow',Arial,sans-serif;letter-spacing:1px;text-transform:none}
-.gg-site-shell .gg-shell-panel{display:flex;align-items:center;gap:clamp(16px,2.1vw,36px)}
+.gg-site-shell .gg-shell-panel{display:flex;align-items:center;gap:clamp(16px,1.85vw,28px)}
 .gg-site-shell .gg-shell-more,.gg-site-shell .gg-shell-toggle{appearance:none;background:transparent;color:inherit;border:0;border-radius:0;font:inherit;letter-spacing:inherit;cursor:pointer;box-shadow:none}
 .gg-site-shell [data-gg-shell-nav],.gg-site-shell .gg-shell-more{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0;white-space:nowrap;color:#f3f4f6}
 .gg-site-shell [data-gg-shell-nav]:is(:hover,[aria-current]),.gg-site-shell .gg-shell-more:is(:hover,[aria-expanded=true]){color:#ff637b}
+.gg-site-shell .gg-shell-glory{color:#ffc556;font-weight:700}
 .gg-site-shell .gg-shell-overflow{position:relative}
 .gg-site-shell .gg-shell-more{gap:9px;padding-right:3px}
 .gg-site-shell .gg-shell-more::after{content:'';width:6px;height:6px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
@@ -47,17 +48,23 @@
 .gg-language .gg-shell-account .site-account>button{min-height:28px;margin:0;padding:6px 0;border:0;background:transparent;color:inherit;font:inherit}
 .gg-language .gg-shell-signin[hidden]{display:none!important}
 .gg-language button:focus-visible,.gg-language a:focus-visible,.gg-language summary:focus-visible{outline:2px solid white;outline-offset:2px}
-@media(max-width:1280px){
+@media(max-width:1499px){
   .gg-site-shell .gg-shell-inner{width:calc(100% - 56px);gap:16px}
+  .gg-site-shell .gg-shell-panel{gap:clamp(14px,1.4vw,20px)}
+  .gg-site-shell .gg-shell-nav{font-size:14px;letter-spacing:.55px}
+}
+@media(max-width:1359px){
   .gg-site-shell .gg-shell-brand>span{display:none}
-  .gg-site-shell .gg-shell-panel{gap:clamp(14px,1.7vw,22px)}
-  .gg-site-shell .gg-shell-nav{font-size:14px;letter-spacing:.65px}
 }
 @media(min-width:961px) and (max-width:1100px){
   .gg-site-shell .gg-shell-brand img{width:64px;height:50px}
   .gg-site-shell .gg-shell-panel{gap:14px}
   .gg-site-shell .gg-shell-nav{font-size:13px;letter-spacing:.45px}
   .gg-site-shell .gg-shell-panel>.gg-shell-partnerships{font-size:11px;padding-inline:12px;gap:10px}
+}
+@media(min-width:961px) and (max-width:1023px){
+  .gg-site-shell .gg-shell-panel{gap:10px}
+  .gg-site-shell .gg-shell-nav{letter-spacing:.2px}
 }
 @media(max-width:960px){
   .gg-shell-ready{scroll-padding-top:78px}
@@ -93,5 +100,14 @@
 }
 @media(max-width:480px){
   .gg-site-shell .gg-shell-dropdown a{font-size:12px;letter-spacing:.35px;white-space:normal}
+}
+@media(max-width:420px){
+  .gg-site-shell .gg-shell-inner,.gg-site-shell .gg-shell-nav{gap:8px}
+  .gg-site-shell .gg-shell-nav>.gg-shell-book{padding-inline:10px}
+}
+@media(max-width:369px){
+  .gg-site-shell .gg-shell-inner{width:calc(100% - 20px)}
+  .gg-site-shell .gg-shell-brand img{width:48px;height:40px}
+  .gg-site-shell .gg-shell-nav,.gg-site-shell .gg-shell-nav>.gg-shell-book{font-size:12px;letter-spacing:.2px}
 }
 @media print{.gg-site-shell,.gg-language.gg-shell-toolbar{display:none!important}}
