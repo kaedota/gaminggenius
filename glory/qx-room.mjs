@@ -19,33 +19,57 @@ export function attachQX() {
   document.querySelector('#controls-toggle').textContent = '选手绑定与聊天管理';
   document.querySelector('#controls h2').textContent = '选手绑定与聊天管理';
   document.querySelector('#controls > p:not([id])').textContent = '场地、叫号和比分由 QueueX 控制。绑定只影响 GG 个人提醒。';
-  let room, ids = [], model = null, busy = false, lastRead = -Infinity, normal = false;
+  let room, ids = [], model = null, timer, request = null, lastRoom = -Infinity;
   function draw() {
     const current = room ? withCalls(model,room) : null;
     renderFloor(board,current,ids);
-    document.querySelector('#round').textContent = room?.mode === 'test' ? 'QX · 测试赛事' : 'QX · 正式计分';
-    document.querySelector('#live').textContent = current?.event?.status?.toUpperCase() || 'OFFLINE';
+    document.querySelector('#round').textContent = !room ? 'QX' : room.mode === 'test' ? 'QX · 测试赛事' : 'QX · 正式赛事';
+    document.querySelector('#live').textContent = current?.notices?.length ? 'QX' : current?.event?.status?.toUpperCase() || 'OFFLINE';
   }
-  async function update(data) {
-    if (!data) {
-      ids = []; model = null; room = null; normal = false; lastRead = -Infinity;
+  function update(data) {
+    if (!data?.queuex || document.hidden || (room && (room.eventId !== data.queuex.eventId || room.mode !== data.queuex.mode))) {
+      clearTimeout(timer);
+      timer = undefined;
+      request?.abort();
+      request = null;
+      ids = []; model = null; room = null;
+    }
+    if (!data?.queuex || document.hidden) {
       draw(); return;
     }
     room = data.queuex;
     ids = data.viewer?.entryIds || [];
+    lastRoom = performance.now();
     draw();
-    if (document.hidden || busy || performance.now()-lastRead < (normal?15000:5000)) return;
-    busy = true;
-    lastRead = performance.now();
+    if (timer === undefined && !request) void readBoard();
+  }
+  // Use the edge cache's expiry instead of rounding up to a later room poll.
+  async function readBoard() {
+    timer = undefined;
+    if (!room || document.hidden || performance.now()-lastRoom > 10000) return;
+    const ctrl = new AbortController();
+    request = ctrl;
+    const timeout = setTimeout(() => ctrl.abort(),9000);
+    let delay = 5000;
     try {
       const response = await fetch(config.supabaseUrl+'/functions/v1/gg-queuex', {
-        credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(9000)
+        credentials:'omit',cache:'no-store',signal:ctrl.signal
       });
       if (!response.ok) throw Error();
-      model = await response.json();
-      normal = true;
-    } catch { model = null; normal = false; }
-    finally { busy = false; draw(); }
+      const body = await response.json();
+      if (request !== ctrl) return;
+      model = body;
+      delay = Number.isFinite(body?.refreshAfterMs)
+        ? Math.max(1000, Math.min(15000,body.refreshAfterMs)) + 100 : 15000;
+    } catch { if (request === ctrl) model = null; }
+    finally {
+      clearTimeout(timeout);
+      if (request === ctrl) {
+        request = null;
+        draw();
+        timer = setTimeout(readBoard,delay);
+      }
+    }
   }
   document.addEventListener('visibilitychange', () => { if(document.hidden) void update(null); });
   return update;

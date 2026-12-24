@@ -12,6 +12,7 @@ const floorCopy = {
     go: 'Your turn', playingNow: 'Your match', me: 'You', search: 'Find a blader',
     none: 'No matching players in this list.', noWaiting: 'No matches waiting.',
     noStadiums: 'No stadiums assigned yet.', noResults: 'No standings yet.',
+    awaitingFinal: 'The event has ended. Waiting for final standings from QueueX.',
     noEvent: 'No public event selected.', offline: 'Updates unavailable. Check with the judge.',
     delayed: 'Updates may be delayed. Follow the judge’s call.',
     limited: 'Only the first 25 matches are visible.', eventOnly: 'This event only. GG season points are separate.',
@@ -26,6 +27,7 @@ const floorCopy = {
     go: '轮到你了', playingNow: '你的对战', me: '你', search: '搜索选手昵称',
     none: '当前列表找不到这名选手。', noWaiting: '暂无等候中的对战。',
     noStadiums: '暂未分配对战台。', noResults: '暂无排名。',
+    awaitingFinal: '赛事已结束，正在等待 QueueX 确认最终排名。',
     noEvent: '暂无公开赛事。', offline: '暂时无法更新，请向现场裁判确认。',
     delayed: '网页可能有延迟，叫号以现场裁判为准。',
     limited: '仅显示前 25 场。', eventOnly: '这里只显示本场名次，GG 赛季积分另行计算。',
@@ -116,7 +118,9 @@ export function renderFloor(root, model, myEntryIds = []) {
   if (complete) ui.view = 'standings';
   if (upcoming) { ui.view = 'stations'; ui.search.value = ''; }
   const floor = live || upcoming ? model.floor : null;
-  const stations = floorList(floor?.stadiums).filter(m => m.state === 'open' || (live && ['called','playing'].includes(m.state)));
+  const notices = upcoming ? floorList(model.notices).filter(m=>['called','playing'].includes(m.state)) : [];
+  const stations = notices.length ? notices :
+    floorList(floor?.stadiums).filter(m => m.state === 'open' || (live && ['called','playing'].includes(m.state)));
   const mine = new Set(myEntryIds || []);
   const isMe = p => !!p?.id && mine.has(p.id);
   const activeMine = m => m.state !== 'open' && floorList(m.sides).some(isMe);
@@ -139,7 +143,8 @@ export function renderFloor(root, model, myEntryIds = []) {
   }
 
   ui.head.hidden = false;
-  ui.head.append(floorEl('h2','name',event.name),floorEl('span','status',model.test ? t.test : t[event.status]));
+  const label = notices.length ? (zh ? 'QX 现场通知' : 'QX match notice') : t[event.status];
+  ui.head.append(floorEl('h2','name',event.name),floorEl('span','status',model.test ? t.test : label));
   const link = model.test === false && floorEventURL(event.url);
   function eventLink(cls, label) {
     const anchor = floorEl('a',cls,label);
@@ -151,7 +156,9 @@ export function renderFloor(root, model, myEntryIds = []) {
   ui.note.append(link ? eventLink('source','Powered by QueueX') : floorEl('span','','Powered by QueueX'));
   const hint = floorEl('span','hint');
   ui.note.prepend(hint);
-  if (upcoming) {
+  if (notices.length) {
+    hint.textContent = zh ? '对战台更新中，请听从裁判叫号。' : 'Refreshing stadiums. Follow the judge’s call.';
+  } else if (upcoming) {
     if (Number.isInteger(event.entries))
       ui.head.append(floorEl('span','status',t.entries + ' · ' + event.entries + (event.capacity ? ' / ' + event.capacity : '')));
     const full = Number.isInteger(event.capacity) && event.capacity > 0 &&
@@ -190,6 +197,7 @@ export function renderFloor(root, model, myEntryIds = []) {
     const query = ui.search.value.trim().toLowerCase();
     const matches = name => String(name || '').toLowerCase().includes(query);
     if (table) {
+      if (complete && model.awaitingFinal) return empty(t.awaitingFinal);
       if (!Array.isArray(model.table?.rows)) return empty(t.offline);
       const rows = floorList(model.table.rows).filter(r => matches(r.player));
       if (!rows.length) return empty(query ? t.none : t.noResults);

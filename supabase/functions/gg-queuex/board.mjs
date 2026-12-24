@@ -86,6 +86,8 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
 
   // Refresh signup counts and detect kickoff without increasing idle stadium or live event requests.
   const eventTtl = event => event?.status === 'upcoming' ? 15000 : 60000;
+  // Viewers joining mid-cycle should wait only for the remainder of the shared cache.
+  const refreshAfter = path => Math.max(0, Math.min(15000, (cache.get(path)?.until ?? Infinity) - now()));
   const currentEvent = () => configured ? get('', eventTtl, r => publicEvent(r.data, eventId)) : Promise.resolve(null);
   const handler = async req => {
     const origin = req.headers.get('Origin');
@@ -105,14 +107,14 @@ export function createBoard({key, eventId, request = fetch, now = Date.now}) {
       const test = key.startsWith('qx_test_');
       if (event.status === 'upcoming') {
         const floor = await get('/queue', 60000, r => preStart(r.data), 'pre-start').catch(() => null);
-        return reply({test, event, floor, table:null});
+        return reply({test, event, floor, table:null, refreshAfterMs:refreshAfter('')});
       }
       const live = event.status === 'live';
       const [floor, table] = await Promise.all([
         live ? get('/queue', 15000, r => queue(r.data)).catch(() => null) : null,
         get('/standings', live ? 15000 : 60000, standings).catch(() => null)
       ]);
-      return reply({test, event, floor, table});
+      return reply({test, event, floor, table, ...(live ? {refreshAfterMs:refreshAfter('/queue')} : {})});
     } catch {
       return reply({error:'unavailable'}, 503);
     }

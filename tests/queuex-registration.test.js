@@ -91,3 +91,30 @@ test('Glory Go and GG Live use public pre-start event links only', async t => {
     });
   }
 });
+
+test('kickoff shows only announced stadiums and hides the cached signup link',t=>{
+  globalThis.document={documentElement:{lang:'zh-CN'},createElement:tag=>new Element(tag)};
+  t.after(()=>{delete globalThis.document;});
+  const root=new Element('section');
+  const model={test:false,event:{status:'upcoming',id:'evt_demo',name:'Test',registration:'open',
+    url:'https://queuex.co/demo'},floor:{stadiums:[{name:'A',state:'open'},
+      {name:'B',state:'called',sides:[{name:'Private'}]}]}};
+  renderFloor(root,model);
+  const nodes=cls=>root.all().filter(n=>n.className==='qxf-'+cls);
+  assert.equal(nodes('register').length,1);
+  assert.equal(nodes('player').length,0);
+  const notices=[{name:'A',state:'called',sides:[{id:'ply_a',name:'Orbit'},{name:'Nova'}]}];
+  renderFloor(root,{...model,notices},['ply_a']);
+  assert.equal(nodes('register').length,0);
+  assert.deepEqual(nodes('player').map(n=>n.textContent),['Orbit','Nova']);
+  assert.equal(nodes('personal')[0].hidden,false);
+  assert.equal(nodes('tools')[0].hidden,true);
+  const complete={...model,event:{...model.event,status:'completed'},table:null};
+  renderFloor(root,{...complete,awaitingFinal:true});
+  assert.match(nodes('empty')[0].textContent,/等待 QueueX/);
+  renderFloor(root,complete);
+  assert.match(nodes('empty')[0].textContent,/无法更新/);
+  renderFloor(root,null);
+  assert.equal(nodes('player').length,0);
+  assert.equal(nodes('personal')[0].hidden,true);
+});

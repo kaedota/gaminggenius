@@ -16,10 +16,12 @@ export function projectDelivery(previous, event) {
   // The queue can still show this match after the journal has moved on.
   // Releases are scoped to a match ID and never evict a newer occupant.
   const done = type === 'match.completed';
-  if (old && old !== stadium && (done || previous.stadiums?.[old]?.matchId === matchId)) change(old,'open');
-  if (stadium && done) change(stadium,'open');
-  else if (stadium && snapshot.stadiums?.[stadium]?.matchId === matchId) {
-    change(stadium,type === 'match.started' ? 'playing' : 'called',[a,b]);
+  if (snapshot.status === 'live') {
+    if (old && old !== stadium && (done || previous.stadiums?.[old]?.matchId === matchId)) change(old,'open');
+    if (stadium && done) change(stadium,'open');
+    else if (stadium && snapshot.stadiums?.[stadium]?.matchId === matchId) {
+      change(stadium,type === 'match.started' ? 'playing' : 'called',[a,b]);
+    }
   }
   if (!notify) return result;
   const place = stadium && (/^\d+$/.test(stadium) ? 'Stadium ' + stadium : stadium);
@@ -62,7 +64,8 @@ export async function saveEvent(repo, event) {
     state.queuexJournal = snapshot;
     if (['completed','cancelled'].includes(snapshot.status)) state.status='ended';
     state.revision = (state.revision||0)+1;
-    const recent = (cfg.queuexChanges || []).filter(c => c.at > Date.now()-60000);
+    const recent = (cfg.queuexChanges || []).filter(c =>
+      c.at > Date.now()-60000 || c.state==='completed' || c.state==='cancelled');
     cfg.queuexChanges = [...recent,...changes].slice(-80);
     await tx.query('UPDATE glory_events SET state=$1 WHERE id=$2',[JSON.stringify(state),roomId]);
     await tx.query('UPDATE br_rooms SET config=$1, revision=revision+1 WHERE id=$2',[JSON.stringify(cfg),roomId]);

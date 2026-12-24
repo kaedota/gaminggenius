@@ -185,3 +185,18 @@ test('only recognized registration states appear, and only before play starts',a
     }
   }
 });
+
+test('staggered viewers receive the remaining cache duration without extra provider reads',async()=>{
+  for (const status of ['upcoming','live']) {
+    const {handler,tick,calls}=make({override:{status}});
+    const read=async()=> (await (await call(handler)).json()).refreshAfterMs;
+    assert.equal(await read(),15000);
+    const initial=calls.length;
+    tick(14000);
+    assert.equal(await read(),1000);
+    assert.equal(calls.length,initial);
+    tick(1000);
+    assert.equal(await read(),15000);
+    assert.equal(calls.length,initial+(status==='live'?2:1));
+  }
+});

@@ -97,9 +97,54 @@ test('completion suppresses stale calls and interim standings, cancellation hide
   const view=withCalls(board,{...room,changes:finish.changes},now);
   assert.equal(view.floor,null);
   assert.equal(view.table,null);
+  assert.equal(view.awaitingFinal,true);
+  assert.equal(withCalls({...board,table:null},{...room,changes:finish.changes},now).awaitingFinal,false);
   assert.equal(view.event.status,'completed');
   board.table.final=true;
   assert.equal(withCalls(board,{...room,changes:finish.changes},now).table.final,true);
   const cancel=projectDelivery({},{type:'event.cancelled',createdAt:call.createdAt});
   assert.deepEqual(withCalls(board,{...room,changes:cancel.changes},now),{event:null});
+});
+
+test('only current signed notices for idle stadiums bridge a cached upcoming event',()=>{
+  const board=model();
+  board.event.status='upcoming';
+  board.floor.stadiums.push({name:'6',state:'called',sides:[{name:'premature'}]});
+  const before=structuredClone(board);
+  const {changes}=projectDelivery({},call);
+  const view=withCalls(board,{...room,changes},now);
+  assert.deepEqual(view.notices,[{name:'3',state:'called',matchId:'mat_1',sides:[call.player1,call.player2]}]);
+  assert.equal(view.event.status,'upcoming');
+  assert.deepEqual(board,before);
+  for(const patch of [{stadium:'6'},{stadium:'9'},{at:now-30000},{at:now+6000}]) {
+    assert.equal(withCalls(board,{...room,changes:[{...changes[0],...patch}]},now).notices,undefined);
+  }
+  assert.equal(withCalls(board,{...room,changes,mode:'live'},now),null);
+  const released={...changes[0],state:'open',at:now+100};
+  assert.equal(withCalls(board,{...room,changes:[...changes,released]},now+200).notices,undefined);
+  assert.equal(withCalls(board,{...room,changes:[...changes,{state:'completed'}]},now).floor,null);
+});
+
+test('a reversed final delivery can post the last result once without reopening the room',()=>{
+  const at=offset=>new Date(now+offset).toISOString();
+  const start=projectDelivery({},{...call,type:'match.started'});
+  const final={...call,type:'match.completed',id:'whk_end',createdAt:at(3000),
+    player1:{...call.player1,score:5},player2:{...call.player2,score:1}};
+  for (const type of ['standings.final','event.completed']) {
+    const closed=projectDelivery(start.snapshot,{type,createdAt:at(4000)});
+    const late=projectDelivery(closed.snapshot,final);
+    assert.match(late.message,/5 – 1/);
+    assert.deepEqual(late.changes,[]);
+    assert.equal(late.snapshot.status,'completed');
+    assert.deepEqual(late.snapshot.stadiums,{});
+    assert.equal(projectDelivery(late.snapshot,{...final,id:'whk_retry'}).message,null);
+    assert.equal(projectDelivery(late.snapshot,call).message,null);
+    for (const patch of [{matchId:'mat_other'},{player1:call.player1},{createdAt:at(-1)},{createdAt:at(4001)}]) {
+      assert.equal(projectDelivery(closed.snapshot,{...final,...patch}).snapshot,closed.snapshot);
+    }
+  }
+  for(const [type,offset] of [['event.cancelled',4000],['event.completed',64000]]) {
+    const closed=projectDelivery(start.snapshot,{type,createdAt:at(offset)});
+    assert.equal(projectDelivery(closed.snapshot,final).message,null);
+  }
 });

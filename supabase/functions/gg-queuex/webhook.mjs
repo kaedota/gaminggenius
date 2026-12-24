@@ -58,7 +58,17 @@ const matchOrder = new Map([['match.called',1],['match.started',2],['match.compl
 export function mergeQueueEvent(snapshot = {}, e) {
   const skip = {snapshot,notify:false};
   if (!types.has(e.type) || !Number.isFinite(time(e.createdAt)) ||
-      snapshot.status === 'completed' || snapshot.status === 'cancelled') return skip;
+      snapshot.status === 'cancelled') return skip;
+  if (snapshot.status === 'completed') {
+    // A final score may arrive just after event.completed or standings.final.
+    // Accept one result only for a known, unfinished match at the time of close.
+    const prior = own(snapshot.matches,e.matchId);
+    const end = time(snapshot.updatedAt), stamp = time(e.createdAt);
+    if (e.type !== 'match.completed' || !['match.called','match.started'].includes(prior?.type) ||
+        !(stamp >= time(prior.createdAt) && stamp <= end && end-stamp <= 60000) ||
+        ![e.player1?.score,e.player2?.score].every(s=>Number.isSafeInteger(s) && s>=0)) return skip;
+    return {snapshot:{...snapshot,matches:{...snapshot.matches,[e.matchId]:e}},notify:true};
+  }
   const at = e.createdAt;
   const updatedAt = time(snapshot.updatedAt) > time(at) ? snapshot.updatedAt : at;
   let stadiums = snapshot.stadiums ?? {};
