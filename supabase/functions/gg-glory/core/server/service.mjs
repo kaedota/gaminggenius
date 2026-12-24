@@ -6,7 +6,7 @@ import {checkAccess,isQueueX,publicQueueX} from '../queuex-room.mjs';
 import {gloryState} from '../glory/store.mjs';
 import {createHash} from 'node:crypto';
 import {configureStadiums,projectStadiums,personalCall} from '../stadiums.mjs';
-import {OFFICIAL_EMOTES,requireChat,validateMessage,publicMessage} from '../chat.mjs';
+import {OFFICIAL_EMOTES,chatBlock,requireChat,validateMessage,publicMessage} from '../chat.mjs';
 import {readSource,readRawSource,readCommandChecks,readCommandSource,tournamentCommand} from './source-adapter.mjs';
 import {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEntryIds,listPlayerBindings,bindPlayerEntries,canManagePlayerBindings} from './player-bindings.mjs';
 import {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides} from '../battle-scoring.mjs';
@@ -184,7 +184,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   await observeVerifiedPlayers(tx,id,actor);
   if(actor?.id&&!m){
    const entries=actor.preview===true?source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id):personalEntryIds(rawSource,actor,bindings);
-   m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:entries,canChat:false,ageApproval:'unknown'};
+   m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:entries};
    await tx.query('INSERT INTO br_members VALUES($1,$2,$3) ON CONFLICT(room_id,account_id) DO NOTHING',[id,actor.id,JSON.stringify(m)]);
   }else if(actor?.id&&actor.preview!==true&&m){
    const fresh=personalEntryIds(rawSource,actor,bindings);
@@ -206,9 +206,10 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   const groups=[...new Set(source.matches.map(matchGroup))],selectedGroup=groups.includes(String(input.competitionGroup))?String(input.competitionGroup):source.phase?.startsWith('final')&&groups.includes('final')?'final':groups[0]||'A';
   const competitionOffset=Number(input.competitionOffset||0);if(!Number.isSafeInteger(competitionOffset)||competitionOffset<0)fail('INVALID_CURSOR');
   const groupMatches=source.matches.filter(match=>matchGroup(match)===selectedGroup);
+  const block=chatBlock(actor,m,Date.now(),r.config.archived);
   const out={id,title:source.title,live:ready,archived:r.config.archived===true,phase:source.phase||source.status,round:source.round,rounds:source.rounds,online,onlineMetric:'active room identities in last 75 seconds',revision:String(r.revision),sourceRevision:source.revision,
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
-   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
+   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:block===null,chatBlock:block,staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
   out.competition={groups,selectedGroup,phase:source.phase||source.status,format:source.format||'swiss',swissRounds:source.rounds,matches:groupMatches.slice(competitionOffset,competitionOffset+256).map(match=>projectMatch(match)),totalMatches:groupMatches.length,offset:competitionOffset,hasMore:competitionOffset+256<groupMatches.length};
   // Warm the other tabs only for small, complete snapshots. Keep the same
   // per-viewer capabilities and omit event history just like the active tab.
@@ -244,12 +245,12 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
   // Recheck current permissions before replaying a receipt.
-  if(command.type==='send')requireChat(actor,m,now);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='player_binding'?['owner','admin','head_judge']:command.type==='source'?['owner','admin','mc','judge','head_judge']:['owner','admin','mc']);
+  if(command.type==='send')requireChat(actor,m,now,config.archived);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='player_binding'?['owner','admin','head_judge']:command.type==='source'?['owner','admin','mc','judge','head_judge']:['owner','admin','mc']);
   if(command.type==='player_binding'&&!canManagePlayerBindings(actor))fail('PLAYER_BINDING_STAFF_REQUIRED');
   const previous=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
   if(previous){if(previous.fingerprint!==hash)fail('REQUEST_ID_REUSED');return previous.result;}
   if(command.type==='send'){
-   if(config.archived)fail('ROOM_ARCHIVED');const data=validateMessage(command),last=(await tx.query('SELECT record,created_at FROM br_messages WHERE room_id=$1 AND author_id=$2 ORDER BY id DESC LIMIT 1',[id,actor.id])).rows[0];
+   const data=validateMessage(command),last=(await tx.query('SELECT record,created_at FROM br_messages WHERE room_id=$1 AND author_id=$2 ORDER BY id DESC LIMIT 1',[id,actor.id])).rows[0];
    if(last){if(now-Date.parse(last.created_at)<Math.max(1,config.slowModeSeconds)*1000)fail('SLOW_MODE');if(now-Date.parse(last.created_at)<60000&&last.record.text===data.text&&last.record.emoteId===data.emoteId)fail('DUPLICATE_MESSAGE');}
    let replyTo=null;if(command.replyTo){if(!/^\d{1,18}$/.test(command.replyTo))fail('INVALID_REPLY');if(!(await tx.query('SELECT id FROM br_messages WHERE room_id=$1 AND id=$2',[id,command.replyTo])).rows.length)fail('REPLY_NOT_FOUND');replyTo=command.replyTo;}
    const record={...data,displayName:m.displayName,badges:m.staffBadge?[m.staffBadge]:[],createdAt:new Date().toISOString(),replyTo,obsApproved:data.kind==='emote'&&OFFICIAL_EMOTES.find(e=>e.id===data.emoteId)?.obsSafe===true};
@@ -287,8 +288,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
     await tx.query('UPDATE br_messages SET record=$1 WHERE room_id=$2 AND id=$3',[JSON.stringify(target.record),id,String(command.messageId)]);
    }else if(command.type==='member'){
     staff(actor,['owner','admin']);const target=(await tx.query('SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2 FOR UPDATE',[id,command.accountId])).rows[0];if(!target)fail('MEMBER_NOT_FOUND');
-    if(command.action==='approve_chat'){if(!['adult_verified','guardian_approved'].includes(command.ageApproval)||command.confirmed!==true)fail('AGE_APPROVAL_CONFIRMATION_REQUIRED');target.profile.canChat=true;target.profile.ageApproval=command.ageApproval;target.profile.approvedBy=actor.id;target.profile.approvedAt=new Date().toISOString();}
-    else if(command.action==='mute')target.profile.mutedUntil=new Date(now+10*60000).toISOString();else if(command.action==='ban')target.profile.bannedUntil=command.permanent?'permanent':new Date(now+60*60000).toISOString();else if(command.action==='unmute'){target.profile.mutedUntil=null;target.profile.bannedUntil=null;}else fail('INVALID_MEMBER_ACTION');
+    if(command.action==='mute')target.profile.mutedUntil=new Date(now+10*60000).toISOString();else if(command.action==='ban')target.profile.bannedUntil=command.permanent?'permanent':new Date(now+60*60000).toISOString();else if(command.action==='unmute'){target.profile.mutedUntil=null;target.profile.bannedUntil=null;}else fail('INVALID_MEMBER_ACTION');
     await tx.query('UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3',[JSON.stringify(target.profile),id,command.accountId]);
    }else if(command.type==='settings'){
     staff(actor,['owner','admin']);if(command.slowModeSeconds!==undefined){if(!Number.isInteger(command.slowModeSeconds)||command.slowModeSeconds<1||command.slowModeSeconds>300)fail('INVALID_SLOW_MODE');config.slowModeSeconds=command.slowModeSeconds;}

@@ -6,9 +6,21 @@ export function safeText(value){if(typeof value!=='string')fail('TEXT_REQUIRED')
  if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(scan)||/(?:\+?60|0)\d[\d -]{7,12}\d/.test(scan))fail('PRIVATE_CONTACT_BLOCKED');
  if(/\b(?:fuck|nigger|porn|casino)\b/i.test(scan))fail('MODERATION_REVIEW_REQUIRED');return text;
 }
-export function requireChat(actor,member,now){if(!actor?.id)fail('AUTH_REQUIRED');if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');
- if(!member?.canChat||!['adult_verified','guardian_approved'].includes(member.ageApproval))fail('CHAT_APPROVAL_REQUIRED');
- if(member.bannedUntil==='permanent'||Date.parse(member.bannedUntil||0)>now)fail('USER_BANNED');if(Date.parse(member.mutedUntil||0)>now)fail('USER_MUTED');}
+// Use the same decision for the composer and each write. Old approval
+// flags don't describe access anymore. Keep existing room sanctions intact.
+export function chatBlock(actor,member,now=Date.now(),archived=false){
+ if(!actor?.id)return 'AUTH_REQUIRED';
+ if(actor.emailVerified!==true)return 'VERIFIED_ACCOUNT_REQUIRED';
+ if(!member)return 'MEMBER_NOT_FOUND';
+ if(member.bannedUntil==='permanent'||Date.parse(member.bannedUntil)>now)return 'USER_BANNED';
+ if(member.mutedUntil==='permanent'||Date.parse(member.mutedUntil)>now)return 'USER_MUTED';
+ if(archived)return 'ROOM_ARCHIVED';
+ return null;
+}
+export function requireChat(actor,member,now,archived=false){
+ const reason=chatBlock(actor,member,now,archived);
+ if(reason)fail(reason);
+}
 export function validateMessage(input,emotes=OFFICIAL_EMOTES){
  if(input.kind==='emote'){const e=emotes.find(e=>e.id===input.emoteId&&e.disabled!==true);if(!e)fail('EMOTE_UNAVAILABLE');return{kind:'emote',emoteId:e.id,text:''};}
  if(input.kind!=='text')fail('INVALID_MESSAGE_KIND');return{kind:'text',text:safeText(input.text),emoteId:null};

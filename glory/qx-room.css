@@ -1,5 +1,5 @@
 .lobby.qx-room{height:auto;max-width:1190px;min-height:100dvh;padding-bottom:22px}
-.qx-room :is(.room-tabs,#stadium-section,#competition-view,#judge-assignment,#judge-verify,#push-enable,#push-status){display:none!important}
+.qx-room :is(.room-tabs,#stadium-section,#competition-view,#judge-assignment,#push-enable,#push-status){display:none!important}
 .qx-room header,.qx-room .header-right{flex-wrap:wrap}
 .qx-room .header-right .qxs-button{min-height:44px;padding:7px 12px;border-color:#856d42;background:#29231b;color:#ffda91;font-size:13px;font-weight:650;touch-action:manipulation}
 .qx-room .header-right .qxs-button:hover{border-color:#ffda91}
@@ -32,3 +32,7 @@
 .qx-room .qxs-list{display:inline-flex;align-items:center;min-height:40px;margin-left:12px;font-size:14px;color:#ffda91;text-decoration:none}
 .qx-room .qxs-list:hover,.qx-room .qxs-list:focus-visible{text-decoration:underline}
 .qx-room .qxs-list[hidden]{display:none}
+
+.qx-room #judge-verify:not([hidden]){margin:8px 0;min-height:44px;align-self:flex-start;color:#ffda91;border-color:#856d42}
+#composer #chat-permission{font-size:12px;line-height:1.4;color:#b1bfd0;overflow-wrap:anywhere}
+#composer #chat-permission button{min-height:36px;margin:0 6px 0 0;padding:4px 10px;font-size:13px;color:#ffda91;border-color:#856d42}
