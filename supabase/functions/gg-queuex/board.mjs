@@ -1,7 +1,7 @@
 // One operator-selected event per broadcast. Never take a URL or event ID from the viewer.
 const label = value => typeof value === 'string' ? value : '';
 const number = value => Number.isSafeInteger(value) ? value : null;
-function publicEvent(data, eventId) {
+export function publicEvent(data, eventId) {
   if (!data || data.id !== eventId || data.visibility !== 'public' ||
       !['live', 'upcoming', 'completed'].includes(data.status) || !label(data.name)) return null;
   let url;

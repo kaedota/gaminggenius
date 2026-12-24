@@ -6,7 +6,7 @@ const id = 'da2ca449-b9b8-4fea-8157-8408204235cb';
 const room = {mode:'live',eventId:'evt_public'};
 const event = {id:room.eventId,status:'live',url:'https://queuex.co/private?key=omit'};
 const board = {test:false,event};
-const expected = 'https://gaminggenius.my/battle-room/?tournament=' + id;
+const expected = 'https://gaminggenius.my/glorygo';
 
 class Node {
   children = [];
@@ -17,7 +17,7 @@ class Node {
 }
 
 function mount(t,device) {
-  globalThis.location = new URL(expected+'&embed=1&workspace=1&token=omit#access_token=omit');
+  globalThis.location = new URL('https://gaminggenius.my/battle-room/?tournament='+id+'&embed=1&workspace=1&token=omit#access_token=omit');
   globalThis.document = {createElement:()=>new Node(),documentElement:{lang:'zh-Hans'}};
   t.after(()=>{delete globalThis.location;delete globalThis.document;});
   const actions=new Node();
@@ -28,7 +28,7 @@ function mount(t,device) {
   return {update,button:actions.children[0],note,link};
 }
 
-test('native sharing waits for a tap and shares only the canonical room URL', async t=>{
+test('native sharing waits for a tap and shares only the single Glory Go URL', async t=>{
   const calls=[];
   const {button,update}=mount(t,{share:async data=>calls.push(data)});
   assert.equal(button.hidden,true);
@@ -97,8 +97,7 @@ test('a late share failure cannot copy the next room’s link', async t=>{
   });
   update(id,room,board);
   const pending=button.onclick();
-  update(null);
-  update(id,room,board);
+  update('0a2ca449-b9b8-4fea-8157-8408204235cb',room,board);
   fail(Error('denied'));
   await pending;
   assert.deepEqual(copies,[]);

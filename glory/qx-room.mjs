@@ -25,7 +25,7 @@ export function attachRoomShare(header, device = navigator) {
   feedback.append(note,link);
   header.querySelector('.header-right').append(button);
   header.after(feedback);
-  let url = '', revision = 0, clearNote;
+  let url = '', activeRoom, revision = 0, clearNote;
   function reset() {
     clearTimeout(clearNote);
     link.hidden = true;
@@ -68,8 +68,9 @@ export function attachRoomShare(header, device = navigator) {
       ['upcoming','live','completed'].includes(event.status) &&
       (event.visibility === undefined || event.visibility === 'public') &&
       /^https?:$/.test(location.protocol);
-    const next = allowed ? location.origin + '/battle-room/?tournament=' + id : '';
-    if (url === next) return;
+    const next = allowed ? 'https://gaminggenius.my/glorygo' : '';
+    if (url === next && activeRoom === id) return;
+    activeRoom = id;
     revision++;
     reset();
     url = next;
@@ -103,6 +104,11 @@ export function attachQX() {
   const notices = attachCallNotices(chat);
   const header = parent.querySelector('header');
   const share = header?.querySelector('.header-right') ? attachRoomShare(header) : null;
+  const allEvents = document.createElement('a');
+  allEvents.href = '/glorygo/?list=1';
+  allEvents.className = 'qxs-list';
+  allEvents.textContent = document.documentElement.lang.startsWith('zh') ? '‹ 所有赛事' : '‹ All events';
+  header?.querySelector('.brand')?.after(allEvents);
   const shell = document.createElement('div');
   shell.className = 'qx-shell';
   const board = document.createElement('section');
@@ -119,6 +125,7 @@ export function attachQX() {
   document.querySelector('#controls > p:not([id])').textContent = '场地、叫号和比分由 QueueX 控制。绑定只影响 GG 个人提醒。';
   let room, shareId, ids = [], model = null;
   function draw() {
+    allEvents.hidden = room?.auto !== true;
     const current = room ? withCalls(model,room) : null;
     renderFloor(board,current,ids);
     notices(current);

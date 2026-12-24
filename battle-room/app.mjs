@@ -355,7 +355,22 @@ async function refresh(){
   if($('#controls').open&&(!manager()||!document.activeElement?.matches('#controls input,#controls select,#controls textarea'))&&
      changed('controls',[data.viewer?.role,data.control?.config,data.control?.playerBindings,data.control?.members,judgeDirectory]))renderControls();
   if(changed('host',[data.title,data.revision,data.phase]))workspaceNotice('gg-battle-room-state',{title:data.title,revision:String(data.revision),phase:data.phase});
- }catch(e){if(current()){if(qxView)void qxView(null);$('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
+ }catch(e){if(current()){
+  if(qxView)void qxView(null);
+  if(e.message==='PUBLIC_EVENT_REQUIRED'&&state?.queuex?.auto){
+   messages.clear();
+   $('#messages').replaceChildren();
+   $('#composer').hidden=true;
+   location.replace('/glorygo/?list=1');
+   return;
+  }
+  if(e.message==='PUBLIC_EVENT_REQUIRED'&&!state&&!gloryEmbedded){
+   note('这场赛事目前未公开。');
+   const back=el('a','查看所有公开赛事');back.href='/glorygo/?list=1';
+   $('#room-feedback').append(back);
+   return;
+  }
+  $('#network').textContent='Disconnected · reconnecting';if(detailMatchId){detailLoading=false;detailLoadError='详情暂时未能更新，已保留已读取的对局。';renderMatchDialogs();}if(!state)note(errorText[e.message]||'赛事暂时未连接，请检查网络后重试。');}}
  finally{
   if(serial===refreshSerial){
    const refresh=state?.queuexBoard?.nextRefreshAt,remaining=refresh-Date.now();

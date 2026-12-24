@@ -29,3 +29,6 @@
 }
 .qx-room #title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .qx-room header .brand{font-size:17px}
+.qx-room .qxs-list{display:inline-flex;align-items:center;min-height:40px;margin-left:12px;font-size:14px;color:#ffda91;text-decoration:none}
+.qx-room .qxs-list:hover,.qx-room .qxs-list:focus-visible{text-decoration:underline}
+.qx-room .qxs-list[hidden]{display:none}

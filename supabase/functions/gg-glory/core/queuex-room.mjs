@@ -50,6 +50,7 @@ export function queuexSnapshot(t) {
 }
 
 export function checkAccess(config,actor,source,command) {
+  if (config.queuexAuto===true && config.queuexListed!==true) fail('PUBLIC_EVENT_REQUIRED');
   if (!config.chatOnly && !source?.queuex) return;
   if (config.chatOnly !== true || typeof config.previewOnly !== 'boolean' ||
       (source && (!source.queuex || (source.queuex.mode === 'test') !== config.previewOnly))) {
@@ -80,5 +81,5 @@ export function publicQueueX(queuex,config) {
     })) : [];
     changes.push({matchId:c.matchId ?? null,stadium:c.stadium,state:c.state,sides,at:c.at});
   }
-  return {...eventRef(queuex),changes};
+  return {...eventRef(queuex),changes,...(config.queuexAuto===true ? {auto:true} : {})};
 }

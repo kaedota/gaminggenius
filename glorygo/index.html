@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="description" content="Follow Gaming Genius tournaments with live stadium calls, scores, standings and chat.">
+  <link rel="canonical" href="https://gaminggenius.my/glorygo">
+  <link rel="icon" href="/assets/gg-logo.png">
+  <link rel="stylesheet" href="/glorygo/hub.css">
+  <title>Glory Go · Gaming Genius</title>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="/"><img src="/assets/gg-logo.png" width="43" height="34" alt="">Gaming Genius</a>
+    <button type="button" id="share" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M5 11H3.5v10h17V11H19"/></svg>
+      <span>Share</span>
+    </button>
+  </header>
+  <div class="share-result wrap">
+    <span role="status" id="feedback"></span>
+    <input type="text" id="copy-link" aria-label="Glory Go link" readonly hidden>
+  </div>
+  <main class="wrap">
+    <div class="hero">
+      <h1>GLORY <span>GO</span></h1>
+      <p>Stadium calls · Live scores · Chat</p>
+    </div>
+    <div class="toolbar">
+      <h2>Battle rooms</h2>
+      <div id="update"></div>
+      <button type="button" id="refresh" aria-label="Refresh tournaments" title="Refresh tournaments" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5m-11 9v-5h5M5 8a8 8 0 0 1 15 2M4 14a8 8 0 0 0 15 2"/></svg>
+      </button>
+    </div>
+    <p id="status" role="status"></p>
+    <noscript>Turn on JavaScript to view battle rooms.</noscript>
+    <div id="rooms"></div>
+  </main>
+  <footer class="wrap"><span>Malaysia time (MYT)</span><a id="provider" href="https://queuex.co/" target="_blank" rel="noopener noreferrer">Powered by <b>QueueX</b> ↗</a></footer>
+  <script type="module" src="/glorygo/hub.mjs"></script>
+</body>
+</html>
