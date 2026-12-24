@@ -1,5 +1,5 @@
 // The private preview works offline. Under /rankings/ in GG's own website,
-// prefer the exact same public season and engine used by its homepage.
+// use the public season data and GG scoring engine.
 (async()=>{
   const feed=window.GGFeed;
   const base='2026-12-21';
@@ -45,4 +45,4 @@
   for(const file of ['data.js','app.js','card.js?v=public-photo-1','arena.js','season.js?v=ep02']){
     await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=file;script.onload=resolve;script.onerror=reject;document.body.append(script)});
   }
-})().catch(()=>{document.querySelector('#rows').innerHTML='<p class="no">Unable to open the season. <a href="/index.html#ranking">View the GG leaderboard</a></p>'});
+})().catch(()=>{document.querySelector('#rows').innerHTML='<p class="no">Unable to open the season. <a href="/rankings/">Try again</a></p>'});

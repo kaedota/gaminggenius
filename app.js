@@ -3,8 +3,7 @@ import { renderPublicHero } from './public-hero.mjs?v=20261207-v1';
 import { setupEventGallery } from './event-gallery.js';
 import { startAnalytics } from './analytics.js?v=20261031';
 import { renderFeaturedFilm } from './featured-film.js?v=20261102-elmina';
-import { calculateRankings } from './ranking.js?v=20261113-corrections';
-import { eventState, sortNewest, upcomingEvents, malaysiaDate, seasonState, rankingEventLabel, matchesPlayer } from './event-utils.js';
+import { eventState, sortNewest, upcomingEvents, malaysiaDate, rankingEventLabel } from './event-utils.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, className) => {
@@ -15,8 +14,8 @@ const el = (tag, text, className) => {
 };
 const dialog = $('event-dialog');
 const gallery = setupEventGallery(pauseEventVideos);
-let events = [], rankings = [], season = null, weeklyExpanded = false, previousHash = '#events';
-let seasonBundle = null;
+let events = [], weeklyExpanded = false, previousHash = '#events';
+let seasonInfo = null;
 let archiveFilter = 'all';
 const today = malaysiaDate();
 $('copyright-year').textContent = today.slice(0, 4);
@@ -64,7 +63,7 @@ function showMedia(path, title, label = 'GG / ORIGINAL PHOTOGRAPH', meta = 'Orig
 document.querySelectorAll('[data-photo]').forEach(button => button.addEventListener('click', () => showMedia(button.dataset.photo, button.dataset.title)));
 document.querySelectorAll('[data-qr]').forEach(button => button.addEventListener('click', () => showMedia(button.dataset.qr, button.dataset.title, 'SCAN TO CONNECT')));
 
-function appendRankingTag(container,event) { const label=rankingEventLabel(event,seasonBundle); if(label)container.append(el('p',label,'event-tier')); }
+function appendRankingTag(container,event) { const label=rankingEventLabel(event,seasonInfo); if(label)container.append(el('p',label,'event-tier')); }
 function registrationLabel(event) {
   return event.registrationEndDate && malaysiaDate() > event.registrationEndDate ? 'VIEW EVENT DETAILS ↗' : 'REGISTER NOW ↗';
 }
@@ -186,56 +185,16 @@ document.querySelectorAll('[data-filter]').forEach(button => button.addEventList
 }));
 $('weekly-toggle').addEventListener('click', () => { weeklyExpanded = !weeklyExpanded; renderWeekly(); });
 
-function renderRankings() {
-  const query = $('player-search').value.trim().toLocaleLowerCase();
-  const pending = (season.pendingResults || []).filter(entry => !(season.results || []).some(result =>
-    result.event_id === entry.event_id && result.display_name === entry.display_name));
-  const pendingByName = new Map();
-  for (const entry of pending) {
-    const label = (season.events?.[entry.event_id]?.title || entry.event_id) + ' · Pending';
-    const labels = pendingByName.get(entry.display_name) || [];
-    labels.push(label);
-    pendingByName.set(entry.display_name, labels);
-  }
-  const previewTop8 = !query && season === seasonBundle && rankings.length > 0 && season.id === 'season-01';
-  const pendingMatches = previewTop8 ? [] : [...pendingByName].filter(([name]) => name.toLocaleLowerCase().includes(query));
-  const matches = previewTop8 ? rankings.filter(p => p.rank <= 8) : rankings.filter(p => matchesPlayer(p,query));
-  $('ranking-body').replaceChildren(...pendingMatches.map(([name, labels]) => {
-    const row = el('tr'), who = el('td');
-    who.append(el('span', name), ...labels.map(label => el('small', label)));
-    row.append(el('td', '—'), who, el('td', '—'), el('td', 'Pending'));
-    return row;
-  }), ...matches.map(player => {
-    const row = el('tr'), who = el('td');
-    const button = el('button', player.name, 'rank-player');
-    button.addEventListener('click', () => {
-      resetDialog(`${season.name} / PLAYER RESULTS`, player.name, `${player.id} · Rank ${player.rank} · ${player.total} points`);
-      $('dialog-art').append(el('p', 'ALL VERIFIED EVENT RESULTS COUNT', 'eyebrow'));
-      $('dialog-description').textContent = `${player.results.length} verified events. All results count in ${season.name}.`;
-      $('dialog-details').replaceChildren(...player.results.map(result => el('p', `${result.date} · ${result.event_title || result.event_id} (${result.event_id}) · ×${result.multiplier || 1} · ${result.final_points!==undefined?"GG-confirmed final points":`Place ${result.placement}`} · ${result.points} pts`)));
-      for (const label of pendingByName.get(player.name) || []) $('dialog-details').append(el('p', label));
-      for(const a of player.adjustments||[]) $('dialog-details').append(el('p', `积分补正 · +${a.points} pts · ${a.reason}`));
-      dialog.showModal();
-    });
-    who.append(button, el('small', player.id));
-    for (const label of pendingByName.get(player.name) || []) who.append(el('small', label));
-    row.append(el('td', String(player.rank).padStart(2, '0')), who, el('td', String(player.results.length)), el('td', String(player.total)));
-    return row;
-  }));
-  const empty = $('ranking-empty'); empty.hidden = matches.length + pendingMatches.length > 0;
-  if (!matches.length && !pendingMatches.length) {
-    if (rankings.length || pending.length) empty.replaceChildren(el('h3', 'NO MATCHING PLAYERS'), el('p', 'Try a different name or GG player ID.'));
-    else empty.replaceChildren(el('h3','VERIFIED RESULTS'),el('p',seasonState(season).id==='upcoming'?'Standings will appear after the first GG ranking event.':'No verified results have been published for this season yet.'));
-  }
-}
-$('player-search').addEventListener('input', renderRankings);
-
 async function getJSON(path) {
   const response = await fetch(path, {cache:'no-cache'});
   if (!response.ok) throw Error(`Could not load ${path}`);
   return response.json();
 }
 function handleHash() {
+  if (location.hash === '#ranking') {
+    location.replace('/rankings/#board');
+    return;
+  }
   if (!location.hash.startsWith('#event/')) { if (dialog.open) dialog.close(); return; }
   const id = location.hash.slice(7);
   const match = events.find(e => e.id === id);
@@ -243,40 +202,32 @@ function handleHash() {
 }
 window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
+// Handle old bookmarks even if the event feed is unavailable.
+if (location.hash === '#ranking') handleHash();
 getJSON('data/events.json?v=20261226-mega').then(data => {
   events = data; renderHomeRecaps(events, dialog); renderPublicHero(events, today, showMedia); startAnalytics('G-CYS5Q3VHJT', events.map(event => event.id)); renderFeaturedFilm(events, today, openEvent, dialog); renderUpcoming(); renderArchive(); renderWeekly(); handleHash();
 }).catch(() => {
   for (const id of ['event-grid', 'weekly-grid', 'upcoming-grid']) $(id).replaceChildren(el('p', 'Events could not load. Please refresh or contact GG.', 'load-state'));
 });
-function updateSeasonStatus() { if(season)$('season-status').textContent=seasonState(season).label; }
-setInterval(updateSeasonStatus,30000);
-document.addEventListener('visibilitychange',updateSeasonStatus);
-function selectSeason(config) {
-  season=config;rankings=[];
-  $('season-name-label').textContent=config.name.toUpperCase();
-  $('rank-footnote').textContent='All verified event results count. No best-N limit. One award per player/event.';
-  document.querySelector('.rule-badge').textContent='ALL EVENT RESULTS / ONE SEASON';
-  const p=config.points, scores=[p.champion,p.runnerUp,p.third,p.topCut,p.participation];
-  document.querySelectorAll('[data-regular]').forEach((cell,i)=>{cell.textContent=scores[i];});
-  document.querySelectorAll('[data-major]').forEach((cell,i)=>{cell.textContent=scores[i]*2;});
-  updateSeasonStatus();
-  const format=date=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'long',year:'numeric'}).format(new Date(date+'T00:00:00+08:00'));
-  $('season-dates').textContent=config.startDate&&config.endDate?format(config.startDate)+' – '+format(config.endDate)+' · Asia/Kuala_Lumpur':'Season dates to be announced';
-  $('rulebook-label').textContent=(config.shortName||config.name.toUpperCase())+' RULES';
-  $('rulebook-description').textContent='Only announced GG season points events count. Check eligibility and multiplier before registering.';
-  if(config.status==='active'||config.status==='completed')rankings=config.finalRankings || calculateRankings(config.results,config);
-  $('player-search').value='';renderRankings();
+// The archive's event badges and the season rules share the public season file.
+function renderSeasonRules(config) {
+  const p = config.points;
+  const scores = [p.champion, p.runnerUp, p.third, p.topCut, p.participation];
+  document.querySelectorAll('[data-regular]').forEach((cell, i) => { cell.textContent = scores[i]; });
+  document.querySelectorAll('[data-major]').forEach((cell, i) => { cell.textContent = scores[i] * 2; });
+  $('rulebook-label').textContent = (config.shortName || config.name.toUpperCase()) + ' RULES';
+  $('rulebook-description').textContent = 'Only announced GG season points events count. Check eligibility and multiplier before registering.';
 }
-$('season-select').addEventListener('change',()=>{if(dialog.open)closeDialog();selectSeason([seasonBundle,...(seasonBundle.archives||[])].find(s=>s.id===$('season-select').value));});
 getJSON('data/season.json?v=20261226-mega').then(config => {
-  seasonBundle=config;
-  $('season-select').replaceChildren(...[config,...(config.archives||[])].map(s=>{const option=el('option',s.name+(s.status==='completed'?' · FINAL':''));option.value=s.id;return option;}));
-  selectSeason(config);renderUpcoming();renderArchive();renderWeekly();if(events.length)handleHash();
-}).catch(() => {
-  $('season-status').textContent = 'RANKINGS UNAVAILABLE';
-  $('ranking-empty').replaceChildren(el('h3', 'PLEASE CHECK BACK'), el('p', 'The leaderboard could not load. Please try again later.'));
+  const { name, shortName, startDate, endDate, events: settings } = config;
+  seasonInfo = { name, shortName, startDate, endDate, events: settings };
+  renderSeasonRules(config);
+  if (!events.length) return;
+  renderUpcoming();
+  renderArchive();
+  renderWeekly();
+  handleHash();
+}).catch(error => {
+  // Keep the static rules and event listings usable without the season feed.
+  console.warn('Could not load season details.', error);
 });
-
-
-
-
