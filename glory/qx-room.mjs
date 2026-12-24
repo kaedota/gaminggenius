@@ -1,5 +1,5 @@
 import {attachCallNotices} from './qx-calls.mjs';
-import { renderFloor } from './qx-floor.mjs?v=20261225-rounds';
+import { renderFloor } from './qx-floor.mjs?v=20261225-rounds2';
 import { withCalls } from './qx-project.mjs';
 
 // app.mjs has already checked the room response against the requested room.
@@ -99,6 +99,13 @@ export function watchChatLayout(chat) {
 
 // Only the authenticated room response can opt this specific Battle Room into QX mode.
 export function attachQX() {
+  // During a rolling site update the previous HTML can load newer JS.
+  if (!document.querySelector('link[rel="stylesheet"][href*="/glory/qx-rounds.css"]')) {
+    const style=document.createElement('link');
+    style.rel='stylesheet';
+    style.href='/glory/qx-rounds.css';
+    document.head.append(style);
+  }
   const parent = document.querySelector('.lobby');
   const chat = document.querySelector('#chat-view');
   const notices = attachCallNotices(chat);

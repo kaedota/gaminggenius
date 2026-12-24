@@ -46,6 +46,18 @@ export function bracketLanes(matches,cutSize) {
   for(let i=lanes.length-1;i>0;i--){
     const target=lanes[i], source=lanes[i-1];
     if (target.r!==source.r+1) continue;
+    // QX can run another points phase inside Top Cut. When the same
+    // entire field plays again, a win is not an elimination-tree edge.
+    if (source.rows.length===target.rows.length) {
+      const ids=lane=>lane.rows.flatMap(({m})=>m.sides.map(p=>p.id));
+      const entries=new Set(ids(source));
+      const next=new Set(ids(target));
+      if (!entries.has(null) && entries.size===source.rows.length*2 &&
+          next.size===entries.size && [...next].every(id=>entries.has(id))) {
+        source.sameField=target.sameField=true;
+        continue;
+      }
+    }
     const from=new Map(), seen=new Set(), used=new Set();
     for (const row of source.rows) {
       const id=row.m.winnerId;
@@ -209,11 +221,12 @@ export function drawRounds(area,data,view,query,zh,eventKey) {
   scroller.setAttribute('role','region');
   scroller.setAttribute('aria-label',t.progress);
   nav.setAttribute('aria-label',t.jump);
-  host.dataset.view=view;
+  const grid=cut && lanes.every(l=>l.sameField && l.rows.every(row=>!row.parents.length && row.m.stage==='cut'));
+  host.dataset.view=grid ? 'swiss' : view;
   scroller.append(track);
   host.append(nav,scroller);
-  const titles=lanes.map(l=>name(l,t,cut));
-  const columns=lanes.map((l,i)=>appendLane(track,l,titles[i],query,t,cut,data.partial));
+  const titles=lanes.map(l=>name(l,t,cut && !grid));
+  const columns=lanes.map((l,i)=>appendLane(track,l,titles[i],query,t,cut && !grid,data.partial));
   const buttons=[];
   let anchor;
   const atAnchor=(s,a)=>a && Math.abs(s.scrollTop-a.y)<3 && Math.abs(s.scrollLeft-a.x)<3;
@@ -227,12 +240,12 @@ export function drawRounds(area,data,view,query,zh,eventKey) {
     const target=visible(lanes[i]);
     const row=target.find(row=>active(row.m)) || target[0];
     scroller.scrollLeft=column.offsetLeft;
-    scroller.scrollTop=cut && row ? row.y*stride : 0;
+    scroller.scrollTop=cut && !grid && row ? row.y*stride : 0;
     anchor={i,x:scroller.scrollLeft,y:scroller.scrollTop};
     indicate(i);
   }
   for (const [i,l] of lanes.entries()) {
-    const button=el('button','jump',cut ? titles[i] : 'R'+l.r);
+    const button=el('button','jump',cut && !grid ? titles[i] : 'R'+l.r);
     button.type='button';
     button.dataset.phase=columns[i].dataset.phase;
     button.onclick=()=>jump(i);

@@ -66,3 +66,10 @@ test('bad identifiers and private information never become match cards',()=>{
   assert.doesNotMatch(JSON.stringify(p),/PRIVATE/);
   assert.equal(p.matches[0].sides[1].score,null);
 });
+test('a Top Cut with every player returning is a round grid, not a knockout tree',()=>{
+  const games=[game('a',1,2,5,'Round 5'),game('b',3,4,5,'Round 5'),
+    game('c',1,3,6,'Round 6'),game('d',2,4,6,'Round 6')];
+  const lanes=bracketLanes(board(games).matches,null);
+  assert.ok(lanes.every(l=>l.sameField && l.rows.every(r=>!r.parents.length)));
+  assert.deepEqual(lanes[1].rows.map(r=>r.y),[0,1]);
+});

@@ -1,4 +1,4 @@
-import {drawRounds} from './qx-rounds.mjs';
+import {drawRounds} from './qx-rounds.mjs?v=20261225-rounds2';
 
 // Only bind "your match" to an explicitly linked tournament entry. A display name
 // can be shared, renamed, or used for several slots in the same event.
