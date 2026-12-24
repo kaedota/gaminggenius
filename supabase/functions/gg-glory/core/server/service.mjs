@@ -2,6 +2,7 @@ import {stadiumDestination,stadiumTitle} from '../stadium-names.mjs';
 import {judgeStaff} from './judge-login.mjs';
 import {queueCallPush} from '../../push-runtime.mjs';
 import {hydrateJudges} from '../glory/judges.mjs';
+import {checkAccess,isQueueX,publicQueueX} from '../queuex-room.mjs';
 import {gloryState} from '../glory/store.mjs';
 import {createHash} from 'node:crypto';
 import {configureStadiums,projectStadiums,personalCall} from '../stadiums.mjs';
@@ -101,7 +102,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
  async function control(id,actor,input){
   if(!cleanId(id))fail('INVALID_ROOM');if(!actor?.id)fail('AUTH_REQUIRED');if(actor.preview!==true&&!allowAuthenticatedPreview)fail('SOURCE_MUTATION_NOT_CONFIGURED');
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
-  if(synchronizer&&['confirm_result','complete_match'].includes(input.command?.operation?.type)){const remote=await repo.transaction(tx=>gloryState(tx,id));if(remote?.sourceSlug||remote?.apiGroups?.mode==='challonge-api-groups'){
+  if(synchronizer&&['confirm_result','complete_match'].includes(input.command?.operation?.type)){const remote=await repo.transaction(tx=>gloryState(tx,id));if(isQueueX(remote))fail('QUEUEX_COMMAND_NOT_ALLOWED');if(remote?.sourceSlug||remote?.apiGroups?.mode==='challonge-api-groups'){
    const op=input.command.operation;let a=op.a,b=op.b;
    if(op.type==='complete_match'){
     if(op.confirmed!==true)fail('MATCH_COMPLETION_CONFIRM_REQUIRED');
@@ -114,7 +115,7 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   }}
   let acknowledgement=null,flushRequired=false;
   const result=await repo.transaction(async tx=>{
-   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
+   const r=(await tx.query('SELECT config,revision FROM br_rooms WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!r?.config.enabled)fail('ROOM_DISABLED');if(r.config.chatOnly)fail('QUEUEX_COMMAND_NOT_ALLOWED');if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);staff(actor,['owner','admin','mc','judge','head_judge']);
    const command=input.command;sourcePermission(actor,command?.operation);const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
    const checks=await readCommandChecks(tx,id,actor.id,input.requestId),receipt=checks.receipt;
    let context;
@@ -176,7 +177,10 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
  }
  async function readSnapshot(tx,id,actor,input){
   await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-  const r=await room(tx,id,false),rawSource=await readRawSource(tx,id),bindings=await loadPlayerBindings(tx,id),source=bindings.length?applyPlayerBindings(rawSource,bindings):rawSource;r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);let m=await member(tx,id,actor);
+  const r=await room(tx,id,false),rawSource=await readRawSource(tx,id),bindings=await loadPlayerBindings(tx,id),source=bindings.length?applyPlayerBindings(rawSource,bindings):rawSource;
+  checkAccess(r.config,actor,source);
+  if(!r.config.chatOnly)r.config=await hydrateJudges(tx,r.config);
+  actor=roomActor(actor,r.config);let m=await member(tx,id,actor);
   await observeVerifiedPlayers(tx,id,actor);
   if(actor?.id&&!m){
    const entries=actor.preview===true?source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id):personalEntryIds(rawSource,actor,bindings);
@@ -222,10 +226,21 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   const matchOffset=Number(input.matchOffset||0),memberOffset=Number(input.memberOffset||0);if(!Number.isSafeInteger(matchOffset)||matchOffset<0||!Number.isSafeInteger(memberOffset)||memberOffset<0)fail('INVALID_CURSOR');
   if(judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)){const pending=source.matches.filter(m=>m.a&&m.b&&!['complete','cancelled','bye'].includes(m.status)&&(actor.role!=='judge'||!m.stadiumId||r.config.stadiums.some(s=>s.id===m.stadiumId&&[s.assignedJudge,s.backupJudge].includes(actor.id))));out.control={ready,playStadium:scoringStaff?playStadium:null,playBlockedReason,permissions:{canArrange:['owner','admin','mc','head_judge'].includes(actor.role),canScoreAll:['owner','admin','head_judge'].includes(actor.role),canChooseStadium:!!privileged},config:actor.role==='judge'?{...r.config,stadiums:r.config.stadiums.filter(s=>[s.assignedJudge,s.backupJudge].includes(actor.id))}:r.config,matchOffset,totalPending:pending.length,matches:pending.slice(matchOffset,matchOffset+50).map(m=>({...projectMatch(m,true),a:source.entries.find(e=>e.id===m.a)?.displayName,b:source.entries.find(e=>e.id===m.b)?.displayName})),memberOffset,members:actor.role==='admin'||actor.role==='owner'?(await tx.query('SELECT account_id,profile FROM br_members WHERE room_id=$1 ORDER BY account_id LIMIT 50 OFFSET $2',[id,memberOffset])).rows:[]};}
   if(out.control){const privateBindings=await listPlayerBindings(tx,id,rawSource,actor,r.config,bindings);if(privateBindings)out.control.playerBindings=privateBindings;}
+  if(source.queuex){
+   out.queuex=publicQueueX(source.queuex,r.config);
+   if(out.control){
+    out.control.permissions={canArrange:false,canScoreAll:false,canChooseStadium:false};
+    out.control.config={...out.control.config};
+    delete out.control.config.queuexChanges;
+   }
+  }
   return out;
  }
  async function mutate(id,actor,input){if(input.command?.type==='source')return control(id,actor,input);if(!cleanId(id)||!actor?.id)fail('AUTH_REQUIRED');return repo.transaction(async tx=>{
-  const r=await room(tx,id);if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');r.config=await hydrateJudges(tx,r.config);actor=roomActor(actor,r.config);const config=r.config,command=input.command||{},source=await readSource(tx,id),m=await member(tx,id,actor),now=Date.now();
+  const r=await room(tx,id);if(actor.preview===true&&r.config.previewOnly!==true)fail('DEMO_CANNOT_CHANGE_REAL_ROOM');const command=input.command||{},source=await readSource(tx,id);
+  checkAccess(r.config,actor,source,command);
+  if(!r.config.chatOnly)r.config=await hydrateJudges(tx,r.config);
+  actor=roomActor(actor,r.config);const config=r.config,m=await member(tx,id,actor),now=Date.now();
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
   // Recheck current permissions before replaying a receipt.
@@ -284,6 +299,6 @@ export function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=n
   }
   const result={ok:true};await tx.query('INSERT INTO br_receipts VALUES($1,$2,$3,$4,$5)',[id,actor.id,input.requestId,hash,JSON.stringify(result)]);return result;
  });}
- async function heartbeat(id,actor,sessionId){if(!cleanId(id)||!/^[0-9a-f-]{36}$/i.test(sessionId||''))fail('INVALID_SESSION');return repo.transaction(async tx=>{await room(tx,id,false);const identity=actor?.id?'account:'+actor.id:'guest:'+sessionId;await tx.query('INSERT INTO br_presence VALUES($1,$2,now()) ON CONFLICT(room_id,identity) DO UPDATE SET seen_at=now()',[id,identity]);await tx.query("DELETE FROM br_presence WHERE room_id=$1 AND seen_at<now()-interval '75 seconds'",[id]);return{ok:true};});}
+ async function heartbeat(id,actor,sessionId){if(!cleanId(id)||!/^[0-9a-f-]{36}$/i.test(sessionId||''))fail('INVALID_SESSION');return repo.transaction(async tx=>{const r=await room(tx,id,false);checkAccess(r.config,actor);const identity=actor?.id?'account:'+actor.id:'guest:'+sessionId;await tx.query('INSERT INTO br_presence VALUES($1,$2,now()) ON CONFLICT(room_id,identity) DO UPDATE SET seen_at=now()',[id,identity]);await tx.query("DELETE FROM br_presence WHERE room_id=$1 AND seen_at<now()-interval '75 seconds'",[id]);return{ok:true};});}
  return{read,mutate,heartbeat,control,flushOutbox};
 }

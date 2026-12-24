@@ -8,7 +8,7 @@ import {productionProvider} from './provider.mjs';
 import {pushRuntime} from './push-runtime.mjs';
 const ORIGIN='https://gaminggenius.my';
 const remoteOperations=new Set(['api_prepare','api_start','api_refresh','api_score','api_final_prepare','api_final_start','api_finalize','api_review']);
-const gloryActions=new Set(['public_list','read','list','command','remote','connection','directory','directory_update','claim']);
+const gloryActions=new Set(['queuex_events','public_list','read','list','command','remote','connection','directory','directory_update','claim']);
 const roomActions=new Set(['state','heartbeat','command','identity','judge_claim','push_config','push_subscribe','push_unsubscribe']);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const fail=code=>{throw Error(code);};
@@ -35,7 +35,7 @@ export function authReader(authenticate=authenticateGG,{now=Date.now,ttl=15000,m
   return actor;
  };
 }
-export function createHandler(repo,{key='',authenticate=authenticateGG,push={},waitUntil=promise=>promise.catch(()=>{}),fetchImpl=fetch}={}){
+export function createHandler(repo,{key='',readQueueX=null,autoQueueX=null,authenticate=authenticateGG,push={},waitUntil=promise=>promise.catch(()=>{}),fetchImpl=fetch}={}){
  const auth=authReader(authenticate),notifications=pushRuntime(repo,push),publicSnapshots=new Map();
  return async function handler(request){
   const origin=request.headers.get('origin'),headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Vary':'Origin',...(origin===ORIGIN?{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Max-Age':'600'}:{})};
@@ -50,8 +50,12 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    const {scope,action}=input;if(scope!=='glory'&&scope!=='room')fail('INVALID_SCOPE');
    if(!(scope==='glory'?gloryActions:roomActions).has(action))return json(404,{error:'NOT_FOUND'});
    if(scope==='room'&&action==='judge_claim'||scope==='glory'&&action==='claim')return json(403,{error:'JUDGE_SELF_ASSIGNMENT_DISABLED',message:'Stadium 由 Owner／Admin 赛前分配；请联系工作人员设置本人场地。'});
+   if(scope==='glory'&&action==='queuex_events'){
+    if(autoQueueX)try{return json(200,await autoQueueX.list());}catch{/* Retry without disclosing upstream errors. */}
+    return json(503,{error:'QUEUEX_UNAVAILABLE'});
+   }
    if(action==='public_list'){
-    const events=await repo.transaction(async tx=>(await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' ORDER BY e.id DESC LIMIT 100")).rows);
+    const events=await repo.transaction(async tx=>(await tx.query("SELECT e.id,e.state->>'title' AS title,e.state->>'status' AS status FROM glory_events e JOIN br_rooms r ON r.id=e.id WHERE e.state->>'status' IN ('live','ended') AND r.config->>'enabled'='true' AND r.config->>'previewOnly'='false' AND r.config->>'chatOnly' IS DISTINCT FROM 'true' AND e.state->>'engine' IS DISTINCT FROM 'queuex-chat' ORDER BY e.id DESC LIMIT 100")).rows);
     return json(200,{events});
    }
    if(scope==='glory'&&action==='remote'&&!remoteOperations.has(input.operation))fail('INVALID_CHALLONGE_OPERATION');
@@ -70,7 +74,7 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
     const roomDigest=createHash('sha256').update(JSON.stringify(value)).digest('hex');
     return json(200,input.ifRoomDigest===roomDigest?{id,roomDigest,unchanged:true}:{...value,roomDigest});
    };
-   let publicCacheKey;
+   let publicCacheKey,listingUntil=Infinity;
    if(scope==='room'&&['state','heartbeat'].includes(action)&&!actor){
     if(action==='state'){
      publicCacheKey=id+':'+createHash('sha256').update(JSON.stringify({...input,ifRoomDigest:undefined})).digest('hex');
@@ -84,15 +88,32 @@ export function createHandler(repo,{key='',authenticate=authenticateGG,push={},w
    let result;
    if(scope==='glory')result=await glory(action,id,actor,input);
    else if(action==='identity')result={viewer:actor?{displayName:actor.displayName,role:actor.role,preview:false}:null};
-   else if(action==='state')result=await room.read(id,actor,input);
+   else if(action==='state'){
+    result=await room.read(id,actor,input);
+    // Do not hold a room transaction across provider I/O. Cache only the
+    // board across viewers, never their chat, permissions or private data.
+    if(result.queuex?.auto){
+     if(!autoQueueX)fail('PUBLIC_EVENT_REQUIRED');
+     const listing=await autoQueueX.resolve(result);
+     listingUntil=listing.until;
+     result.title=listing.event.name;
+     if(input.before==null)result.queuexBoard=await autoQueueX.read(result);
+    }else if(result.queuex&&input.before==null){
+     result.queuexBoard=null;
+     if(readQueueX)try{result.queuexBoard=await readQueueX(result);}catch{/* Chat stays available. */}
+    }
+   }
    else if(action==='heartbeat')result=await room.heartbeat(id,actor,input.sessionId);
    else if(action==='command')result=await room.mutate(id,actor,input);
    else if(action==='judge_claim')result=await glory('claim',id,actor,input);
-   else if(action.startsWith('push_'))result=await notifications.action(action,id,actor,input);
+   else if(action.startsWith('push_')){
+    if(action!=='push_unsubscribe'&&actor&&await repo.transaction(async tx=>(await tx.query("SELECT 1 FROM br_rooms WHERE id=$1 AND config->>'chatOnly'='true'",[id])).rows.length))fail('QUEUEX_COMMAND_NOT_ALLOWED');
+    result=await notifications.action(action,id,actor,input);
+   }
    else fail('INVALID_ACTION');
    if(publicCacheKey){
     if(publicSnapshots.size>=16)publicSnapshots.delete(publicSnapshots.keys().next().value);
-    publicSnapshots.set(publicCacheKey,{value:result,until:Date.now()+1500});
+    publicSnapshots.set(publicCacheKey,{value:result,until:Math.min(Date.now()+1500,listingUntil,result.queuexBoard?.nextRefreshAt??Infinity)});
    }else if((scope==='room'&&['command','judge_claim'].includes(action))||(scope==='glory'&&['command','remote','directory_update','claim'].includes(action))){
     for(const cacheKey of publicSnapshots.keys())if(!id||cacheKey.startsWith(id+':'))publicSnapshots.delete(cacheKey);
    }
