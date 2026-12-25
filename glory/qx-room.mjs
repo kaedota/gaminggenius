@@ -167,7 +167,10 @@ function mobileRoom(shell, board, chat) {
   const mq = matchMedia('(max-width: 760px)');
   const hero = document.createElement('div');
   hero.className = 'gg-hero';
-  hero.innerHTML = `<svg viewBox="-100 -100 200 200"><defs><linearGradient id=g x2="1" y2=".8"><stop stop-color="#fff2b1"/><stop offset=".45" stop-color="#d78a18"/><stop offset="1" stop-color="#59370d"/></linearGradient></defs>${[0,60,120,180,240,300].map(a=>'<path transform="rotate('+a+')" fill="url(#g)" d="M-46 -78L16 -94 54 -61 24 -65 1 -34 -30 -28 -8 -57Z"/>').join('')}<circle r="32" fill="#171922" stroke="url(#g)" stroke-width="6"/><path fill="url(#g)" d="M-18 0L10 -23 4 -5H19L-12 23 -5 0Z"/></svg><small class=gold>TOURNAMENT HUB</small><h1>GLORY <em>GO</em></h1><p>Find your next match.<br>Follow live scores and standings.</p>`;
+  hero.innerHTML = `<div class="gg-track" aria-hidden="true"><i></i><i></i><i></i></div>
+    <small>Tournament Hub</small>
+    <h1>GLORY <em>GO</em></h1>
+    <p>Find your next match.<br>Follow live scores and standings.</p>`;
   const nav = document.createElement('nav');
   nav.className = 'gg-dock';
   nav.setAttribute('aria-label','Glory Go');
