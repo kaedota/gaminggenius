@@ -80,3 +80,37 @@
  .qx-room .gg-dock [aria-pressed=true]{color:#ffcb57}
  .gg-dock :disabled{opacity:.45}
 }
+
+/* Shared spectator controls. Source order and scores stay with QueueX. */
+.qx-room .qxf :is(.gg-filters,.gg-podium,.gg-jump):not([hidden]){display:flex;gap:7px;margin:10px var(--qxf-edge);align-items:stretch}
+.qx-room .gg-filters button{flex:1;padding:10px 2px;min-height:42px;font-size:13px;font-weight:bold;color:#c6d4e8;border:1px solid #303c51;background:#1a2331;border-radius:10px;white-space:nowrap}
+.qx-room .gg-filters button[aria-pressed=true]{background:#ffcd61;color:#191711;border-color:#ffcd61}
+.qx-room .gg-podium:not([hidden]){align-items:end!important}
+.gg-podium div{flex:1;min-width:0;background:#1c2636;color:#f2f6ff;padding:14px 4px;text-align:center;overflow-wrap:anywhere;border-radius:12px;font-size:14px;font-weight:700}
+.gg-podium b{display:block;color:#c9d8ec;font:bold italic 25px Arial;margin-bottom:7px}
+.gg-podium [data-rank="1"]{background:linear-gradient(#674922,#30271f);color:#ffda87;padding-top:28px}
+.gg-podium [data-rank="1"] b{color:#ffd067}
+.gg-podium [data-rank="3"] b{color:#e6a37b}
+.qx-room .qxf .qxf-side{font-size:15px;line-height:1.6}
+.qx-room .qxf .qxf-side:before{content:'';width:4px;height:16px;background:#66c9ff;border-radius:5px;flex-shrink:0}
+.qx-room .qxf .qxf-side:last-child:before{background:#ff8272}
+.qx-room .qxf .qxf-player{flex:1;min-width:0;overflow-wrap:anywhere}
+.qx-room .qxf .qxf-score{font-size:21px;color:white}
+.qx-room .qxf .qxf-station[data-status=called]{background:#302619;border-color:#ab8038}
+.qx-room .qxf .qxf-station[data-status=called] .qxf-state{color:#ffd67a}
+@media(min-width:761px){
+ .qx-room .qxf .qxf-content{max-height:62dvh}
+ .qx-room .qxf .qxf-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+ .qx-room .gg-jump :is(select,button){padding:9px 14px;border:1px solid #394865;background:#182236;border-radius:9px;color:#ffcf65;max-width:100%}
+ .qx-room .qx-shell #chat-view{height:80dvh;position:sticky;top:8px}
+}
+@media(max-width:760px){
+ .qx-room .gg-hero:not([hidden]){padding:13px 16px}
+ .qx-room .gg-hero p{display:none}
+ .qx-room .gg-hero h1{margin:5px 0 0;font-size:26px}
+ .qx-room .qxf .qxf-content{padding-inline:0}
+ .qx-room .qxf .qxf-search{background:#161e2c;border:1px solid #303c51;border-radius:12px;height:44px;padding:0 13px}
+ .qx-room .qxf .qxf-station{padding:11px 15px}
+ .qx-room .gg-filters button{font-size:12px}
+ .qx-room .gg-podium div{font-size:13px}
+}
