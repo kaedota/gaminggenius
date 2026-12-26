@@ -13,10 +13,10 @@ const sortTime=e=>Date.parse(e.start)||0;
 // Ignore everything except the display fields of an explicitly public event.
 // Allowlisting here also protects the Postgres cache and room creation.
 function card(raw) {
-  if (raw.visibility!=='public'||raw.test||raw.is_test||raw.isTest||
+  if (raw.test||raw.is_test||raw.isTest||
       (raw.mode!=null && raw.mode!=='live')||
       !['live','upcoming','completed'].includes(raw.status)) return null;
-  const event=publicEvent(raw,raw.id);
+  const event=publicEvent(raw,raw.id,true);
   if (!event || !event.name.trim() || event.name.length>200 ||
       secret.test(event.name) || /[\x00-\x1f\x7f]/.test(event.name)) return null;
   const {url,...item}=event;
@@ -111,7 +111,7 @@ export function createAutoQueueX({repo,key,hostSlug,now=Date.now,request=fetch,
     const {event}=await resolve(room);
     const {roomId,id:eventId}=event;
     if (!readers.has(roomId)) {
-      readers.set(roomId,makeBoard({key,roomId,eventId,now,request,
+      readers.set(roomId,makeBoard({key,roomId,eventId,now,request,ggSpectators:true,
         shared:cache(repo,'auto:live:'+roomId+':'+eventId)}));
     }
     return readers.get(roomId)(room);

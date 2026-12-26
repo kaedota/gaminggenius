@@ -225,4 +225,4 @@ function startHub() {
   window.addEventListener('online',() => void load());
   void load();
 }
-if (typeof document !== 'undefined') startHub();
+if (typeof document !== 'undefined' && document.getElementById('rooms') && document.getElementById('share')) startHub();

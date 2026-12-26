@@ -62,7 +62,7 @@ test('parallel readers share a sanitized directory and discover a second session
   const {make,data,calls,writes,saved,advance}=fixture();
   const a=make();
   data.pages[0].data=[event(1,{paid:true,description:'SECRET',email:'SECRET'}),
-    ...[{status:'draft'},{status:'cancelled'},{visibility:'invite_only'},{visibility:'code_required'},
+    ...[{status:'draft'},{status:'cancelled'},{visibility:'invite_only'},{visibility:'code_required',status:'upcoming'},
       {visibility:null},{mode:'test'},{test:true},{is_test:true},{isTest:true},{url:'https://unknown.invalid/'},
       {name:'qx_live_omitted'}].map((v,i)=>event(i+100,{name:'SECRET',...v}))];
   const results=await Promise.all(Array.from({length:64},()=>a.list()));
@@ -144,4 +144,29 @@ test('the anonymous Glory action ignores caller overrides and returns a generic 
   assert.equal(r.status,200);
   assert.doesNotMatch(await r.text(),/SECRET/);
   assert.deepEqual(f.calls,['/v1/host','/v1/events?limit=100']);
+});
+
+test('GG shows live and finished entry-code games without exposing registration or access details',async()=>{
+  const {make,data,advance,writes,saved}=fixture();
+  const props={visibility:'code_required',invite_code:'SECRET',players_count:36,registration:'open',capacity:60};
+  data.pages[0].data=[event(1,props),event(2,{...props,status:'completed'}),event(3,{...props,mode:'test'}),
+    event(4,{...props,status:'upcoming'}),event(5,{...props,visibility:'invite_only'}),event(6,{...props,status:'cancelled'})];
+  const gg=make(), list=await gg.list();
+  assert.deepEqual(list.events.map(e=>e.id),['evt_1','evt_2']);
+  assert.doesNotMatch(JSON.stringify([list,writes,[...saved.values()]]),/SECRET|invite_code|players_count|entries|capacity|registration/);
+  const room={id:list.events[0].roomId,archived:false,queuex:{auto:true,mode:'live',eventId:'evt_1'}};
+  const service=make({request:async url=>{
+    if(url.endsWith('/evt_1'))return Response.json({data:event(1,props)});
+    if(url.endsWith('/queue'))return Response.json({data:{event_id:'evt_1',event_status:'live',visibility:'code_required',
+      waiting:[],waiting_count:0,stadiums:[{name:'Stage',state:'playing',match:{id:'mat_1',event_id:'evt_1',status:'playing',
+        visibility:'code_required',player1:{id:'ply_a',blader_name:'Hong',score:3},player2:{id:'ply_b',blader_name:'Tomi',score:1}}}]}});
+    return Response.json({data:[],next_cursor:null});
+  }});
+  const board=await service.read(room);
+  assert.equal(board.event.id,'evt_1');
+  assert.deepEqual(board.floor.stadiums[0].sides.map(s=>s.score),[3,1]);
+  assert.doesNotMatch(JSON.stringify([board,[...saved.values()]]),/SECRET|invite_code|players_count|registration/);
+  data.pages[0].data=[event(1,{...props,visibility:'invite_only'})];
+  advance(61000);
+  await assert.rejects(gg.read(room),/PUBLIC_EVENT_REQUIRED/);
 });

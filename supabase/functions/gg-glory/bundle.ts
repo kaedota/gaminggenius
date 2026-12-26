@@ -345,12 +345,103 @@ function autoRooms(repo,scope) {
 }
 return {autoRooms};
 })();
-const __ggModule11=(()=>{
+const __ggModule37=(()=>{
+// Explicit public projection only. Stage names and round labels are hints,
+// never copied from the host payload to a spectator's browser.
+const words = s => typeof s === 'string' ? s.slice(0,160).toLowerCase().replace(/[_-]+/g,' ').trim() : '';
+const num = (n,max=64) => Number.isInteger(n) && n > 0 && n <= max ? n : null;
+const clean = s => typeof s === 'string' && s.length <= 160 &&
+  !/[\p{Cc}\p{Cf}]|@|https?:|www\.|qx_(test|live|app)_|(?:\d[\s().+-]*){7,}/iu.test(s) ? s.trim() : '';
+const valid = (id,prefix) => typeof id === 'string' && id.startsWith(prefix) &&
+  /^[\w-]{5,184}$/.test(id) && !/qx_(test|live|app)_/i.test(id);
+const stageWords = s => [s,s?.type,s?.format,s?.name,s?.label,s?.key,s?.slug].map(words).filter(Boolean).join(' ');
+const swiss = /\b(swiss|qualifiers?|qualifying|prelims?|group stage)\b/;
+const cut = /\b(top\s*cut|cut|top\s*\d+|bracket|playoffs?|knockout|elimination|finals?|quarterfinals?|semifinals?)\b/;
+const other = /\b(double elimination|round robin|losers?|consolation|placements?)\b/;
 
+function progressFormat(e) {
+  const f=e?.format, format=stageWords(f);
+  const swissRounds=num(e?.swiss_rounds ?? f?.swiss_rounds ?? f?.swiss?.rounds);
+  const cutSize=num(e?.top_cut_size ?? f?.top_cut_size ?? e?.top_cut?.size ?? f?.top_cut?.size,1024);
+  const onlyCut=!swissRounds && !swiss.test(format) && !other.test(format) &&
+    (cut.test(format) || (!format && /\btop\s*(cut|\d+)\b/.test(words(e?.name)) && !/swiss/.test(words(e?.name))));
+  return {swissRounds,cutSize,onlyCut,bracket:!!(f?.type || f?.label),other:other.test(format) && !swiss.test(format),
+    afterSwiss:!!(swissRounds && (cutSize || cut.test(format)) && !other.test(format))};
+}
+
+function player(p) {
+  return {id:valid(p?.id,'ply_') ? p.id : null,name:p ? clean(p.blader_name) || 'GG Player' : '',
+    score:Number.isSafeInteger(p?.score) && p.score>=0 ? p.score : null};
+}
+
+function progressMatch(m,eventId) {
+  if (!valid(m?.id,'mat_') || (m.event_id!=null && m.event_id!==eventId)) return null;
+  const sides=[player(m.player1),player(m.player2)];
+  const winnerId=sides.filter(s=>s.id && s.id===m.winner_id).length===1 ? m.winner_id : null;
+  const state=m.status==='completed' ? m.bye ? 'bye' : 'completed' :
+    m.status==='called' ? 'called' : m.status==='in_progress' ? 'playing' :
+    ['pending','waiting','scheduled','open','ready'].includes(m.status) ? 'pending' : null;
+  if (!state) return null;
+  const label=words(m.round?.label), stage=stageWords(m.stage);
+  const info=stage+' '+label;
+  const third=/\b(3rd|third|bronze)\b(?!\s+round)/.test(info);
+  const field=info.match(/\b(?:round of|top)\s*(\d+)\b/);
+  const size=third ? null : /\b(quarter ?finals?|qf)\b/.test(info) ? 8 :
+    /\b(semi ?finals?|sf)\b/.test(info) ? 4 :
+    /(?:^|\s)(?:grand )?finals?$/.test(label) || /^grand finals?$/.test(stage) ? 2 : num(Number(field?.[1]),1024);
+  const stageType=third ? 'third' : other.test(info) ? 'unknown' :
+    swiss.test(label) ? 'swiss' : size || cut.test(label) ? 'cut' :
+    swiss.test(stage) ? 'swiss' : cut.test(stage) ? 'cut' : 'regular';
+  const round=num(m.round?.number ?? m.round) ?? num(Number(label.match(/\b(?:round|r)\s*(\d+)\b/)?.[1]));
+  return {matchId:m.id,stage:stageType,round,size,state,stadium:clean(m.stadium)||null,sides,
+    winnerId:state==='completed'||state==='bye' ? winnerId : null};
+}
+
+function progressBoard(format,rows,queueRows,floor,partial) {
+  const fixtures=new Map(rows.map(m=>[m.matchId,m]));
+  const seats=new Map((floor?.stadiums || []).filter(s=>s.matchId && ['called','playing'].includes(s.state))
+    .map(s=>[s.matchId,s]));
+  for (const q of queueRows) {
+    if (!fixtures.has(q.matchId) && (partial || seats.has(q.matchId))) fixtures.set(q.matchId,q);
+  }
+  const all=[...fixtures.values()];
+  const cutSize=format.cutSize || Math.max(0,...all.filter(m=>m.stage==='cut').map(m=>m.size||0)) || null;
+  const limit=format.swissRounds || 4;
+  const matches=all.map(m=>{
+    let {stage,round,state,stadium,sides}=m;
+    if (stage==='regular') {
+      stage=format.onlyCut || (format.afterSwiss && round>limit) ? 'cut' :
+        format.other || !round || round>limit ? 'unknown' : 'swiss';
+    }
+    if (!round && stage==='cut' && cutSize && m.size) round=num(Math.log2(cutSize/m.size)+1);
+    if (!round && stage!=='third') stage='unknown';
+    const seat=seats.get(m.matchId);
+    if (seat && state!=='completed' && state!=='bye' && sides.every((p,i)=>p.id && p.id===seat.sides?.[i]?.id)) {
+      if (seat.state==='playing' || state!=='playing') {
+        state=seat.state;
+        stadium=clean(seat.name)||stadium;
+        sides=sides.map((p,i)=>({...p,score:player(seat.sides[i]).score ?? p.score}));
+      }
+    }
+    return {matchId:m.matchId,stage,round,state,stadium,sides,winnerId:m.winnerId,...(m.size ? {size:m.size} : {})};
+  });
+  return {swissRounds:format.swissRounds || (format.onlyCut ? 0 : 4),cutSize,currentRound:num(format.currentRound),matches,partial:!!partial};
+}
+return {progressFormat,progressMatch,progressBoard};
+})();
+const __ggModule11=(()=>{
+const {progressFormat, progressMatch, progressBoard}=__ggModule37;
+
+// One operator-selected event per broadcast. Never take a URL or event ID from the viewer.
 const label = value => typeof value === 'string' ? value : '';
 const number = value => Number.isSafeInteger(value) ? value : null;
-function publicEvent(data, eventId) {
-  if (!data || data.id !== eventId || data.visibility !== 'public' ||
+function publicEvent(data, eventId, ggSpectators = false) {
+  // An entry code gates registration. Only the verified GG host may relay
+  // a started code-required event. Never return codes, sign-up data or links.
+  const coded = ggSpectators && data?.visibility === 'code_required' &&
+    ['live','completed'].includes(data.status) && !data.test && !data.is_test && !data.isTest &&
+    (data.mode == null || data.mode === 'live');
+  if (!data || data.id !== eventId || (!coded && data.visibility !== 'public') ||
       !['live', 'upcoming', 'completed'].includes(data.status) || !label(data.name)) return null;
   let url;
   try { url = new URL(data.url); } catch { return null; }
@@ -361,37 +452,55 @@ function publicEvent(data, eventId) {
     ? {entries:data.players_count, capacity:number(data.capacity) > 0 ? data.capacity : null} : {};
   if (data.status === 'upcoming' && ['open','not_open','closed'].includes(data.registration))
     signup.registration = data.registration;
-  return {id: eventId, name: data.name, status: data.status, url: url.href, ...signup,
+  return {id: eventId, name: data.name, status: data.status, ...(coded ? {} : {url:url.href}), ...signup,
     start: Number.isFinite(Date.parse(data.starts_at)) ? data.starts_at : null};
 }
+
 function pairing(match) {
   const side = p => ({id: typeof p?.id==='string' && /^ply_[0-9a-zA-Z_-]{1,180}$/.test(p.id) && !/qx_(test|live|app)_/i.test(p.id) ? p.id : null,
     name: !p ? '' : safe(p.blader_name) ? p.blader_name : 'GG Player', score: number(p?.score)});
   return [side(match?.player1), side(match?.player2)];
 }
+
+// Before the event starts, show unoccupied stadiums only. Never announce early
+// pairings, even if the provider switches to live between these two requests.
 function preStart(data) {
   if (data?.event_status !== 'upcoming' || !Array.isArray(data.stadiums)) return null;
   const stadiums = data.stadiums.filter(s => s?.state === 'open' && s.match === null && label(s.name).trim())
     .map(s => ({name:s.name, state:'open', sides:[]}));
   return stadiums.length ? {stadiums, count:null, waiting:[]} : null;
 }
-function queue(data,eventId) {
+
+const publicFixture = (value,eventId,showCoded) =>
+  (value?.event_id==null || value.event_id===eventId) &&
+  (value?.event_status==null || ['live','completed'].includes(value.event_status)) &&
+  (value?.visibility==null || value.visibility==='public' || (showCoded && value.visibility==='code_required'));
+
+function queue(data,eventId,withProgress,showCoded) {
   if (data?.event_status !== 'live' || !Array.isArray(data.stadiums) ||
-      !Array.isArray(data.waiting) || (data.event_id != null && data.event_id !== eventId)) return null;
-  
+      !Array.isArray(data.waiting) || !publicFixture(data,eventId,showCoded)) return null;
+  const eligible=m=>validMatch(m,eventId) && publicFixture(m,eventId,showCoded);
+  const stadiums=data.stadiums.filter(s=>['playing','called','open'].includes(s?.state) &&
+    (!withProgress || (safe(s.name) && (s.state==='open' ? s.match==null : eligible(s.match)))));
+  const waiting=withProgress ? data.waiting.filter(w=>eligible(w?.match)) : data.waiting;
+  // Internal identity checks for the secondary feed. Do not publish the lookup.
   const rounds = new Map();
-  for (const {match:m} of [...data.stadiums,...data.waiting.slice(0,25)].filter(Boolean)) {
+  for (const {match:m} of [...stadiums,...waiting.slice(0,25)].filter(Boolean)) {
     if (!m?.id || typeof m.id !== 'string') continue;
     rounds.set(m.id,rounds.has(m.id) || m.bye === true ||
       (m.event_id != null && m.event_id !== eventId) ? null : number(m.round?.number));
   }
-  return {rounds,floor:{
-    stadiums: data.stadiums.filter(s => ['playing','called','open'].includes(s?.state))
-      .map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
+  const queueRows = withProgress ? [
+    ...stadiums.filter(s=>s.state!=='open'),
+    ...waiting.slice(0,800)
+  ].slice(0,800).map(item=>progressMatch(item?.match,eventId)).filter(Boolean) : undefined;
+  return {rounds,queueRows,floor:{
+    stadiums: stadiums.map(s => ({matchId:label(s.match?.id), name: label(s.name), state: s.state, sides: pairing(s.state === 'open' ? null : s.match)})),
     count: number(data.waiting_count),
-    waiting: data.waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
+    waiting: waiting.slice(0, 25).map(w => ({matchId:label(w.match?.id), position: number(w.position), sides: pairing(w.match)}))
   }};
 }
+
 function standings(result) {
   if (!Array.isArray(result?.data)) return null;
   return {final: result.final === true, rows: result.data.map(s => ({
@@ -399,13 +508,22 @@ function standings(result) {
     wins: number(s.wins), losses: number(s.losses), ties: number(s.ties), diff: number(s.points_diff)
   }))};
 }
+
 const safe = value => typeof value === 'string' && value.trim() && value.length <= 160 &&
   !/[\p{Cc}\p{Cf}]|@|https?:|www\.|qx_(test|live|app)_|(?:\d[\s().+-]*){7,}/iu.test(value);
 const validMatch = (m,eventId) => m && m.bye !== true && (m.event_id == null || m.event_id === eventId) &&
   typeof m.id === 'string' && /^mat_[\w-]{1,180}$/.test(m.id) && !/qx_(test|live|app)_/i.test(m.id);
 const validPage = (result,eventId) => Array.isArray(result?.data) && result.data.length <= 100 &&
   (result.event_id == null || result.event_id === eventId);
-const latest = rows => [...rows.values()].sort((a,b)=>(b.round ?? 0)-(a.round ?? 0)).slice(0,4);
+// The cut can restart at round 1. The existing four-result strip must remain
+// score-only even when the private checkpoint also carries bracket positions.
+const isCut = m => m.stage==='cut' || m.stage==='third';
+const latest = rows => [...rows.values()].sort((a,b)=>isCut(b)-isCut(a) || (b.round ?? 0)-(a.round ?? 0))
+  .slice(0,4).map(({matchId,round,stadium,sides})=>({matchId,round,stadium,
+    sides:sides.map(({name,score})=>({name,score}))}));
+
+// /matches has round numbers, not completion times. Keep the confirmed score
+// separate from live calls. Never derive a winner or an arrival time.
 function collectFinals(rows,data,eventId) {
   const side = p => ({name:safe(p.blader_name) ? p.blader_name.trim() : 'GG Player',score:p.score});
   for (const m of data) {
@@ -415,10 +533,11 @@ function collectFinals(rows,data,eventId) {
       sides:[side(m.player1),side(m.player2)]});
   }
 }
+
 async function completedResults(read,eventId) {
   const rows = new Map(), seen = new Set();
   const signal = AbortSignal.timeout(1800);
-  
+  // Bound the optional lookup and its total deadline even on a very large event.
   let cursor = null;
   for (let page=0; page<4; page++) {
     const path = '/matches?status=completed&limit=100' + (cursor ? '&cursor='+encodeURIComponent(cursor) : '');
@@ -432,6 +551,9 @@ async function completedResults(read,eventId) {
   }
   return latest(rows);
 }
+
+// Never promote an unassigned fixture, infer a call from a start, or replay a
+// snapshot over a newer queue. Only the queue supplies names and seat identity.
 function activeRows(data,eventId) {
   const rows = [], ids = new Set(), duplicates = new Set();
   for (const m of data) {
@@ -450,6 +572,7 @@ function activeRows(data,eventId) {
   }
   return rows.filter(r=>!duplicates.has(r.id) && rows.filter(o=>o.stadium===r.stadium).length===1);
 }
+
 function mergeLive(snapshot,active,finals) {
   if (!snapshot) return null;
   const {rounds}=snapshot;
@@ -480,18 +603,114 @@ function mergeLive(snapshot,active,finals) {
   if (floor.count!=null) floor.count=Math.max(0,floor.count-floor.waiting.length+waiting.length);
   return {...floor,waiting};
 }
-function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null}) {
+
+// The official unpaged bracket carries each round once. Keep the same bounds
+// as the cursor feed and retain any more specific per-match round information.
+function bracketSnapshot(result,eventId,showCoded) {
+  if (!publicFixture(result,eventId,showCoded)) return {blocked:true};
+  if (!result?.event_status || !Array.isArray(result.data)) return null;
+  const data=[];
+  let partial=result.data.length>800;
+  outer: for (const round of result.data.slice(0,800)) {
+    if (!publicFixture(round,eventId,showCoded)) return {blocked:true};
+    if (!Array.isArray(round?.matches)) return null;
+    for (const match of round.matches) {
+      if (data.length===800) { partial=true; break outer; }
+      if (!publicFixture(match,eventId,showCoded)) return {blocked:true};
+      data.push({...match,round:{
+        number:number(match?.round?.number) ?? number(match?.round) ?? number(round.number),
+        label:label(match?.round?.label) || label(round.label)
+      }});
+    }
+  }
+  if (data.length && !data.some(m=>progressMatch(m,eventId))) return null;
+  const n=number(result.current_round);
+  return {data,next_cursor:null,partial,currentRound:n>0 && n<=64 ? n : null};
+}
+
+// One snapshot feeds the bracket, confirmed results and faster score checks.
+// A cursor is used only to construct the next GET. Never checkpoint it or any
+// unprojected matches. A truncated snapshot cannot promote calls on the floor.
+async function progressFeed(read,eventId,confirmed,preferBracket,showCoded) {
+  const signal=AbortSignal.timeout(3000);
+  const unique=new Map(), seen=new Set();
+  let bracket=null;
+  if (preferBracket) {
+    try { bracket=bracketSnapshot(await read('/bracket',signal),eventId,showCoded); }
+    catch { /* Unsupported endpoints use /matches within the same timeout and rate limit. */ }
+    if (bracket?.blocked) return {blocked:true};
+  }
+  let cursor=null, partial=!!bracket?.partial || signal.aborted;
+  for (let page=0;page<8 && !signal.aborted;page++) {
+    let result;
+    try {
+      const path='/matches?limit=100'+(cursor ? '&cursor='+encodeURIComponent(cursor) : '');
+      result=bracket ?? await read(path,signal);
+    } catch { partial=true; break; }
+    if (!bracket && (!validPage(result,eventId) || !publicFixture(result,eventId,showCoded))) {
+      partial=true;
+      break;
+    }
+    for (const m of result.data) {
+      const row=publicFixture(m,eventId,showCoded) && progressMatch(m,eventId);
+      if (!row) { partial=true; continue; }
+      const previous=unique.get(row.matchId);
+      if (previous) {
+        // Pages may overlap as the event changes. Do not decide which of
+        // two conflicting updates was newer without provider timestamps.
+        if (JSON.stringify(previous.row)!==JSON.stringify(row)) previous.conflict=true;
+        partial=true;
+      } else unique.set(row.matchId,{row,raw:m});
+    }
+    cursor=result.next_cursor;
+    if (cursor==null) {
+      if (cursor===undefined && result.data.length===100) partial=true;
+      break;
+    }
+    if (typeof cursor!=='string' || !cursor.trim() || cursor.length>1024 ||
+        seen.has(cursor) || page===7 || signal.aborted) { partial=true; break; }
+    seen.add(cursor);
+  }
+  // Explicit resets and removals on a complete read release old finals.
+  // A lagging call alone must never put a finished game back on the floor.
+  if (!partial) {
+    for (const id of confirmed.keys()) {
+      const state=unique.get(id)?.row.state;
+      if (!state || state==='pending' || state==='bye') confirmed.delete(id);
+    }
+  }
+  const rows=[], raw=[];
+  for (const {row,raw:m,conflict} of unique.values()) {
+    if (conflict) continue;
+    if (row.state==='completed' && row.sides.every(p=>p.score!=null))
+      confirmed.set(row.matchId,row);
+    const final=confirmed.get(row.matchId);
+    rows.push(final?.state==='completed' ? final : row);
+    raw.push(m);
+  }
+  if (partial) {
+    for (const final of confirmed.values()) {
+      if (rows.length>=800) break;
+      if (final.state==='completed' && !unique.has(final.matchId)) rows.push(final);
+    }
+  }
+  return {rows,partial,currentRound:bracket?.currentRound ?? null,
+    paginated:seen.size>0,active:partial ? [] : activeRows(raw,eventId)};
+}
+
+function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null, withProgress = false, ggSpectators = false}) {
   const configured = /^qx_(test|live)_[A-Za-z0-9_-]+$/.test(key) && /^evt_[A-Za-z0-9_-]+$/.test(eventId);
   const cache = new Map();
-  let retryAt = 0, firstLive, paginated=false;
+  let retryAt = 0, firstLive, paginated=false, format;
   const small = new WeakSet(), confirmed = new Map();
   const test = configured && key.startsWith('qx_test_');
-  
-  
+  // Only the private server cache can supply a checkpoint. Restore each
+  // resource's original deadline so cold workers keep the staggered reads.
   if (configured && checkpoint?.version===1 && checkpoint.eventId===eventId && checkpoint.test===test) {
     retryAt=checkpoint.retryAt;
     firstLive=checkpoint.firstLive;
     paginated=checkpoint.paginated;
+    if (withProgress) format=checkpoint.format;
     for (const [id,row] of checkpoint.confirmed) confirmed.set(id,row);
     for (const {path,started,until,value,failed,fast} of checkpoint.entries) {
       if (until<=now()) continue;
@@ -511,7 +730,8 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
     }
     const visible=entries.some(e=>e.path==='' && e.value && !e.failed);
     return {version:1,eventId,test,retryAt,firstLive:visible ? firstLive : undefined,
-      paginated:visible && paginated,confirmed:visible ? [...confirmed].slice(-100) : [],
+      ...(withProgress && visible ? {format} : {}),
+      paginated:visible && paginated,confirmed:visible ? [...confirmed].slice(withProgress ? -800 : -100) : [],
       entries:visible ? entries : entries.filter(e=>e.path==='')};
   }
 
@@ -530,7 +750,7 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
     }
     return response.json();
   }
-  
+  // A single in-flight request per resource per warm worker. Do not cache raw upstream data.
   async function cached(cacheKey, ttl, load) {
     const hit = cache.get(cacheKey);
     if (hit && hit.until > now()) {
@@ -553,20 +773,21 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
   }
   const get = (path,ttl,project,cacheKey=path) => cached(cacheKey,ttl,async()=>project(await read(path)));
 
-  
+  // Refresh signup counts and detect kickoff without increasing idle stadium or live event requests.
   const eventTtl = event => event?.status === 'upcoming' ? 15000 : 60000;
-  
+  // Viewers joining mid-cycle should wait only for the remainder of the shared cache.
   const refreshAfter = path => Math.max(0, Math.min(15000, (cache.get(path)?.until ?? Infinity) - now()));
   const currentEvent = () => configured ? get('', eventTtl, r => {
-    const event=publicEvent(r.data,eventId);
+    const event=publicEvent(r.data,eventId,ggSpectators && !test);
+    if (withProgress) format=event && event.status!=='upcoming' ? progressFormat(r.data) : undefined;
     const n=number(r.data?.players_count);
     if (fastMatches && event?.status==='live' && n>=2 && n<=32) small.add(event);
     return event;
   }) : Promise.resolve(null);
 
   function liveMatches() {
-    
-    
+    // No background work. The first viewer after the five-second offset starts
+    // this worker's shared read. A multi-page event falls back to bounded finals.
     if (now()<firstLive+5000) return null;
     return cached('live-matches',10000,async()=>{
       const result=await read('/matches?limit=100',AbortSignal.timeout(1800));
@@ -578,6 +799,14 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
       collectFinals(confirmed,result.data,eventId);
       return activeRows(result.data,eventId);
     }).catch(()=>[]);
+  }
+  function fixtures(path,live,fast,showCoded) {
+    if (fast && now()<firstLive+5000) return null;
+    return cached(path, feed=>!live ? 60000 : fast && !feed.paginated ? 10000 : 15000, async()=>{
+      const feed=await progressFeed(read,eventId,confirmed,format?.bracket,showCoded);
+      if (feed.paginated) paginated=true;
+      return feed;
+    }).catch(()=>null);
   }
   const handler = async req => {
     const origin = req.headers.get('Origin');
@@ -599,27 +828,32 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
         return reply({test, event, floor, table:null, refreshAfterMs:refreshAfter('')});
       }
       const live = event.status === 'live';
+      const showCoded = ggSpectators && !test && !event.url;
       const fast=small.has(event) && !paginated;
       if (fast) firstLive ??= now();
       const finals=()=>cached('results',live ? 15000 : 60000,()=>completedResults(read,eventId)).catch(()=>[]);
+      const feedPath=live ? 'fixtures-live' : 'fixtures-final';
       const [snapshot, table, matches] = await Promise.all([
-        live ? get('/queue',15000,r=>queue(r.data,eventId)).catch(()=>null) : null,
+        live ? get('/queue',15000,r=>queue(r.data,eventId,withProgress,showCoded)).catch(()=>null) : null,
         get('/standings',live ? 15000 : 60000,standings).catch(()=>null),
-        fast ? liveMatches() : finals()
+        withProgress ? fixtures(feedPath,live,fast,showCoded) : fast ? liveMatches() : finals()
       ]);
+      if (withProgress && matches?.blocked) return reply({event:null});
       let floor=snapshot?.floor ?? null, results, refreshAfterMs;
-      if (fast && !paginated) {
-        
-        const matchRead=cache.get('live-matches');
+      if (withProgress || (fast && !paginated)) {
+        // Compare request generations, not provider timestamps (there are none).
+        const path=withProgress ? feedPath : 'live-matches';
+        const matchRead=cache.get(path);
         const newer=matchRead?.started > cache.get('/queue')?.started;
-        floor=mergeLive(snapshot,newer ? matches || [] : [],confirmed);
+        const active=withProgress ? matches?.active : matches;
+        floor=mergeLive(snapshot,newer ? active || [] : [],confirmed);
         results=latest(confirmed);
         refreshAfterMs=Math.min(refreshAfter('/queue'),refreshAfter('/standings'),
-          matchRead ? refreshAfter('live-matches') : Math.max(0,firstLive+5000-now()));
+          matchRead ? refreshAfter(path) : Math.max(0,firstLive+5000-now()));
       } else {
         results=fast ? await finals() : matches;
-        
-        
+        // Keep already-confirmed results through the handoff if the paginated
+        // or final endpoint is lagging or temporarily unavailable.
         if (confirmed.size) {
           for (const row of results) confirmed.set(row.matchId,row);
           results=latest(confirmed);
@@ -630,7 +864,12 @@ function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches
         refreshAfterMs=Math.min(refreshAfterMs,refreshAfter(''));
         if (retryAt>now()) refreshAfterMs=Math.min(15000,retryAt-now());
       }
-      return reply({test,event,floor,table,results,...(live ? {refreshAfterMs} : {})});
+      const progress=withProgress
+        ? progressBoard({...format,currentRound:matches?.currentRound ?? null},
+          matches?.rows ?? [...confirmed.values()].filter(m=>m.state==='completed'),
+          snapshot?.queueRows ?? [],floor,matches?.partial ?? true)
+        : undefined;
+      return reply({test,event,floor,table,results,progress,...(live ? {refreshAfterMs} : {})});
     } catch {
       return reply({error:'unavailable'}, 503);
     }
@@ -641,13 +880,16 @@ return {publicEvent,createBoard};
 })();
 const __ggModule10=(()=>{
 const {createBoard}=__ggModule11;
-function createRoomBoard({key,eventId,roomId,shared,now=Date.now,request=fetch}) {
+
+// Invoked only after the native room's access checks. No viewer controls
+// which upstream event, host key, or cache namespace is used.
+function createRoomBoard({key,eventId,roomId,shared,now=Date.now,request=fetch,ggSpectators=false}) {
   const mode=key?.startsWith('qx_test_') ? 'test' : 'live';
   const enabled=/^qx_(live|test)_[\w-]+$/.test(key) && /^evt_[\w-]{1,196}$/.test(eventId) &&
     /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(roomId);
   let last, inflight;
   async function load(checkpoint) {
-    const worker=createBoard({key,eventId,checkpoint,now,request});
+    const worker=createBoard({key,eventId,checkpoint,now,request,withProgress:true,ggSpectators});
     const response=await worker(new Request('https://gg.invalid/board'));
     const body=await response.json();
     const until=now()+Math.max(500,Math.min(15000,body.refreshAfterMs ?? 15000));
@@ -662,7 +904,7 @@ function createRoomBoard({key,eventId,roomId,shared,now=Date.now,request=fetch})
     }
     if (last.until<=now() || last.status!==200 || last.body?.event?.id!==eventId ||
         last.body.test!==(mode==='test')) return null;
-    
+    // Keep refresh metadata absolute so unchanged snapshots retain a stable digest.
     const {refreshAfterMs,...board}=last.body;
     return {...board,nextRefreshAt:last.until};
   };
@@ -677,10 +919,10 @@ const hidden=()=>{throw Error('PUBLIC_EVENT_REQUIRED');};
 const secret=/qx_(live|test|app)_/i;
 const sortTime=e=>Date.parse(e.start)||0;
 function card(raw) {
-  if (raw.visibility!=='public'||raw.test||raw.is_test||raw.isTest||
+  if (raw.test||raw.is_test||raw.isTest||
       (raw.mode!=null && raw.mode!=='live')||
       !['live','upcoming','completed'].includes(raw.status)) return null;
-  const event=publicEvent(raw,raw.id);
+  const event=publicEvent(raw,raw.id,true);
   if (!event || !event.name.trim() || event.name.length>200 ||
       secret.test(event.name) || /[\x00-\x1f\x7f]/.test(event.name)) return null;
   const {url,...item}=event;
@@ -774,7 +1016,7 @@ function createAutoQueueX({repo,key,hostSlug,now=Date.now,request=fetch,
     const {event}=await resolve(room);
     const {roomId,id:eventId}=event;
     if (!readers.has(roomId)) {
-      readers.set(roomId,makeBoard({key,roomId,eventId,now,request,
+      readers.set(roomId,makeBoard({key,roomId,eventId,now,request,ggSpectators:true,
         shared:cache(repo,'auto:live:'+roomId+':'+eventId)}));
     }
     return readers.get(roomId)(room);
@@ -2112,16 +2354,26 @@ function safeText(value){if(typeof value!=='string')fail('TEXT_REQUIRED');const 
  if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(scan)||/(?:\+?60|0)\d[\d -]{7,12}\d/.test(scan))fail('PRIVATE_CONTACT_BLOCKED');
  if(/\b(?:fuck|nigger|porn|casino)\b/i.test(scan))fail('MODERATION_REVIEW_REQUIRED');return text;
 }
-function requireChat(actor,member,now){if(!actor?.id)fail('AUTH_REQUIRED');if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');
- if(!member?.canChat||!['adult_verified','guardian_approved'].includes(member.ageApproval))fail('CHAT_APPROVAL_REQUIRED');
- if(member.bannedUntil==='permanent'||Date.parse(member.bannedUntil||0)>now)fail('USER_BANNED');if(Date.parse(member.mutedUntil||0)>now)fail('USER_MUTED');}
+function chatBlock(actor,member,now=Date.now(),archived=false){
+ if(!actor?.id)return 'AUTH_REQUIRED';
+ if(actor.emailVerified!==true)return 'VERIFIED_ACCOUNT_REQUIRED';
+ if(!member)return 'MEMBER_NOT_FOUND';
+ if(member.bannedUntil==='permanent'||Date.parse(member.bannedUntil)>now)return 'USER_BANNED';
+ if(member.mutedUntil==='permanent'||Date.parse(member.mutedUntil)>now)return 'USER_MUTED';
+ if(archived)return 'ROOM_ARCHIVED';
+ return null;
+}
+function requireChat(actor,member,now,archived=false){
+ const reason=chatBlock(actor,member,now,archived);
+ if(reason)fail(reason);
+}
 function validateMessage(input,emotes=OFFICIAL_EMOTES){
  if(input.kind==='emote'){const e=emotes.find(e=>e.id===input.emoteId&&e.disabled!==true);if(!e)fail('EMOTE_UNAVAILABLE');return{kind:'emote',emoteId:e.id,text:''};}
  if(input.kind!=='text')fail('INVALID_MESSAGE_KIND');return{kind:'text',text:safeText(input.text),emoteId:null};
 }
 function publicMessage(row){return{id:String(row.id),kind:row.kind,text:row.deleted?'[Message removed]':row.text,emoteId:row.deleted?null:row.emoteId,
   displayName:row.displayName,badges:row.badges||[],createdAt:row.createdAt,replyTo:row.replyTo||null,deleted:!!row.deleted,systemKey:row.systemKey||null};}
-return {OFFICIAL_EMOTES,safeText,requireChat,validateMessage,publicMessage};
+return {OFFICIAL_EMOTES,safeText,chatBlock,requireChat,validateMessage,publicMessage};
 })();
 const __ggModule31=(()=>{
 const {gloryState,snapshot,gloryTournamentCommand}=__ggModule18;const {applyPlayerBindings,loadPlayerBindings}=__ggModule29;
@@ -2149,7 +2401,7 @@ async function tournamentCommand(tx,id,actor,command,config,context){
 return {readRawSource,readSource,readCommandChecks,readCommandSource,tournamentCommand};
 })();
 const __ggModule15=(()=>{
-const {stadiumDestination,stadiumTitle}=__ggModule8;const {judgeStaff}=__ggModule13;const {queueCallPush}=__ggModule16;const {hydrateJudges}=__ggModule21;const {checkAccess,isQueueX,publicQueueX}=__ggModule6;const {gloryState}=__ggModule18;const {configureStadiums,projectStadiums,personalCall}=__ggModule9;const {OFFICIAL_EMOTES,requireChat,validateMessage,publicMessage}=__ggModule30;const {readSource,readRawSource,readCommandChecks,readCommandSource,tournamentCommand}=__ggModule31;const {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEntryIds,listPlayerBindings,bindPlayerEntries,canManagePlayerBindings}=__ggModule29;const {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides}=__ggModule27;const {resolveOpenStadium,openStadiumIndex,requireBattleJudge}=__ggModule28;
+const {stadiumDestination,stadiumTitle}=__ggModule8;const {judgeStaff}=__ggModule13;const {queueCallPush}=__ggModule16;const {hydrateJudges}=__ggModule21;const {checkAccess,isQueueX,publicQueueX}=__ggModule6;const {gloryState}=__ggModule18;const {configureStadiums,projectStadiums,personalCall}=__ggModule9;const {OFFICIAL_EMOTES,chatBlock,requireChat,validateMessage,publicMessage}=__ggModule30;const {readSource,readRawSource,readCommandChecks,readCommandSource,tournamentCommand}=__ggModule31;const {observeVerifiedPlayers,loadPlayerBindings,applyPlayerBindings,personalEntryIds,listPlayerBindings,bindPlayerEntries,canManagePlayerBindings}=__ggModule29;const {applyBattleCommand,battleScores,publicBattle,hasAdministrativeResult,physicalSides}=__ggModule27;const {resolveOpenStadium,openStadiumIndex,requireBattleJudge}=__ggModule28;
 const fail=code=>{throw Error(code);};
 function staff(actor,roles=['owner','admin','mc']){if(!actor?.id)fail('AUTH_REQUIRED');if(!judgeStaff(actor)||!roles.includes(actor.role))fail('STAFF_MFA_REQUIRED');}
 const cleanId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
@@ -2318,7 +2570,7 @@ function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}
   await observeVerifiedPlayers(tx,id,actor);
   if(actor?.id&&!m){
    const entries=actor.preview===true?source.entries.filter(e=>actor.playerIds?.includes(e.playerId)).map(e=>e.id):personalEntryIds(rawSource,actor,bindings);
-   m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:entries,canChat:false,ageApproval:'unknown'};
+   m={displayName:actor.displayName,synthetic:actor.preview===true,entryIds:entries};
    await tx.query('INSERT INTO br_members VALUES($1,$2,$3) ON CONFLICT(room_id,account_id) DO NOTHING',[id,actor.id,JSON.stringify(m)]);
   }else if(actor?.id&&actor.preview!==true&&m){
    const fresh=personalEntryIds(rawSource,actor,bindings);
@@ -2340,9 +2592,10 @@ function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}
   const groups=[...new Set(source.matches.map(matchGroup))],selectedGroup=groups.includes(String(input.competitionGroup))?String(input.competitionGroup):source.phase?.startsWith('final')&&groups.includes('final')?'final':groups[0]||'A';
   const competitionOffset=Number(input.competitionOffset||0);if(!Number.isSafeInteger(competitionOffset)||competitionOffset<0)fail('INVALID_CURSOR');
   const groupMatches=source.matches.filter(match=>matchGroup(match)===selectedGroup);
+  const block=chatBlock(actor,m,Date.now(),r.config.archived);
   const out={id,title:source.title,live:ready,archived:r.config.archived===true,phase:source.phase||source.status,round:source.round,rounds:source.rounds,online,onlineMetric:'active room identities in last 75 seconds',revision:String(r.revision),sourceRevision:source.revision,
    stadiums:projectStadiums(r.config,source,entryIds),myCalls:personalCall(r.config,source,entryIds),messages:messages.map(x=>publicMessage({id:x.id,...x.record})),emotes:OFFICIAL_EMOTES,
-   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:!!m?.canChat&&['adult_verified','guardian_approved'].includes(m.ageApproval)&&!(Date.parse(m.mutedUntil||0)>Date.now())&&m.bannedUntil!=='permanent'&&!(Date.parse(m.bannedUntil||0)>Date.now()),staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
+   viewer:actor?{displayName:actor.displayName,role:actor.role,accountId:actor.id,entryIds:[...entryIds],canChat:block===null,chatBlock:block,staff:judgeStaff(actor)&&['owner','admin','mc','judge','head_judge'].includes(actor.role)}:null};
   out.competition={groups,selectedGroup,phase:source.phase||source.status,format:source.format||'swiss',swissRounds:source.rounds,matches:groupMatches.slice(competitionOffset,competitionOffset+256).map(match=>projectMatch(match)),totalMatches:groupMatches.length,offset:competitionOffset,hasMore:competitionOffset+256<groupMatches.length};
   
   
@@ -2378,12 +2631,12 @@ function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}
   if(!/^[0-9a-f-]{36}$/i.test(input.requestId||''))fail('INVALID_REQUEST_ID');
   const hash=createHash('sha256').update(JSON.stringify(command)).digest('hex');
   
-  if(command.type==='send')requireChat(actor,m,now);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='player_binding'?['owner','admin','head_judge']:command.type==='source'?['owner','admin','mc','judge','head_judge']:['owner','admin','mc']);
+  if(command.type==='send')requireChat(actor,m,now,config.archived);else if(command.type==='report'){if(!actor.emailVerified)fail('VERIFIED_ACCOUNT_REQUIRED');}else staff(actor,command.type==='player_binding'?['owner','admin','head_judge']:command.type==='source'?['owner','admin','mc','judge','head_judge']:['owner','admin','mc']);
   if(command.type==='player_binding'&&!canManagePlayerBindings(actor))fail('PLAYER_BINDING_STAFF_REQUIRED');
   const previous=(await tx.query('SELECT fingerprint,result FROM br_receipts WHERE room_id=$1 AND actor_id=$2 AND request_id=$3',[id,actor.id,input.requestId])).rows[0];
   if(previous){if(previous.fingerprint!==hash)fail('REQUEST_ID_REUSED');return previous.result;}
   if(command.type==='send'){
-   if(config.archived)fail('ROOM_ARCHIVED');const data=validateMessage(command),last=(await tx.query('SELECT record,created_at FROM br_messages WHERE room_id=$1 AND author_id=$2 ORDER BY id DESC LIMIT 1',[id,actor.id])).rows[0];
+   const data=validateMessage(command),last=(await tx.query('SELECT record,created_at FROM br_messages WHERE room_id=$1 AND author_id=$2 ORDER BY id DESC LIMIT 1',[id,actor.id])).rows[0];
    if(last){if(now-Date.parse(last.created_at)<Math.max(1,config.slowModeSeconds)*1000)fail('SLOW_MODE');if(now-Date.parse(last.created_at)<60000&&last.record.text===data.text&&last.record.emoteId===data.emoteId)fail('DUPLICATE_MESSAGE');}
    let replyTo=null;if(command.replyTo){if(!/^\d{1,18}$/.test(command.replyTo))fail('INVALID_REPLY');if(!(await tx.query('SELECT id FROM br_messages WHERE room_id=$1 AND id=$2',[id,command.replyTo])).rows.length)fail('REPLY_NOT_FOUND');replyTo=command.replyTo;}
    const record={...data,displayName:m.displayName,badges:m.staffBadge?[m.staffBadge]:[],createdAt:new Date().toISOString(),replyTo,obsApproved:data.kind==='emote'&&OFFICIAL_EMOTES.find(e=>e.id===data.emoteId)?.obsSafe===true};
@@ -2421,8 +2674,7 @@ function roomService(repo,{allowAuthenticatedPreview=false,synchronizer=null}={}
     await tx.query('UPDATE br_messages SET record=$1 WHERE room_id=$2 AND id=$3',[JSON.stringify(target.record),id,String(command.messageId)]);
    }else if(command.type==='member'){
     staff(actor,['owner','admin']);const target=(await tx.query('SELECT profile FROM br_members WHERE room_id=$1 AND account_id=$2 FOR UPDATE',[id,command.accountId])).rows[0];if(!target)fail('MEMBER_NOT_FOUND');
-    if(command.action==='approve_chat'){if(!['adult_verified','guardian_approved'].includes(command.ageApproval)||command.confirmed!==true)fail('AGE_APPROVAL_CONFIRMATION_REQUIRED');target.profile.canChat=true;target.profile.ageApproval=command.ageApproval;target.profile.approvedBy=actor.id;target.profile.approvedAt=new Date().toISOString();}
-    else if(command.action==='mute')target.profile.mutedUntil=new Date(now+10*60000).toISOString();else if(command.action==='ban')target.profile.bannedUntil=command.permanent?'permanent':new Date(now+60*60000).toISOString();else if(command.action==='unmute'){target.profile.mutedUntil=null;target.profile.bannedUntil=null;}else fail('INVALID_MEMBER_ACTION');
+    if(command.action==='mute')target.profile.mutedUntil=new Date(now+10*60000).toISOString();else if(command.action==='ban')target.profile.bannedUntil=command.permanent?'permanent':new Date(now+60*60000).toISOString();else if(command.action==='unmute'){target.profile.mutedUntil=null;target.profile.bannedUntil=null;}else fail('INVALID_MEMBER_ACTION');
     await tx.query('UPDATE br_members SET profile=$1 WHERE room_id=$2 AND account_id=$3',[JSON.stringify(target.profile),id,command.accountId]);
    }else if(command.type==='settings'){
     staff(actor,['owner','admin']);if(command.slowModeSeconds!==undefined){if(!Number.isInteger(command.slowModeSeconds)||command.slowModeSeconds<1||command.slowModeSeconds>300)fail('INVALID_SLOW_MODE');config.slowModeSeconds=command.slowModeSeconds;}

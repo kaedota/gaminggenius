@@ -35,6 +35,8 @@ function mount() {
   const button = main.querySelector('#register');
   const status = main.querySelector('#entry-status');
   const cards = main.querySelectorAll('.mega-session');
+  let sessions = [];
+  const instructions = main.querySelectorAll('.mega-entry small, .mega-cutoff, #schedule .mega-intro');
   const dialog = main.querySelector('.mega-zoom');
   if (dialog?.showModal) {
     main.querySelectorAll('.mega-display a').forEach(link => {
@@ -89,10 +91,30 @@ function mount() {
     };
     set(status, messages[state.registration]);
     const closed = now >= closeAt;
+    instructions.forEach(el => { if (el.hidden !== closed) el.hidden = closed; });
     cards.forEach((card, index) => {
+      const match = sessions[index];
+      const live = match?.status === 'live';
+      const show = match && now >= closeAt && now < nextDay;
+      const caption = card.querySelector('.mega-slots span');
+      const value = card.querySelector('.mega-slots strong');
+      card.toggleAttribute('data-match-live', Boolean(show && live));
+      if (show) {
+        card.removeAttribute('data-full');
+        set(caption, text('Glory Go','比赛现场'));
+        let link = value.querySelector('a');
+        if (!link) {
+          link = document.createElement('a');
+          value.replaceChildren(link);
+        }
+        if (link.getAttribute('href') !== match.href) link.href = match.href;
+        set(link, live ? text('Live scores ↗','实时比分 ↗') : text('Results ↗','查看赛果 ↗'));
+        return;
+      }
+      set(caption, text('Online entry','线上报名'));
       const open = available?.[index];
       card.toggleAttribute('data-full', closed || open === false);
-      set(card.querySelector('.mega-slots strong'), closed ? text('Closed', '已截止')
+      set(value, closed ? text('Closed', '已截止')
         : open == null ? text('Check form', '请查看表单')
         : open ? text('Open', '可报名') : messages.full);
     });
@@ -131,6 +153,12 @@ function mount() {
     if (button.hidden) event.preventDefault();
   });
   language();
+  const strip = main.querySelector('[data-gg-matches="mega"]');
+  if (strip && Date.now() < nextDay) {
+    import('./glorygo/now.mjs?v=20261226-matchday').then(({mountMatches}) => {
+      mountMatches(strip, rows => { sessions = rows; updateTime(); });
+    }).catch(() => { strip.hidden = true; });
+  }
   new MutationObserver(language).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
   window.addEventListener('pageshow', () => { updateTime(); refresh(); });
   document.addEventListener('visibilitychange', () => { updateTime(); refresh(); });

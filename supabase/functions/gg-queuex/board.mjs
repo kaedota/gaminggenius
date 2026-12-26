@@ -3,8 +3,13 @@ import {progressFormat, progressMatch, progressBoard} from './progress.mjs';
 // One operator-selected event per broadcast. Never take a URL or event ID from the viewer.
 const label = value => typeof value === 'string' ? value : '';
 const number = value => Number.isSafeInteger(value) ? value : null;
-export function publicEvent(data, eventId) {
-  if (!data || data.id !== eventId || data.visibility !== 'public' ||
+export function publicEvent(data, eventId, ggSpectators = false) {
+  // An entry code gates registration. Only the verified GG host may relay
+  // a started code-required event. Never return codes, sign-up data or links.
+  const coded = ggSpectators && data?.visibility === 'code_required' &&
+    ['live','completed'].includes(data.status) && !data.test && !data.is_test && !data.isTest &&
+    (data.mode == null || data.mode === 'live');
+  if (!data || data.id !== eventId || (!coded && data.visibility !== 'public') ||
       !['live', 'upcoming', 'completed'].includes(data.status) || !label(data.name)) return null;
   let url;
   try { url = new URL(data.url); } catch { return null; }
@@ -15,7 +20,7 @@ export function publicEvent(data, eventId) {
     ? {entries:data.players_count, capacity:number(data.capacity) > 0 ? data.capacity : null} : {};
   if (data.status === 'upcoming' && ['open','not_open','closed'].includes(data.registration))
     signup.registration = data.registration;
-  return {id: eventId, name: data.name, status: data.status, url: url.href, ...signup,
+  return {id: eventId, name: data.name, status: data.status, ...(coded ? {} : {url:url.href}), ...signup,
     start: Number.isFinite(Date.parse(data.starts_at)) ? data.starts_at : null};
 }
 
@@ -34,15 +39,15 @@ function preStart(data) {
   return stadiums.length ? {stadiums, count:null, waiting:[]} : null;
 }
 
-const publicFixture = (value,eventId) =>
+const publicFixture = (value,eventId,showCoded) =>
   (value?.event_id==null || value.event_id===eventId) &&
   (value?.event_status==null || ['live','completed'].includes(value.event_status)) &&
-  (value?.visibility==null || value.visibility==='public');
+  (value?.visibility==null || value.visibility==='public' || (showCoded && value.visibility==='code_required'));
 
-function queue(data,eventId,withProgress) {
+function queue(data,eventId,withProgress,showCoded) {
   if (data?.event_status !== 'live' || !Array.isArray(data.stadiums) ||
-      !Array.isArray(data.waiting) || !publicFixture(data,eventId)) return null;
-  const eligible=m=>validMatch(m,eventId) && publicFixture(m,eventId);
+      !Array.isArray(data.waiting) || !publicFixture(data,eventId,showCoded)) return null;
+  const eligible=m=>validMatch(m,eventId) && publicFixture(m,eventId,showCoded);
   const stadiums=data.stadiums.filter(s=>['playing','called','open'].includes(s?.state) &&
     (!withProgress || (safe(s.name) && (s.state==='open' ? s.match==null : eligible(s.match)))));
   const waiting=withProgress ? data.waiting.filter(w=>eligible(w?.match)) : data.waiting;
@@ -169,17 +174,17 @@ function mergeLive(snapshot,active,finals) {
 
 // The official unpaged bracket carries each round once. Keep the same bounds
 // as the cursor feed and retain any more specific per-match round information.
-function bracketSnapshot(result,eventId) {
-  if (!publicFixture(result,eventId)) return {blocked:true};
+function bracketSnapshot(result,eventId,showCoded) {
+  if (!publicFixture(result,eventId,showCoded)) return {blocked:true};
   if (!result?.event_status || !Array.isArray(result.data)) return null;
   const data=[];
   let partial=result.data.length>800;
   outer: for (const round of result.data.slice(0,800)) {
-    if (!publicFixture(round,eventId)) return {blocked:true};
+    if (!publicFixture(round,eventId,showCoded)) return {blocked:true};
     if (!Array.isArray(round?.matches)) return null;
     for (const match of round.matches) {
       if (data.length===800) { partial=true; break outer; }
-      if (!publicFixture(match,eventId)) return {blocked:true};
+      if (!publicFixture(match,eventId,showCoded)) return {blocked:true};
       data.push({...match,round:{
         number:number(match?.round?.number) ?? number(match?.round) ?? number(round.number),
         label:label(match?.round?.label) || label(round.label)
@@ -194,12 +199,12 @@ function bracketSnapshot(result,eventId) {
 // One snapshot feeds the bracket, confirmed results and faster score checks.
 // A cursor is used only to construct the next GET. Never checkpoint it or any
 // unprojected matches. A truncated snapshot cannot promote calls on the floor.
-async function progressFeed(read,eventId,confirmed,preferBracket) {
+async function progressFeed(read,eventId,confirmed,preferBracket,showCoded) {
   const signal=AbortSignal.timeout(3000);
   const unique=new Map(), seen=new Set();
   let bracket=null;
   if (preferBracket) {
-    try { bracket=bracketSnapshot(await read('/bracket',signal),eventId); }
+    try { bracket=bracketSnapshot(await read('/bracket',signal),eventId,showCoded); }
     catch { /* Unsupported endpoints use /matches within the same timeout and rate limit. */ }
     if (bracket?.blocked) return {blocked:true};
   }
@@ -210,12 +215,12 @@ async function progressFeed(read,eventId,confirmed,preferBracket) {
       const path='/matches?limit=100'+(cursor ? '&cursor='+encodeURIComponent(cursor) : '');
       result=bracket ?? await read(path,signal);
     } catch { partial=true; break; }
-    if (!bracket && (!validPage(result,eventId) || !publicFixture(result,eventId))) {
+    if (!bracket && (!validPage(result,eventId) || !publicFixture(result,eventId,showCoded))) {
       partial=true;
       break;
     }
     for (const m of result.data) {
-      const row=publicFixture(m,eventId) && progressMatch(m,eventId);
+      const row=publicFixture(m,eventId,showCoded) && progressMatch(m,eventId);
       if (!row) { partial=true; continue; }
       const previous=unique.get(row.matchId);
       if (previous) {
@@ -261,7 +266,7 @@ async function progressFeed(read,eventId,confirmed,preferBracket) {
     paginated:seen.size>0,active:partial ? [] : activeRows(raw,eventId)};
 }
 
-export function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null, withProgress = false}) {
+export function createBoard({key, eventId, request = fetch, now = Date.now, fastMatches = true, checkpoint = null, withProgress = false, ggSpectators = false}) {
   const configured = /^qx_(test|live)_[A-Za-z0-9_-]+$/.test(key) && /^evt_[A-Za-z0-9_-]+$/.test(eventId);
   const cache = new Map();
   let retryAt = 0, firstLive, paginated=false, format;
@@ -341,7 +346,7 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
   // Viewers joining mid-cycle should wait only for the remainder of the shared cache.
   const refreshAfter = path => Math.max(0, Math.min(15000, (cache.get(path)?.until ?? Infinity) - now()));
   const currentEvent = () => configured ? get('', eventTtl, r => {
-    const event=publicEvent(r.data,eventId);
+    const event=publicEvent(r.data,eventId,ggSpectators && !test);
     if (withProgress) format=event && event.status!=='upcoming' ? progressFormat(r.data) : undefined;
     const n=number(r.data?.players_count);
     if (fastMatches && event?.status==='live' && n>=2 && n<=32) small.add(event);
@@ -363,10 +368,10 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
       return activeRows(result.data,eventId);
     }).catch(()=>[]);
   }
-  function fixtures(path,live,fast) {
+  function fixtures(path,live,fast,showCoded) {
     if (fast && now()<firstLive+5000) return null;
     return cached(path, feed=>!live ? 60000 : fast && !feed.paginated ? 10000 : 15000, async()=>{
-      const feed=await progressFeed(read,eventId,confirmed,format?.bracket);
+      const feed=await progressFeed(read,eventId,confirmed,format?.bracket,showCoded);
       if (feed.paginated) paginated=true;
       return feed;
     }).catch(()=>null);
@@ -391,14 +396,15 @@ export function createBoard({key, eventId, request = fetch, now = Date.now, fast
         return reply({test, event, floor, table:null, refreshAfterMs:refreshAfter('')});
       }
       const live = event.status === 'live';
+      const showCoded = ggSpectators && !test && !event.url;
       const fast=small.has(event) && !paginated;
       if (fast) firstLive ??= now();
       const finals=()=>cached('results',live ? 15000 : 60000,()=>completedResults(read,eventId)).catch(()=>[]);
       const feedPath=live ? 'fixtures-live' : 'fixtures-final';
       const [snapshot, table, matches] = await Promise.all([
-        live ? get('/queue',15000,r=>queue(r.data,eventId,withProgress)).catch(()=>null) : null,
+        live ? get('/queue',15000,r=>queue(r.data,eventId,withProgress,showCoded)).catch(()=>null) : null,
         get('/standings',live ? 15000 : 60000,standings).catch(()=>null),
-        withProgress ? fixtures(feedPath,live,fast) : fast ? liveMatches() : finals()
+        withProgress ? fixtures(feedPath,live,fast,showCoded) : fast ? liveMatches() : finals()
       ]);
       if (withProgress && matches?.blocked) return reply({event:null});
       let floor=snapshot?.floor ?? null, results, refreshAfterMs;
