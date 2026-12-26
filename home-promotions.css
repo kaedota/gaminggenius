@@ -50,6 +50,15 @@
 #home .hero-copy :focus-visible{outline:2px solid white;outline-offset:4px}
 #home .promo-zh,html:lang(zh) #home .promo-en{display:none}
 html:lang(zh) #home .promo-zh{display:inline}
+#home.birthday-active .mea-feature{display:block;margin:0}
+#home.birthday-active .hero-media:has(.promo-entry-full){align-self:center}
+#home.birthday-active .mega-bar{border-top:0;padding-top:0}
+#home.birthday-active .mega-bar .hero-actions{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:14px}
+#home.birthday-active .hero-copy>.mega-bar{display:none}
+@media(max-width:1100px){
+  #home.birthday-active .hero-copy>.mega-bar{display:flex;margin-top:14px}
+  #home.birthday-active .hero-media>.mega-bar{display:none}
+}
 @media(max-width:640px){
   #home .mega-meta,#home .mega-bar .hero-actions{width:100%;justify-content:center}
   #home .mega-bar .button{padding:10px 8px;letter-spacing:.03em;flex:auto}

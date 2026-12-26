@@ -14,16 +14,71 @@ export function promotionSlides(today = malaysiaDate()) {
   }];
 }
 
-// A single campaign has no carousel controls. Keep the static hero for fast first paint.
+// Keep the normal homepage as the static fallback. Only request artwork on the celebration day.
+const birthdayEnd = Date.parse('2026-12-28T00:00:00+08:00');
+function showBirthday(host, fallback) {
+  const hero = host.closest('#home');
+  const side = hero.querySelector('.hero-media');
+  const title = make('h1', 'visually-hidden', 'Happy Birthday, Mea!');
+  const picture = make('picture', 'mea-feature');
+  const phone = make('source');
+  phone.media = '(max-width: 640px)';
+  phone.width = 1280;
+  phone.height = 1074;
+  const image = make('img', 'mega-key-art');
+  image.width = 1280;
+  image.height = 988;
+  image.fetchPriority = 'high';
+  picture.append(phone, image);
+  let language;
+  function localize() {
+    const lang = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
+    if (language === lang) return;
+    language = lang;
+    const path = 'assets/home/20261227/' + lang;
+    phone.srcset = path + '-mobile.jpg';
+    image.alt = lang === 'zh'
+      ? 'Happy Birthday, Mea! · 2026 年 12 月 27 日 · 星期日 · Gaming Genius · 给小小赛车手 Mea · 愿每个弯道都藏着惊喜，每次冲线都有好朋友陪你！'
+      : 'Happy Birthday, Mea! · Sunday, 27 December 2026 · Gaming Genius · To our little racer, Mea · May you find joy at every turn and friends at every finish line!';
+    image.src = path + '.jpg';
+  }
+  localize();
+  const observer = new MutationObserver(localize);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  const actions = fallback.querySelector('.hero-actions').cloneNode(true);
+  actions.querySelector('.red').classList.replace('red', 'mega-action');
+  const bar = make('div', 'mega-bar');
+  bar.append(actions);
+  const sideBar = bar.cloneNode(true);
+  hero.classList.add('birthday-active');
+  host.replaceChildren(title, picture, bar);
+  side.append(sideBar);
+  return () => {
+    observer.disconnect();
+    sideBar.remove();
+    hero.classList.remove('birthday-active');
+  };
+}
+
 function initFeature(host, today) {
-  const fallback = host.querySelector('template');
-  let expiry;
+  const fallback = host.querySelector('template')?.content || host.querySelector('.hero-placeholder');
+  let expiry, clearBirthday;
   function refresh(day) {
     clearTimeout(expiry);
+    const remainingBirthday = birthdayEnd - Date.now();
+    if (day === '2026-12-27' && remainingBirthday > 0 && fallback?.querySelector('.hero-actions .red')) {
+      if (!clearBirthday) clearBirthday = showBirthday(host, fallback);
+      expiry = setTimeout(resume, Math.min(remainingBirthday, 86400000));
+      return;
+    }
+    if (clearBirthday) {
+      clearBirthday();
+      clearBirthday = null;
+    }
     const [slide] = promotionSlides(day);
     if (!slide) {
-      if (fallback) host.replaceChildren(fallback.content.cloneNode(true));
-      else showLegacyHero(host);
+      if (!fallback) showLegacyHero(host);
+      else if (fallback.parentNode !== host) host.replaceChildren(fallback.cloneNode(true));
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('pageshow', resume);
       return;
