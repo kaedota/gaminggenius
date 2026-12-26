@@ -164,7 +164,7 @@ export function attachQX() {
 
 // Reuse the active room's renderer, including its visibility and search rules.
 function mobileRoom(shell, board, chat) {
-  const mq = matchMedia('(max-width: 760px)');
+
   const hero = document.createElement('div');
   hero.className = 'gg-hero';
   hero.innerHTML = `<div class="gg-track" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -192,8 +192,41 @@ function mobileRoom(shell, board, chat) {
     card.scrollIntoView({block:'center'});
     card.animate?.([{outline:'2px solid #ffcb57'},{outline:'2px solid transparent'}],1200);
   }
-  select.onchange = () => { jump(cards()[select.selectedIndex - 1]); select.selectedIndex = 0; };
-  mine.onclick = () => jump(cards().find(c => c.dataset.mine === 'true'));
+  const zh = document.documentElement.lang.startsWith('zh');
+  const filters = document.createElement('div');
+  filters.className = 'gg-filters';
+  const podium = document.createElement('div');
+  podium.className = 'gg-podium';
+  const states = ['all','playing','called','open'];
+  const labels = zh ? ['全部','比赛中','已叫号','空闲'] : ['All','Live','Called','Open'];
+  let selected = 'all', snapshot = null;
+  const chips = states.map(key => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.onclick = () => { selected = key; sync(); };
+    filters.append(button);
+    return button;
+  });
+  const visibleCards = () => cards().filter(c => !c.hidden);
+  function showPodium(enabled) {
+    const table = snapshot?.table;
+    const rows = enabled && table?.final === true && Array.isArray(table.rows)
+      ? table.rows.filter(r => [1,2,3].includes(r.rank) && r.player) : [];
+    podium.replaceChildren();
+    for (const rank of [2,1,3]) {
+      const winners = rows.filter(r => r.rank === rank);
+      if (!winners.length) continue;
+      const tile = document.createElement('div');
+      const place = document.createElement('b');
+      place.textContent = '#' + rank;
+      tile.dataset.rank = String(rank);
+      tile.append(place,document.createTextNode(winners.map(r => r.player).join(' / ')));
+      podium.append(tile);
+    }
+    podium.hidden = !rows.length;
+  }
+  select.onchange = () => { jump(visibleCards()[select.selectedIndex - 1]); select.selectedIndex = 0; };
+  mine.onclick = () => jump(visibleCards().find(c => c.dataset.mine === 'true'));
   const buttons = ['Live','Swiss','Top Cut','Standings','Chat'].map((name,i) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -223,7 +256,23 @@ function mobileRoom(shell, board, chat) {
       b.disabled = i !== 4 && (locked ? i !== 0 : list[target].hidden);
       b.setAttribute('aria-pressed',String(chatting ? i === 4 : locked || active === 1 ? i === 0 : target === active));
     });
-    const rows = cards();
+    const all = cards();
+    const live = !locked && active === 0 && snapshot?.event?.status === 'live';
+    filters.hidden = !live || !all.length;
+    if (!live) selected = 'all';
+    if (!all.some(c => c.dataset.status === selected)) selected = 'all';
+    chips.forEach((b,i) => {
+      const key = states[i];
+      const count = key === 'all' ? all.length : all.filter(c => c.dataset.status === key).length;
+      b.textContent = labels[i] + ' ' + count;
+      b.setAttribute('aria-pressed',String(selected === key));
+
+    });
+
+    all.forEach(c => { c.hidden = selected !== 'all' && c.dataset.status !== selected; });
+    const rows = visibleCards();
+    showPodium(!locked && active === 4 && snapshot?.event?.status === 'completed'
+      && !board.querySelector('.qxf-search').value.trim() && board.querySelector('.qxf-table'));
     tools.hidden = active !== 0 || !rows.length || locked;
     mine.hidden = !rows.some(c => c.dataset.mine === 'true');
     const names = rows.map(c => c.querySelector('.qxf-line b').textContent);
@@ -232,13 +281,14 @@ function mobileRoom(shell, board, chat) {
       signature = next;
       select.replaceChildren(new Option('Stadiums · '+names.length+' ↓',''),...names.map(n => new Option(n)));
     }
-    if (!tools.isConnected) board.querySelector('.qxf-content').before(tools);
+    if (!tools.isConnected) board.querySelector('.qxf-content').before(filters,tools,podium);
   }
   board.addEventListener('click',e => { if (e.target.closest('.qxf-tab')) sync(); });
-  board.addEventListener('input',sync);
+  board.addEventListener('input',() => { selected = 'all'; sync(); });
   return model => {
+    snapshot = model;
     const key = model?.event?.id || model?.event?.name;
-    if (key && key !== lastEvent) { chatting = false; lastEvent = key; }
-    if (mq.matches || lastEvent) sync();
+    if (key && key !== lastEvent) { selected = 'all'; chatting = false; lastEvent = key; }
+    sync();
   };
 }
