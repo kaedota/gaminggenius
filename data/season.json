@@ -347,6 +347,14 @@
       "participants": 47,
       "slots": 86,
       "resultsVerifiedAt": "2026-12-27"
+    },
+    "weekly-1229": {
+      "title": "Beyblade X · G3 Tournament",
+      "multiplier": 1,
+      "topCutSize": null,
+      "scoringMode": "final-event",
+      "eligible": true,
+      "discipline": "beyblade"
     }
   },
   "results": [

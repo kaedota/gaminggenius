@@ -45,6 +45,7 @@ Edit `data/events.json`. Each record includes ID, category, dates, venue, copy, 
 - Little Racers I: 28 September 2025; II: 23–24 and 30–31 May 2026.
 - Centro Beyblade's exact date is still unconfirmed.
 - Slots/capacities and advertised prizes must not be described as actual turnout or paid results.
+- For Tuesday Beyblade weeklies, update `data/events.json` and `data/season.json` together. Season 01 uses GG Ranking · Regular Points ×1 for these events unless GG announces an exception. Include the bilingual points label even when the poster omits it. Record eligibility and the multiplier under the same event ID, leaving an unconfirmed `topCutSize` as `null`. Run `node --test tests/season.test.js` and check the live badge. Only record player points after results are confirmed.
 - Share an event with `#event/<event-id>` appended to the site URL.
 - To add upcoming registration, set `registrationUrl`. Expired events do not display registration buttons automatically.
 

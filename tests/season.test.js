@@ -9,8 +9,23 @@ test('the archive keeps season badges for the designated events', () => {
  assert.equal(badge('halloween'),'FIRST GG RANKING EVENT\nSEASON 01 · REGULAR POINTS ×1');
  assert.equal(badge('elmina'),'SEASON 01 · DOUBLE POINTS ×2');
  assert.equal(badge('year-end-mega-battle-20261226'),'SEASON 01 · DOUBLE POINTS ×2');
+ assert.equal(badge('weekly-1229'),'SEASON 01 · REGULAR POINTS ×1');
  assert.equal(rankingEventLabel({...tagged[0],category:'tcg'},c),'');
  assert.equal(rankingEventLabel({...tagged[0],startDate:'2026-10-01'},c),'');
+});
+test('published Tuesday Beyblade weeklies have an explicit GG Ranking decision', () => {
+ for (const event of events) {
+  if (event.kind !== 'weekly' || event.category !== 'beyblade' || event.public === false) continue;
+  if (event.status && event.status !== 'confirmed') continue;
+  if (!event.startDate || event.startDate < c.startDate || (event.endDate || event.startDate) > c.endDate) continue;
+  if (new Date(event.startDate + 'T00:00:00Z').getUTCDay() !== 2) continue;
+  const settings = c.events[event.id];
+  assert.equal(typeof settings?.eligible, 'boolean', event.id + ' needs a GG Ranking decision in data/season.json');
+  if (!settings.eligible) continue;
+  assert.equal(settings.discipline, 'beyblade', event.id);
+  assert.ok([1, 2].includes(settings.multiplier), event.id + ' needs a points multiplier');
+  assert.ok(rankingEventLabel(event, c), event.id + ' is missing its ranking badge');
+ }
 });
 test('home links to GG Rankings and leaves player search to the separate page', () => {
  const home = readFileSync(new URL('../index.html',import.meta.url),'utf8');
