@@ -216,7 +216,9 @@ for(const p of window.GGPartners||[]){
 }
 
 function followPlayerLink(){
- const code=location.hash.match(/^#player-(GG-\d+)$/i)?.[1].toUpperCase();
+ let code=location.hash.match(/^#player-(GG-\d+)$/i)?.[1].toUpperCase();
+ if(code==='GG-0144')code='GG-0365';
+ if(code==='GG-0146')code='GG-0364';
  if(code && gg.index.has(code))profile(gg.index.get(code));
  else if(modal.open)modal.close();
 }

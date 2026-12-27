@@ -2399,7 +2399,7 @@
     {
       "event_id": "elmina-session-3",
       "date": "2026-11-07",
-      "player_id": "GG-0144",
+      "player_id": "GG-0365",
       "display_name": "MJ",
       "placement": null,
       "participants": 68,
@@ -2411,7 +2411,7 @@
     {
       "event_id": "elmina-session-4",
       "date": "2026-11-08",
-      "player_id": "GG-0144",
+      "player_id": "GG-0365",
       "display_name": "MJ",
       "placement": null,
       "participants": 88,
@@ -2423,7 +2423,7 @@
     {
       "event_id": "elmina-session-5",
       "date": "2026-11-08",
-      "player_id": "GG-0144",
+      "player_id": "GG-0365",
       "display_name": "MJ",
       "placement": null,
       "participants": 114,
@@ -2615,7 +2615,7 @@
     {
       "event_id": "elmina-session-3",
       "date": "2026-11-07",
-      "player_id": "GG-0146",
+      "player_id": "GG-0364",
       "display_name": "YP",
       "placement": null,
       "participants": 68,
@@ -2627,7 +2627,7 @@
     {
       "event_id": "elmina-session-4",
       "date": "2026-11-08",
-      "player_id": "GG-0146",
+      "player_id": "GG-0364",
       "display_name": "YP",
       "placement": null,
       "participants": 88,
@@ -2639,7 +2639,7 @@
     {
       "event_id": "elmina-session-5",
       "date": "2026-11-08",
-      "player_id": "GG-0146",
+      "player_id": "GG-0364",
       "display_name": "YP",
       "placement": null,
       "participants": 114,
@@ -10487,7 +10487,7 @@
     {
       "season_id": "season-01",
       "event_id": "year-end-mega-battle-20261226",
-      "player_id": "GG-0144",
+      "player_id": "GG-0365",
       "display_name": "MJ",
       "date": "2026-12-26",
       "attendance": "attended",
@@ -10691,7 +10691,7 @@
     {
       "season_id": "season-01",
       "event_id": "year-end-mega-battle-20261226",
-      "player_id": "GG-0146",
+      "player_id": "GG-0364",
       "display_name": "YP",
       "date": "2026-12-26",
       "attendance": "attended",
