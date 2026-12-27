@@ -30,7 +30,7 @@ function safeLink(url, text, className = 'button outline') {
   }
   return a;
 }
-// A weekly promo appears next to the upcoming poster and below the weekly poster.
+// Show promos beside the upcoming poster and below the full poster in the event dialog.
 function battlePreview(event) {
   return event.kind === 'weekly' && event.videos?.find(film => film.battlePreview);
 }
@@ -54,12 +54,10 @@ function battlePlayer(film) {
   const link = safeLink(film.src, 'Open video ↗ / 打开视频', 'battle-fallback');
   link.hidden = true;
   function showPreview() {
-    frame.classList.remove('watching');
     video.controls = false;
     play.hidden = false;
   }
   play.addEventListener('click', () => {
-    frame.classList.add('watching');
     play.hidden = true;
     video.controls = true;
     video.focus({preventScroll:true});
@@ -216,10 +214,7 @@ function eventCard(event) {
   const title = el('h3', undefined, 'event-title');
   const button = el('button', event.title); button.addEventListener('click', () => openEvent(event)); title.append(button);
   copy.append(meta, title, el('p', event.venue, 'event-venue')); appendRankingTag(copy,event);
-  const preview = battlePreview(event);
-  article.append(art);
-  if (preview) article.append(battlePlayer(preview));
-  article.append(copy);
+  article.append(art, copy);
   return article;
 }
 function renderArchive() {
