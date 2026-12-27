@@ -939,5 +939,22 @@
         "alt": "Year-End Mega Battle · Podium prizes including Blue Aero Pegasus BX53 for second place"
       }
     ]
+  },
+  {
+    "id": "weekly-1229",
+    "title": "Beyblade X · G3 Tournament",
+    "category": "beyblade",
+    "startDate": "2026-12-29",
+    "endDate": "2026-12-29",
+    "dateLabel": "29 DEC 2026",
+    "venue": "Gaming Genius Station",
+    "description": "Tuesday, 29 December · Registration 7:30 PM · Battle starts 8:30 PM. RM18 per slot with a free drink.\n\n12 月 29 日（星期二）晚上 7:30 报到，8:30 开赛。每个名额 RM18，送一杯饮料。",
+    "details": "1st 冠军 — CX-00 Bahamut Blitz Metal Coat Black + G3 Gold Blade / Perseus Dark B.\n2nd–5th 第 2 至 5 名 — CX-20 Customize Set C.\n2nd bonus 亚军加奖 — G3 Gold Bit Wedge.\n3rd bonus 季军加奖 — G3 Gold Ratchet 6-80.\n6th–8th 第 6 至 8 名 — GG One-Time Entry Pass（GG 单次参赛券）。",
+    "featured": false,
+    "registrationUrl": null,
+    "kind": "weekly",
+    "time": "8:30 PM",
+    "poster": "assets/posters/gg-g3-20261229.png",
+    "thumbnail": "assets/posters/gg-g3-20261229-thumb.jpg"
   }
 ]
