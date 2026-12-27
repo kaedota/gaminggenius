@@ -30,6 +30,58 @@ function safeLink(url, text, className = 'button outline') {
   }
   return a;
 }
+// A weekly promo appears next to the upcoming poster and below the weekly poster.
+function battlePreview(event) {
+  return event.kind === 'weekly' && event.videos?.find(film => film.battlePreview);
+}
+function pauseBattlePreviews(except) {
+  document.querySelectorAll('.battle-player video').forEach(v => { if (v !== except) v.pause(); });
+}
+function battlePlayer(film) {
+  const frame = el('div', undefined, 'battle-player');
+  const video = el('video');
+  video.playsInline = true;
+  video.preload = 'none';
+  video.poster = film.poster;
+  video.width = film.width;
+  video.height = film.height;
+  video.setAttribute('aria-label', film.title);
+  const play = el('button', undefined, 'battle-play');
+  play.type = 'button';
+  play.setAttribute('aria-label', 'Play video / 播放视频 · ' + film.title);
+  const duration = Math.round(film.durationSeconds);
+  play.append(el('span', Math.floor(duration / 60) + ':' + String(duration % 60).padStart(2, '0'), 'battle-time'));
+  const link = safeLink(film.src, 'Open video ↗ / 打开视频', 'battle-fallback');
+  link.hidden = true;
+  function showPreview() {
+    frame.classList.remove('watching');
+    video.controls = false;
+    play.hidden = false;
+  }
+  play.addEventListener('click', () => {
+    frame.classList.add('watching');
+    play.hidden = true;
+    video.controls = true;
+    video.focus({preventScroll:true});
+    video.play().catch(() => { if (!video.error) showPreview(); });
+  });
+  video.addEventListener('play', () => {
+    pauseBattlePreviews(video);
+    dialog.querySelectorAll('.event-film video').forEach(other => other.pause());
+  });
+  video.addEventListener('ended', () => {
+    showPreview();
+    video.load();
+  });
+  video.addEventListener('error', () => {
+    play.hidden = true;
+    video.controls = false;
+    link.hidden = false;
+  });
+  video.src = film.src;
+  frame.append(video, play, link);
+  return frame;
+}
 function pauseEventVideos() { dialog.querySelectorAll('video').forEach(video => video.pause()); }
 function closeDialog() { pauseEventVideos(); gallery.clear(); dialog.close(); }
 $('dialog-close').addEventListener('click', closeDialog);
@@ -44,7 +96,9 @@ dialog.addEventListener('close', () => {
   if (location.hash.startsWith('#event/')) history.replaceState(null, '', location.pathname + location.search + previousHash);
 });
 function resetDialog(label, title, meta, mediaOnly = false) {
+  pauseBattlePreviews();
   pauseEventVideos();
+  dialog.scrollTop = 0;
   gallery.clear();
   $('event-media').replaceChildren();
   $('event-media').hidden = true;
@@ -88,17 +142,33 @@ function openEvent(event, updateHash = true) {
   });
   $('dialog-actions').append(copy);
   gallery.render(event);
-  if (event.videos?.length) {
+  const preview = battlePreview(event);
+  if (preview) {
+    const player = battlePlayer(preview);
+    $('dialog-art').append(player);
+    const watch = el('button', undefined, 'button red');
+    watch.append(el('span', 'WATCH VIDEO ↓', 'gg-full-en'), el('span', '观看视频 ↓', 'gg-full-zh'));
+    watch.addEventListener('click', () => {
+      player.scrollIntoView({block:'center', behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      const play = player.querySelector('.battle-play');
+      if (!play.hidden) play.click();
+      else player.querySelector('video').play().catch(() => {});
+    });
+    $('dialog-actions').prepend(watch);
+  }
+  const films = (event.videos || []).filter(film => film !== preview);
+  if (films.length) {
     const media = $('event-media');
     media.hidden = false;
     media.append(el('p', 'THE MOMENTS THAT STAY', 'eyebrow'), el('h3', 'EVENT FILMS'));
-    for (const film of event.videos) {
+    for (const film of films) {
       const article = el('article', undefined, 'event-film');
       article.append(el('h4', film.title), el('p', film.description || '', 'film-description'));
       const video = el('video');
       video.controls = true;
       video.preload = 'none';
       video.addEventListener('play', () => {
+        pauseBattlePreviews();
         dialog.querySelectorAll('video').forEach(other => { if (other !== video) other.pause(); });
       });
       video.playsInline = true;
@@ -146,7 +216,11 @@ function eventCard(event) {
   const title = el('h3', undefined, 'event-title');
   const button = el('button', event.title); button.addEventListener('click', () => openEvent(event)); title.append(button);
   copy.append(meta, title, el('p', event.venue, 'event-venue')); appendRankingTag(copy,event);
-  article.append(art, copy); return article;
+  const preview = battlePreview(event);
+  article.append(art);
+  if (preview) article.append(battlePlayer(preview));
+  article.append(copy);
+  return article;
 }
 function renderArchive() {
   const list = sortNewest(events.filter(e => e.kind !== 'weekly' && (archiveFilter === 'all' || e.category === archiveFilter)));
@@ -174,7 +248,14 @@ function renderUpcoming() {
     appendRankingTag(copy,event);
     if (event.registrationUrl) copy.append(safeLink(event.registrationUrl, registrationLabel(event), 'button red'));
     else { const details = el('button', 'VIEW EVENT DETAILS ↗', 'button outline'); details.addEventListener('click', () => openEvent(event)); copy.append(details); }
-    card.append(art, copy); return card;
+    const preview = battlePreview(event);
+    card.append(art);
+    if (preview) {
+      card.classList.add('with-battle-preview');
+      card.append(battlePlayer(preview));
+    }
+    card.append(copy);
+    return card;
   }));
   if (!list.length) $('upcoming-grid').append(el('p', 'The next event is on its way. Join the WhatsApp community for announcements.', 'no-upcoming'));
 }
@@ -204,7 +285,7 @@ window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
 // Handle old bookmarks even if the event feed is unavailable.
 if (location.hash === '#ranking') handleHash();
-getJSON('data/events.json?v=20261226-mega').then(data => {
+getJSON('data/events.json?v=20261229-g3-film').then(data => {
   events = data; renderHomeRecaps(events, dialog); renderPublicHero(events, today, showMedia); startAnalytics('G-CYS5Q3VHJT', events.map(event => event.id)); renderFeaturedFilm(events, today, openEvent, dialog); renderUpcoming(); renderArchive(); renderWeekly(); handleHash();
 }).catch(() => {
   for (const id of ['event-grid', 'weekly-grid', 'upcoming-grid']) $(id).replaceChildren(el('p', 'Events could not load. Please refresh or contact GG.', 'load-state'));

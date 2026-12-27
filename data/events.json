@@ -955,6 +955,19 @@
     "kind": "weekly",
     "time": "8:30 PM",
     "poster": "assets/posters/gg-g3-20261229.png",
-    "thumbnail": "assets/posters/gg-g3-20261229-thumb.jpg"
+    "thumbnail": "assets/posters/gg-g3-20261229-thumb.jpg",
+    "videos": [
+      {
+        "title": "Beyblade X · G3 Tournament · 29 December 2026",
+        "titleZh": "Beyblade X · G3 锦标赛 · 2026 年 12 月 29 日",
+        "src": "assets/videos/weekly-g3-20261229.mp4",
+        "poster": "assets/videos/weekly-g3-20261229.jpg",
+        "type": "video/mp4",
+        "width": 720,
+        "height": 1280,
+        "durationSeconds": 29.75,
+        "battlePreview": true
+      }
+    ]
   }
 ]
