@@ -1,9 +1,11 @@
-import { publicCamp, campStart } from './camp-schedule.mjs?v=20261222-next-v1';
+import { campCapacity, campInquiry, campMap, discoverAlbums, activityMedia, signedMediaURL as safeMediaURL } from './camp-visit.mjs?v=20261228-camp-v2';
+import { publicCamp } from './camp-schedule.mjs?v=20261222-next-v1';
 import{connect}from'./member-test/api.js?v=20261116-notes';
 import{element as el,createCampApi,timeLabel,dayLabel,statusLabel,attendanceState,errorMessage}from'./camp-ui.mjs?v=20261205-v1';
 const root=document.getElementById('camp-main'),call=createCampApi();let authClient=null,accountEmail='',authReady=false;const accountCall=createCampApi(async()=>{const r=await authClient.auth.getSession();if(r.error||!r.data?.session?.access_token)throw Error('AUTH_REQUIRED');return r.data.session.access_token;});
 let lang='zh';try{lang=localStorage.getItem('gg-language')==='en'?'en':'zh';}catch{}
 const t=(zh,en)=>lang==='zh'?zh:en;
+let albumEvents=[], places=1, calendarEpoch=0;
 let events=[],eventsLoaded=false,eventsError='',parentOpen=['#parent','#parent-status'].includes(location.hash),parentSession=null,parentView=null,parentRefreshing=false,busy=false,message='',emailDraft='',consentDraft=false,album=null,albumBusy=false,albumError='',cooldown=0,parentEpoch=0;
 try{const m=location.hash.match(/^#camp-mail=([a-f0-9-]{36})\.([a-f0-9]{64})$/i);if(m){parentSession={id:m[1],token:m[2]};sessionStorage.setItem('gg-camp-email-link',JSON.stringify(parentSession));history.replaceState(null,'',location.pathname+location.search+'#parent');parentOpen=true;}else{const s=JSON.parse(sessionStorage.getItem('gg-camp-email-link')||'null');if(s&&/^[a-f0-9-]{36}$/i.test(s.id)&&/^[a-f0-9]{64}$/.test(s.token)){parentSession=s;parentOpen=true;}}sessionStorage.removeItem('gg-weekend-camp-parent-v1');}catch{}
 
@@ -11,7 +13,6 @@ const publicError=error=>errorMessage(error,lang);
 const button=(text,fn,primary=false)=>{const b=el('button',text,primary?'primary':'');b.type='button';b.onclick=fn;return b;};
 function textLink(text,href,className){const a=el('a',text,className);a.href=href;return a;}
 function field(label,{type='text',value='',placeholder='',required=true,autocomplete='',maxLength}={}){const wrap=el('label',null,'field'),input=el('input');input.type=type;input.value=value;input.placeholder=placeholder;input.required=required;if(autocomplete)input.autocomplete=autocomplete;if(maxLength)input.maxLength=maxLength;wrap.append(el('span',label),input);return{wrap,input};}
-function safeMediaURL(value){try{const url=new URL(value);return url.origin==='https://fpogdariltzvqzbhrhnl.supabase.co'&&url.pathname.startsWith('/storage/v1/object/sign/')?url.href:null;}catch{return null;}}
 function mediaView(media,alt){const url=safeMediaURL(media?.url);if(!url)return el('div',t('照片暂时无法读取，请刷新。','Photo unavailable. Please refresh.'),'photo-placeholder');const n=el(media.mime?.startsWith('video/')?'video':'img',null,'photo');n.src=url;n.dataset.campAsset=media.id||'';if(n.tagName==='VIDEO'){n.controls=true;n.preload='metadata';n.playsInline=true;}else{n.alt=alt;n.loading='lazy';}return n;}
 function render() {
   document.documentElement.lang=lang==='zh'?'zh-Hans':'en';
@@ -35,7 +36,16 @@ function render() {
   schedule.setAttribute('aria-live','polite');
   const inquiry=textLink(t('WhatsApp 查询日期与名额 ↗','Check dates via WhatsApp ↗'),'','button primary');
   inquiry.dataset.campInquiry='';
-  intro.append(fee,schedule,inquiry);
+  const party=el('label',null,'camp-party');
+  const count=el('select');
+  count.id='camp-count';
+  count.addEventListener('change',()=>{places=Number(count.value);updateSchedule();});
+  party.append(el('span',t('孩子人数','Children')),count);
+  const request=el('div',null,'camp-request');
+  request.append(party,inquiry);
+  intro.append(fee,schedule,request,
+    el('p',t('查询不会保留名额。请等 GG 确认报名后再到场。','An enquiry does not reserve a place. Wait for GG to confirm registration before coming.'),'camp-note'),
+    textLink(t('Google 地图导航 ↗','Directions on Google Maps ↗'),campMap,'camp-map'));
 
   // Keep the existing public photo frames. The old launch notice is outside this viewport.
   const art=el('div',null,'camp-photos');
@@ -52,8 +62,8 @@ function render() {
     document.getElementById('parent').scrollIntoView({block:'start'});
     refreshParent();
   });
-  actions.append(textLink(t('查看活动流程 ↓','See the programme ↓'),'#programme','button'),open,
-    textLink(t('活动照片与视频 ↓','Camp photos & videos ↓'),'#albums','button'));
+  actions.append(textLink(t('查看活动流程 ↓','See the programme ↓'),'#programme','button'),open);
+  if(albumEvents.length)actions.append(textLink(t('活动照片与视频 ↓','Camp photos & videos ↓'),'#albums','button'));
   root.append(actions);
   if(parentOpen&&!accountEmail&&!parentSession)renderParent();
 
@@ -61,6 +71,7 @@ function render() {
   renderProgramme(details);
   renderSnacks(details);
   root.append(details);
+  renderArrival();
   renderEvents();
 }
 
@@ -69,20 +80,26 @@ function updateSchedule() {
   clearTimeout(nextTimer);
   const label=root.querySelector('.camp-next'), link=root.querySelector('[data-camp-inquiry]');
   if(!label || !link)return;
-  const next=publicCamp(events);
-  let enquiry=t('你好，我想了解 GG Weekend Camp（每位 RM58）。请问下一场的日期、时间和剩余名额？',
-    'Hi GG! When is the next Weekend Camp (RM58 per child), and are places available?');
+  const next=eventsLoaded&&!eventsError?publicCamp(events):null;
+  let when='';
+  const count=root.querySelector('#camp-count');
+  const limit=campCapacity(next?.event);
+  if(places>limit)places=limit;
+  if(count.options.length!==limit){
+    count.replaceChildren();
+    for(let n=1;n<=limit;n++)count.append(new Option(String(n),String(n)));
+  }
+  count.value=String(places);
   if(next) {
     const { event, start }=next;
     const date=dayLabel({...event,start_time:null},lang);
     const time=event.start_time
       ? timeLabel(start,lang)+' – '+timeLabel(start+3*60*60*1000,lang)+t('（马来西亚时间）',' MYT')
       : t('时间待定','Time to be confirmed');
-    const when=date+' · '+time;
+    when=date+' · '+time;
     label.replaceChildren(t('下一场 · ','Next camp · ')+date,el('br'),time);
     link.textContent=t('WhatsApp 查询名额 ↗','Ask about places on WhatsApp ↗');
-    enquiry=t('你好，我想咨询 GG Weekend Camp（每位 RM58）。请问 '+when+'还有名额吗？',
-      'Hi GG! Are there places for Weekend Camp on '+when+' (RM58 per child)?');
+
     // Replace elapsed dates on tabs kept open overnight, without reloading private data.
     nextTimer=setTimeout(updateSchedule,Math.max(1,Math.min(start-Date.now(),86400000)));
   }else{
@@ -91,9 +108,29 @@ function updateSchedule() {
       :eventsError?t('暂时无法读取日期，请通过 WhatsApp 查询。','Please check the next date with GG on WhatsApp.')
       :t('下一场日期待公布','Next date to be announced');
   }
-  link.href='https://wa.me/60123515699?text='+encodeURIComponent(enquiry);
+  link.href=campInquiry(lang,when,places);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateSchedule();});
+
+function renderArrival(){
+  const section=el('section',null,'camp-section panel camp-arrival');
+  section.setAttribute('aria-labelledby','camp-arrival-title');
+  const title=el('h2',t('到场与接送','Drop-off and pickup'));
+  title.id='camp-arrival-title';
+  section.append(el('p','Gaming Genius Station · Bukit Raja, Klang','eyebrow'),title);
+  const steps=el('ol');
+  for(const [heading,note] of [
+    [t('报名前','Before booking'),t('用 WhatsApp 查询场次与人数，向 GG 确认报名方式。请使用家长常用的邮箱登记。','Ask GG about availability and registration on WhatsApp. Register with the parent’s usual email.')],
+    [t('签到后','After check-in'),t('用报名邮箱登录 GG，查看本周签到和签退状态。照片由工作人员分批上传。','Sign in to GG with the registration email to check attendance this week. Staff upload photos in batches.')],
+    [t('接回孩子','At pickup'),t('请事先确认指定接送人。按场次结束时间到店，向工作人员核对接送人姓名并完成签退。','Confirm the designated pickup person in advance. At the end of camp, check the name with staff and complete sign-out.')]
+  ]){
+    const item=el('li');
+    item.append(el('strong',heading),el('span',note));
+    steps.append(item);
+  }
+  section.append(steps,el('p',t('仅在家长同意后公开活动影像。签到与签退照片不会放入公开相册。','Only activity photos and videos with parental consent may be shared publicly. Check-in and check-out photos stay private.'),'camp-note'));
+  root.append(section);
+}
 
 function renderSnacks(container){const section=el('section',null,'camp-section panel camp-snacks');section.setAttribute('aria-labelledby','camp-snacks-title');const title=el('h2',t('茶点与休息时间','Snack break'));title.id='camp-snacks-title';section.append(el('p',t('家长须知','For parents'),'eyebrow'),title);section.append(el('p',t('每场点心不同，可能有小汉堡、鸡块、薯条或 Milo。现场提供饮用水。','Snacks vary by session and may include mini burgers, nuggets, fries or Milo. Drinking water is provided.'),'small'));const notes=el('ul');notes.append(el('li',t('如有食物过敏或特殊饮食需求，请在报名之前与 GG 确认可否安排。','Tell GG about allergies or dietary restrictions before registering so we can confirm what we can provide.')),el('li',t('点心不代替正餐。请让孩子吃饱后再来参加活动。','Please have a meal before camp. We provide a snack only.')));section.append(notes);container.append(section);}
 
@@ -104,13 +141,100 @@ else{if(!authReady||busy)section.append(el('p',t('正在读取孩子状态…','
 async function refreshParent({passive=false}={}){if(busy||parentRefreshing||!authReady)return;const epoch=parentEpoch;parentRefreshing=true;if(!passive){busy=true;message='';render();}try{let r;if(accountEmail){r=await accountCall('camp_account_children');}else if(parentSession){const v=await call('camp_email_view',parentSession);r={children:v.child?[v.child]:[]};}else{parentView=null;return;}if(epoch!==parentEpoch)return;parentView=r;message='';}catch(error){if(epoch!==parentEpoch)return;parentView=null;if(error.message==='AUTH_REQUIRED'){accountEmail='';message=t('登录已结束，请重新登录GG。','Your session ended. Sign in to GG again.');}else if(error.message==='EMAIL_LINK_EXPIRED'){parentSession=null;sessionStorage.removeItem('gg-camp-email-link');message=t('邮件链接已失效，请登录GG查看本周孩子。','This email link expired. Sign in to GG to view your child this week.');}else message=publicError(error);}finally{parentRefreshing=false;if(epoch===parentEpoch){busy=false;render();}}}
 function logoutParent(){parentOpen=false;parentView=null;render();}
 async function initializeParent(){try{authClient=await connect({manualCallback:true});const r=await authClient.auth.getSession();accountEmail=r.data?.session?.user?.email||'';authClient.auth.onAuthStateChange((event,session)=>{if(event==='INITIAL_SESSION')return;parentEpoch++;parentView=null;accountEmail=session?.user?.email||'';busy=false;parentRefreshing=false;render();if(event==='SIGNED_OUT'){parentSession=null;sessionStorage.removeItem('gg-camp-email-link');}setTimeout(()=>refreshParent(),0);});}catch{accountEmail='';}finally{authReady=true;if(accountEmail||parentSession)parentOpen=true;render();await refreshParent();}}
-function renderEvents(){const visible=events.filter(e=>e.published!==false && !['cancelled','draft'].includes(e.status));const section=el('section',null,'camp-section');section.id='albums';section.append(el('h2',t('活动日期与回顾','Camp dates & memories')),el('p',t('活动照片和视频只会在取得家长同意后公开。签到及签退照片不会放入公开相册。','Activity photos and videos are public only with parent consent. Check-in and check-out photos stay private.'),'small'));if(!eventsLoaded){section.append(el('p',t('正在读取活动…','Loading events…'),'muted'));}else if(eventsError){section.append(el('p',eventsError,'notice'),button(t('重新读取','Try again'),loadEvents));}else if(!visible.length){section.append(el('div',t('目前没有公开的活动相册。','No public camp albums yet.'),'empty'));}else{const grid=el('div',null,'event-grid');for(const event of visible){const card=el('article',null,'event-card '+(event.status==='upcoming'&&campStart(event)>Date.now()?'upcoming':''));card.append(el('p',dayLabel(event,lang),'eyebrow'),el('h3',event.title),el('p',event.description||t('Beyblade、Switch与桌游，小组轮流体验。','Beyblade, Switch and board games in small rotating groups.'),'small'));card.append(button(t('查看活动照片与视频','View photos & videos'),()=>loadAlbum(event.id)));grid.append(card);}section.append(grid);}if(albumBusy)section.append(el('p',t('正在打开相册…','Opening album…'),'notice'));if(albumError)section.append(el('p',albumError,'notice'));if(album){const gallery=el('section',null,'camp-section');gallery.id='camp-album';gallery.append(el('h3',album.event?.title||t('活动回顾','Camp memories')),el('p',dayLabel(album.event,lang),'small'));if(!album.media?.length)gallery.append(el('div',t('这场活动还没有公开的照片或视频，完成活动并取得同意后会更新。','No public photos or videos yet. Memories will be added after the activity and consent checks.'),'empty'));else{const grid=el('div',null,'album-grid');album.media.forEach(m=>{const card=el('article',null,'album-card');card.append(mediaView(m,t('Weekend Camp活动回顾','Weekend Camp activity memory')));grid.append(card);});gallery.append(grid);}section.append(gallery);}root.append(section);}
-async function loadEvents(){eventsLoaded=false;eventsError='';render();try{const r=await call('list_events');if(!Array.isArray(r.events))throw Error('SERVICE_UNAVAILABLE');events=r.events.filter(Boolean);}catch(e){eventsError=publicError(e);}finally{eventsLoaded=true;render();}}
-async function loadAlbum(id){if(albumBusy)return;albumBusy=true;albumError='';album=null;render();try{const r=await call('event_album',{event_id:id});if(!Array.isArray(r.media))throw Error('SERVICE_UNAVAILABLE');album=r;}catch(e){albumError=publicError(e);}finally{albumBusy=false;render();document.getElementById('camp-album')?.scrollIntoView({block:'start'});}}
+function renderEvents(){
+  if(!albumEvents.length&&!albumError&&!eventsError)return;
+  const section=el('section',null,'camp-section');
+  section.id='albums';
+  if(eventsError){
+    section.append(el('p',eventsError,'notice'),button(t('重新读取活动日期','Retry camp dates'),loadEvents));
+  }
+  if(albumEvents.length){
+    section.append(el('h2',t('近期活动回顾','Recent camp memories')));
+    const grid=el('div',null,'event-grid');
+    for(const event of albumEvents){
+      const card=el('article',null,'event-card');
+      const view=button(t('查看活动照片与视频','View photos & videos'),()=>loadAlbum(event.id));
+      view.disabled=albumBusy;
+      card.append(el('p',dayLabel(event,lang),'eyebrow'),el('h3',event.title),view);
+      grid.append(card);
+    }
+    section.append(grid);
+  }
+  if(albumBusy)section.append(el('p',t('正在打开相册…','Opening album…'),'notice'));
+  if(albumError)section.append(el('p',albumError,'notice'));
+  if(album){
+    const gallery=el('section',null,'camp-section');
+    gallery.id='camp-album';
+    gallery.append(el('h3',album.event?.title||t('活动回顾','Camp memories')),el('p',dayLabel(album.event,lang),'small'));
+    const grid=el('div',null,'album-grid');
+    for(const m of album.media){
+      const card=el('article',null,'album-card');
+      card.append(mediaView(m,t('Weekend Camp 活动回顾','Weekend Camp activity memory')));
+      grid.append(card);
+    }
+    gallery.append(grid);
+    section.append(gallery);
+  }
+  root.append(section);
+}
+async function loadEvents(){
+  const epoch=++calendarEpoch;
+  eventsLoaded=false;
+  eventsError='';
+  albumEvents=[];
+  album=null;
+  albumError='';
+  albumBusy=false;
+  render();
+  try{
+    const r=await call('list_events');
+    if(epoch!==calendarEpoch)return;
+    if(!Array.isArray(r.events))throw Error('SERVICE_UNAVAILABLE');
+    events=r.events.filter(Boolean);
+  }catch(e){
+    if(epoch!==calendarEpoch)return;
+    events=[];
+    eventsError=publicError(e);
+  }
+  eventsLoaded=true;
+  render();
+  const available=await discoverAlbums(events,call);
+  if(epoch===calendarEpoch&&available.length){
+    albumEvents=available;
+    render();
+  }
+}
+async function loadAlbum(id){
+  if(albumBusy||!albumEvents.some(e=>e.id===id))return;
+  const epoch=calendarEpoch;
+  albumBusy=true;
+  albumError='';
+  album=null;
+  render();
+  try{
+    const result=await call('event_album',{event_id:id});
+    if(epoch!==calendarEpoch)return;
+    if(!Array.isArray(result.media))throw Error('SERVICE_UNAVAILABLE');
+    const media=activityMedia(result);
+    if(media.length)album={event:result.event,media};
+    else{
+      albumEvents=albumEvents.filter(e=>e.id!==id);
+      albumError=t('相册已不再公开。','This album is no longer public.');
+    }
+  }catch(e){
+    if(epoch===calendarEpoch)albumError=publicError(e);
+  }finally{
+    if(epoch===calendarEpoch){
+      albumBusy=false;
+      render();
+      document.getElementById('camp-album')?.scrollIntoView({block:'start'});
+    }
+  }
+}
 document.querySelectorAll('[data-lang]').forEach(b=>b.addEventListener('click',()=>{lang=b.dataset.lang;try{localStorage.setItem('gg-language',lang);}catch{}window.dispatchEvent(new CustomEvent('gg-language-change',{detail:{language:lang}}));render();}));
 window.addEventListener('gg-language-change',event=>{const language=event.detail?.language;if(['zh','en'].includes(language)&&language!==lang){lang=language;render();}});
-window.addEventListener('pagehide',()=>{parentView=null;root.replaceChildren();});
-window.addEventListener('pageshow',event=>{if(event.persisted){render();if(parentSession)refreshParent();}});
+window.addEventListener('pagehide',()=>{calendarEpoch++;clearTimeout(nextTimer);parentView=null;album=null;root.replaceChildren();});
+window.addEventListener('pageshow',event=>{if(event.persisted){loadEvents();if(parentSession||accountEmail)refreshParent();}});
 window.addEventListener('hashchange',()=>{if(['#parent','#parent-status'].includes(location.hash)){parentOpen=true;render();document.getElementById('parent')?.scrollIntoView({block:'start'});}});
 setInterval(()=>{if(document.visibilityState==='visible'&&parentView&&parentSession&&!busy)refreshParent({passive:true});},60000);
-render();loadEvents();initializeParent();
+loadEvents();initializeParent();

@@ -1,0 +1,19 @@
+.gg-full-zh,html:lang(zh) .gg-full-en{display:none}
+html:lang(zh) .gg-full-zh{display:inline}
+#dialog-entry:empty{display:none}
+#dialog-entry{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0 18px}
+.gg-entry-status{font-weight:700;color:#ffc75b!important}
+#dialog-entry .gg-entry,.next-copy .button,.v2-actions .gg-entry{min-height:44px;line-height:1.25;text-align:center;justify-content:center;white-space:normal}
+.gg-entry span{font:inherit;letter-spacing:normal;text-wrap:balance}
+.next-copy .button{margin-right:8px}
+#dialog-entry .entry-summary,.next-copy .entry-summary{color:#eee;font:600 14px/1.5 var(--body,sans-serif);margin-top:8px}
+#dialog-entry .entry-summary{margin-top:0}
+#rules .slot-example{font-size:14px;line-height:1.6;color:#e2e4eb;padding:14px 0;border-bottom:1px solid #ffffff30}
+@media(max-width:760px){
+ #dialog-entry .gg-entry,.with-battle-preview .next-copy .button{width:100%;margin-right:0}
+ #dialog-entry{gap:8px}
+ .with-battle-preview .next-copy {grid-row:1}
+ .next-card.with-battle-preview .next-poster,.next-card.with-battle-preview .battle-player{grid-row:2}
+ .next-copy{min-width:0}
+ .next-copy .gg-entry{padding:10px 9px}
+}

@@ -1,6 +1,6 @@
 // Shared presentation only. Existing page modules own authentication and bookings.
 const primary = [
-  ['EVENTS', 'index.html#events', '活动赛事'],
+  ['EVENTS', 'index.html#upcoming', '近期赛事'],
   ['GLORY GO', '/glorygo/', 'GLORY GO'],
   ['GG RANKINGS', '/rankings/', 'GG 排名'],
   ['BOOK GAMING', 'member-test/booking.html', '游戏预约'],
@@ -10,6 +10,7 @@ const primary = [
 const secondary = [
   ['LIVE', 'live.html', '直播'],
   ['PLAY PASSES', 'member-test/play-passes.html', 'PLAY PASSES'],
+  ['EVENT ARCHIVE', 'index.html#events', '历史赛事'],
   ['OUR STORY', 'index.html#about', '关于 GG'],
   ['JOIN THE COMMUNITY', 'index.html#connect', '加入社群'],
 ];
@@ -31,7 +32,7 @@ function mountNavigation({ create, doc, win, inner, shell, siteRoot }) {
     const url = new URL(a.href);
     if (!url.hash && url.pathname === win.location.pathname) {
       a.setAttribute('aria-current', 'page');
-      if (url.pathname.endsWith('/rankings/')) a.href = '#ranking';
+      if (url.pathname.endsWith('/rankings/')) a.href = '#board';
     }
     labels.push([a, en, zh]);
     return a;

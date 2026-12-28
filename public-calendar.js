@@ -1,5 +1,8 @@
 import { malaysiaDate, upcomingEvents } from './event-utils.js';
 
+import {entryElement,appendEntrySummary} from './event-entry.mjs';
+import {publicMeasurement,trackFunnel} from './attribution.mjs';
+publicMeasurement('/calendar.html','Event calendar');
 const list = document.getElementById('calendar-list');
 const status = document.getElementById('calendar-status');
 
@@ -16,17 +19,9 @@ function link(label, href, style) {
   return anchor;
 }
 
-function registrationLink(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
-}
 
 try {
-  const response = await fetch('data/events.json?v=20261226-mega', { cache: 'no-cache' });
+  const response = await fetch('data/events.json?v=20261228-register', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Schedule unavailable');
   const events = await response.json();
   const today = malaysiaDate();
@@ -37,13 +32,11 @@ try {
     const card = makeElement('li', '', 'v2-card');
     const date = [event.dateLabel || event.startDate, event.time].filter(Boolean).join(' · ');
     const actions = makeElement('div', '', 'v2-actions');
+    const entry=entryElement(event,(_id,kind)=>trackFunnel('tournament',kind==='register'?'registration_click':'registration_inquiry'),()=>location.reload());
+    if(entry)actions.append(entry);
     actions.append(link('Event details →', './#event/' + encodeURIComponent(event.id), 'outline'));
-    const register = registrationLink(event.registrationUrl);
-    if (register) {
-      const closed = event.registrationEndDate && today > event.registrationEndDate;
-      actions.append(link(closed ? 'Schedule & prizes ↗' : 'Register ↗', register, 'red'));
-    }
     card.append(makeElement('p', date, 'eyebrow'), makeElement('h2', event.title), makeElement('p', event.venue || 'Venue to be announced'), actions);
+    if (entry) appendEntrySummary(card,event,entry);
     list.append(card);
   }
   status.textContent = scheduled.length ? '' : 'No upcoming events are listed. Check back for new dates.';

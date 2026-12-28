@@ -354,6 +354,9 @@
       "topCutSize": null,
       "scoringMode": "final-event",
       "eligible": true,
+      "allowFinalPoints": true,
+      "perSlotAwards": true,
+      "scoringProvenance": "GG confirmed 29 Dec G3 scoring. Highest applicable award per attended slot (20/15/10/7/5). Combine once per player as final_points. Keep best placement. No additional multiplier.",
       "discipline": "beyblade"
     }
   },

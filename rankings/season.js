@@ -10,15 +10,31 @@ const face=i=>{
   return '<span aria-hidden="true" class="face '+(key>=0?'sprite face'+key:'')+'">'+(key>=0?'':esc(Array.from(players[i][0]).slice(0,2).join('').toUpperCase()))+'</span>';
 };
 const linkTools=(i)=>['compare','evolution','simulator'].map(k=>'<button class="textbtn" data-ar="'+k+'" data-i="'+i+'">'+k+'</button>').join('');
+function recordedAward(v,code) {
+ const award=snapshot.ledger[v.key]?.awards?.[code];
+ if(!award)return '';
+ if(award.slots)return '<small class="award-parts">Slots / 各名额 '+award.slots.join(' + ')+' = '+v.points+'</small>';
+ const parts=award.parts;
+ if(!parts)return '<small>Confirmed event total · 已核定总分</small>';
+ return '<small class="award-parts">Best place / 最佳名次 '+parts.best+' + Other entries / 其余名额 '+parts.remaining+' = '+v.points+'</small>';
+}
+function scoreLedger(i,log) {
+ const code=gg.playerId(i), adjustment=snapshot.adjustments?.get(code)||0;
+ const sum=log.reduce((total,r)=>total+r.points,0);
+ const complete=snapshot.mode==='official' && sum+adjustment===players[i][3];
+ const total=complete?'<p class="points-sum">Events / 赛事 '+sum+(adjustment?' + Corrections / 更正 '+adjustment:'')+' = '+players[i][3]+' pts</p>':'<p class="note">Partial history · 明细待核实</p>';
+ const rows=log.slice().reverse().map(v=>'<div class="fact"><div>'+esc(v.name)+'<small>'+gg.date(eventDate(v))+' · ×'+v.multiplier+(v.place?' · #'+v.place:v.cut?' · Top Cut':'')+'</small>'+recordedAward(v,code)+'</div><b>+'+v.points+'</b></div>').join('');
+ return '<details class="points-ledger"><summary>Points / 积分明细 · '+log.length+'</summary>'+total+rows+'<p class="note">Multipliers included. Other entries show the remaining total. · 已含倍率，其他名额只显示合计。</p><a href="mailto:gaminggeniusmy@gmail.com?subject=GG%20S01%20'+encodeURIComponent(code)+'">Request a correction / 申请更正</a></details>';
+}
 function profile(i){
  if(!players[i])return;
  const [name,n,e,p,,,rank]=players[i],st=gg.stats(i),gap=p-gg.cutoff,log=gg.ledger(i),badges=gg.badges(i),earned=badges.filter(a=>a[2]);
  const rivals=st.battles;
- const results=log.slice().reverse().map(v=>'<div class="fact"><div>'+esc(v.name)+'<small>'+gg.date(eventDate(v))+' · ×'+v.multiplier+(v.place?' · #'+v.place:v.cut?' · Top Cut':'')+'</small></div><b>+'+v.points+'</b></div>').join('');
+ const results=scoreLedger(i,log);
  const badgesView=badges.slice().sort((a,b)=>Number(b[2])-Number(a[2])).map(([label,desc,got])=>'<div class="badge '+(got?'earned':'')+'"><span>'+ (got?'✓':'◇')+'</span><div><strong>'+label+'</strong><small>'+desc+'</small></div></div>').join('');
  const latest=rivals.last;
  const duels=latest?'<p>Last meeting · '+gg.date(latest.date)+' vs '+person(latest.opp)+' · '+(latest.winner==null?'Draw':latest.winner===id(n)?'Win':'Loss')+'</p>'+stat('Most played',person(rivals.frequent.i)+' · '+rivals.frequent.count)+stat('Most losses to',rivals.nemesis?person(rivals.nemesis.i)+' · '+rivals.nemesis.losses:'—')+stat('Best win streak',rivals.longest):'<p>No verified match results for this player yet. Tournament points alone cannot establish a head-to-head record.</p>';
- openPanel('Player ID / '+id(n),'<div class="profileCols"><div id="cardMount"></div><div class="playerStats"><div class="eyebrow">'+esc(gg.title(i))+' &nbsp; / &nbsp; '+snapDate+'</div><h2>'+esc(name)+'</h2><div class="four"><span><b>#'+rank+'</b>Rank</span><span><b>'+p+'</b>Points</span><span><b>'+e+'</b>Events</span><span><b>'+st.avg+'</b>Pts / event</span></div><p>'+(gap===0?(tied?'Level on points at the Top 8 cutline. Final place subject to review.':'At the current Top 8 cutline.'):Math.abs(gap)+' points '+(gap>0?'above':'below')+' the Top 8 cutline.')+'</p><div class="actions">'+linkTools(i)+'<button id="copyPlayer" class="textbtn">Copy link</button></div><div class="profilefacts">'+stat('Best checkpoint rank','#'+st.best)+stat('Best event score',st.single||'—')+stat('Verified titles',st.wins??'—')+'</div><details open><summary>Achievements · '+earned.length+' earned</summary><div class="badges">'+badgesView+'</div><p class="note">A hollow diamond means unconfirmed or not yet earned. Only recorded results count.</p></details><details><summary>Event results · '+log.length+'</summary>'+results+(log.length<e?'<p class="note">Additional event details are pending.</p>':'')+'</details><details><summary>Rivals &amp; match history</summary>'+duels+'</details></div></div>');
+ openPanel('Player ID / '+id(n),'<div class="profileCols"><div id="cardMount"></div><div class="playerStats"><div class="eyebrow">'+esc(gg.title(i))+' &nbsp; / &nbsp; '+snapDate+'</div><h2>'+esc(name)+'</h2><div class="four"><span><b>#'+rank+'</b>Rank</span><span><b>'+p+'</b>Points</span><span><b>'+e+'</b>Events</span><span><b>'+st.avg+'</b>Pts / event</span></div><p>'+(gap===0?(tied?'Level on points at the Top 8 cutline. Final place subject to review.':'At the current Top 8 cutline.'):Math.abs(gap)+' points '+(gap>0?'above':'below')+' the Top 8 cutline.')+'</p><div class="actions">'+linkTools(i)+'<button id="copyPlayer" class="textbtn">Copy link</button></div><div class="profilefacts">'+stat('Best checkpoint rank','#'+st.best)+stat('Best event score',st.single||'—')+stat('Verified titles',st.wins??'—')+'</div>'+results+'<details><summary>Achievements · '+earned.length+' earned</summary><div class="badges">'+badgesView+'</div><p class="note">A hollow diamond means unconfirmed or not yet earned. Only recorded results count.</p></details><details><summary>Rivals &amp; match history</summary>'+duels+'</details></div></div>');
  modal.classList.add('profile');
  GGCard.mount($('#cardMount'),i);
  const copy=$('#copyPlayer');
@@ -103,10 +119,33 @@ $('#mag').onclick=()=>{
  openPanel('Weekly archive','<h2>Season 01</h2><a class="issue" style="margin-bottom:10px" href="ep03/"><img src="ep03/page-1.jpg" style="aspect-ratio:2.77;object-fit:cover;object-position:50% 32%" alt=""><span>GG Comics · EP. 03<br>Orange Cat’s Revenge!</span></a><a class="issue ep02" href="ep02/"><img src="ep02/page-3.webp" alt=""><span>GG Comics · EP. 02<br>No More Sharing!</span></a><button class="issue" data-comic><img src="duel.png" alt=""><span>GG Comics · EP. 01<br>Is 8th place safe?</span></button><p class="note">Snapshots follow the publication order. A name correction or merged record can affect gains. G3 has no confirmed event date.</p>'+issues)
 };
 const tied=players[7][3]===players[8][3];
+const settled=snapshot.status==='completed';
+function showScoreGuide(){
+ const panel=$('#score-guide'),review=snapshot.review;
+ if(!review){
+  panel.querySelector('summary').textContent='Offline snapshot · 非实时榜单';
+  panel.querySelector('div').textContent='Reload for official event totals and settlement status. 请重新载入以核对正式积分和结算状态。';
+  panel.hidden=false;return;
+ }
+ const p=snapshot.points;
+ const phase=settled?'Final · 已结算':review.ended?'Under review · 结算复核中':'Provisional · 暂定';
+ const pending=review.pending.length+review.pendingCorrections;
+ panel.querySelector('summary').textContent=phase+'  /  Points & rules · 积分规则';
+ panel.querySelector('div').innerHTML=
+  '<p>'+esc(snapshot.startDate)+' – '+esc(snapshot.endDate)+' MYT · '+review.recorded+' recorded / 已计赛事'+
+   (pending?' · '+pending+' pending / 待核实':'')+'</p>'+
+  '<p>Top 8 · '+gg.cutoff+' pts · '+(settled?'Final standings / 最终排名':tied?'Tie requires review / 同分待复核':'Gap to ninth / 领先第九名 '+(gg.cutoff-players[8][3])+' pts')+'</p>'+
+  '<p>1st / 2nd / 3rd / other Top Cut / participation<br>冠军 / 亚军 / 季军 / 其余晋级 / 其他参赛<br><strong>×1　'+[p.champion,p.runnerUp,p.third,p.topCut,p.participation].join(' / ')+'<br>×2　'+[p.champion,p.runnerUp,p.third,p.topCut,p.participation].map(n=>n*2).join(' / ')+'</strong></p>'+
+  '<p>For approved multi-entry events, count the highest award per attended slot and add the slots once. A Top Cut and a separate participation at ×1 earn '+p.topCut+' + '+p.participation+' = '+(p.topCut+p.participation)+'.</p>'+
+  '<p lang="zh-Hans">允许多名额累计的比赛，每个实到名额只取最高档，再按选手合计一次。普通赛一个名额晋级，另一个仅参赛，共 '+p.topCut+' + '+p.participation+' = '+(p.topCut+p.participation)+' 分。点击选手查看积分明细。</p>'+
+  '<a href="/index.html#rules">Season rules / 完整规则</a> · <a href="mailto:gaminggeniusmy@gmail.com?subject=GG%20S01%20points">Corrections / 更正（请附 GG ID 及场次）</a>';
+ panel.hidden=false;
+}
+showScoreGuide();
 $('#finish').innerHTML='<div class="track">'+players.slice(5,12).map(([name,n,e,p,g,w,r],k)=>{
  const gap=p-gg.cutoff;
  return '<button class="runner '+(gap===0?'edge':'')+'" data-id="'+(k+5)+'"><small>#'+r+'</small><strong>'+esc(name)+'</strong><b>'+p+' pts</b><span class="'+(gap>0?'above':gap<0?'below':'')+'">'+(gap>0?'+':'')+(gap===0?(tied?'Tied':'Cutline'):gap)+'</span></button>';
-}).join('')+'</div><div class="foot flex"><span>Gap to eighth · '+gg.cutoff+' pts. '+(tied?'Tied positions need review before awards.':'Standings can change before the season closes.')+'</span><button class="textbtn" data-rules>Tie rules</button></div>';
+}).join('')+'</div><div class="foot flex"><span>Gap to eighth · '+gg.cutoff+' pts. '+(settled?'Final standings.':tied?'Tied positions need review before awards.':'Standings are provisional until GG completes its review.')+'</span><button class="textbtn" data-rules>Tie rules</button></div>';
 function record(label,score,fmt){
  let max=0,best=[];
  players.forEach((p,i)=>{let v=score(i);if(v>max){max=v;best=[i]}else if(v&&v===max)best.push(i)});
@@ -162,7 +201,7 @@ function champCard(c){
  card.onclick=()=>{
   const places=Object.entries(v?.entries||{}).filter(([n,x])=>x[1]&&x[1]<=3).sort((a,b)=>a[1][1]-b[1][1]);
   const podium=places.length?places.map(([key,[p,r]])=>stat('#'+r+' &nbsp; '+(gg.index.has(key)?person(gg.index.get(key)):esc(key)),'+'+p+' pts')).join(''):person(i);
-  openPanel('Event results · '+date,'<div class="hall-result"><div><h2>'+esc(c.event)+'</h2>'+podium+'<p class="note">Only confirmed podium placements are shown.</p></div></div>');
+  openPanel('Event results · '+date,'<div class="hall-result"><div><h2>'+esc(c.event)+'</h2>'+podium+'<p class="note">Only confirmed podium placements are shown. Select a player for their points breakdown. 点击选手查看积分明细。</p></div></div>');
   const result=$('.hall-result');
   art.then(info=>{
    if(!info||!result.isConnected)return;
@@ -205,11 +244,19 @@ document.addEventListener('click',e=>{
  if(b.hasAttribute('data-directory'))directory();
  if(b.dataset.ar){modal.close();window.GGArena.show(b.dataset.ar,b.dataset.i==null?undefined:Number(b.dataset.i))}
 });
-const currentDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-if(location.pathname.startsWith('/rankings/')){
- document.querySelectorAll('[data-event-day]').forEach(el=>el.hidden=el.dataset.eventDay<currentDay);
- if(!$('#calendar [data-event-day]:not([hidden])'))$('#calendar').hidden=true;
-}
+// Use the public event catalogue instead of keeping a second, dated list.
+posters.then(events=>{
+ if(!snapshot.review || snapshot.review.ended)return;
+ const next=Array.from(events.values()).filter(e=>e.public!==false && (!e.status||e.status==='confirmed')
+   && e.startDate && (e.endDate||e.startDate)>=snapshot.date && snapshot.review.pending.includes(e.id))
+   .sort((a,b)=>a.startDate.localeCompare(b.startDate))[0];
+ if(!next)return;
+ const link=document.createElement('a');
+ link.href='/index.html#event/'+encodeURIComponent(next.id);
+ link.className='next-points-event';
+ link.textContent='Next / 近期赛事 · '+gg.date(next.startDate)+' · '+next.title+' ↗';
+ $('#score-guide').after(link);
+});
 for(const p of window.GGPartners||[]){
  if(!p.name||!/^https:\/\//i.test(p.url))continue;
  const a=document.createElement('a');a.textContent=p.name;a.href=p.url;a.rel='noopener sponsored';$('#brands').append(a);$('#partners').hidden=false;

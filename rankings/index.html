@@ -4,14 +4,16 @@
 <meta name="description" content="Search the Season 01 rankings, follow the race for the Top 8 and read GG Comics. Explore player ID cards, results and ranking history.">
 <link rel="icon" href="logo.png"><link rel="stylesheet" href="style.css?v=ep02">
 <link rel="stylesheet" href="arena.css"><link rel="stylesheet" href="card.css?v=public-photo-1"><link rel="stylesheet" href="season.css?v=hall-posters-1">
+<link rel="stylesheet" href="settlement.css?v=20261228">
 <link rel="stylesheet" href="../site-shell.css?v=20261222-simple-nav">
-<script type="module" src="../site-shell.mjs?v=20261222-simple-nav"></script>
+<script type="module" src="../site-shell.mjs?v=20261228-entry"></script>
+<script type="module" src="../attribution.mjs"></script>
 </head><body><div id="gg-site-shell"></div>
 <header>
 <div class="utility"><div class="wrap flex"><span>GAMING GENIUS</span><div class="gg-language"><span>English</span><div id="site-account" class="site-account"><div class="account-guest"><a href="/member-test/index.html?mode=login">Sign in</a> &nbsp; / &nbsp; <a href="/member-test/index.html?mode=signup">Register</a></div></div></div></div></div>
 <div class="wrap flex head"><a href="/" aria-label="Gaming Genius home"><img alt="Gaming Genius" width="73" height="57" src="logo.png"></a><button id="menubtn" aria-expanded="false" aria-controls="mainnav">Menu <svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <nav id="mainnav" aria-label="Gaming Genius">
-<a href="/index.html#events">Events</a><a aria-current="page" href="#ranking">GG Rankings</a>
+<a href="/index.html#upcoming">Events</a><a aria-current="page" href="#ranking">GG Rankings</a>
 <a href="/partnerships.html">Mall &amp; Corporate Events</a><a href="/live.html">Live</a><a href="/shop.html">Shop</a><a href="/member-test/booking.html">Book Gaming</a><a href="/member-test/play-passes.html">Play Passes</a><a href="/weekend-camp.html">Weekend Camp</a><a href="/index.html#about">Our Story</a><a class="community" href="/index.html#connect">Join the Community</a></nav></div></header>
 <main class="wrap" id="ranking">
 <div class="mast flex"><div><div class="eyebrow">Beyblade X <i>/</i> Season 01</div><h1>GG <em>Rankings</em></h1></div>
@@ -19,6 +21,7 @@
 <section id="podium" aria-label="Leading players"></section>
 <div class="layout"><section id="board" class="board">
 <div class="band flex"><h2>Leaderboard</h2><span>Season 01</span></div>
+<details id="score-guide" hidden><summary></summary><div></div></details>
 <div class="filters flex"><label class="field"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="find" aria-label="Search player name or GG ID" placeholder="Search name or GG ID" autocomplete="off"></label><div class="filter" aria-label="Rank range"><button data-range="342" aria-pressed="true">All</button><button data-range="8" aria-pressed="false">Top 8</button><button data-range="32" aria-pressed="false">Top 32</button></div></div>
 <div class="row labels"><span>Rank</span><span>Player</span><span>Move</span><span>Events</span><span>Pts</span></div>
 <div id="rows"><p class="no">Loading season records…</p></div>
@@ -40,11 +43,7 @@
 <section id="cards" class="block"><div class="cardinfo"><div class="eyebrow">Player collection <i>/</i> Season 01</div><h2>Player <em>ID Cards</em></h2><p>View any card or save it as a 1080 × 1350 PNG. Sign in and link your GG Player ID to customize your own avatar, clan and signature Bey.</p><button data-directory class="btn">Find your card</button></div><div id="samples"></div></section>
 <section class="block" id="records"><div class="eyebrow">Season 01 <i>/</i> Milestones</div><h2>Season <em>Records</em></h2><div id="milestones"></div></section>
 <section class="block" id="hall"><div class="eyebrow">Gaming Genius <i>/</i> Champions</div><h2>Hall of <em>Fame</em></h2><div id="champions"></div></section>
-<section class="block" id="calendar"><div class="eyebrow">Beyblade X <i>/</i> Gaming Genius Station</div><h2>Next <em>Battles</em></h2><div class="pair">
-<article data-event-day="2026-12-22" class="panel"><img src="weekly.jpg" alt="First S1 Tournament poster" loading="lazy"><div><div class="eyebrow">22 Dec 2026 · 8:30 PM MYT</div><h3>GG’s First S1 Tournament</h3><p>Regular points ×1</p><a class="textbtn" href="/index.html#event/weekly-1222">Event details</a></div></article>
-<article data-event-day="2026-12-26" class="panel"><img src="mega.jpg" alt="Year-End Mega Battle poster" loading="lazy"><div><div class="eyebrow">26 Dec 2026 · From 11 AM MYT</div><h3>GG Year-End Mega Battle</h3><p>Double points ×2</p><a class="textbtn" href="/year-end-mega-battle.html">Event &amp; registration</a></div></article>
-</div></section>
 <section class="block" id="partners" hidden><div class="eyebrow">Gaming Genius <i>/</i> Season 01</div><h2>Official <em>Partners</em></h2><div id="brands"></div></section></main>
 <footer><div class="wrap flex"><span>Gaming Genius Station · Klang, Malaysia</span><a href="/index.html#rules">Official season rules</a></div></footer>
 <dialog id="modal" aria-labelledby="dialogtitle"><div class="top flex"><span id="dialogtitle"></span><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div><div id="content"></div></dialog>
-<script src="standings.js?v=ids365"></script><script src="ledger.js?v=ids365"></script><script src="history.js?v=ids365"></script><script src="feed.js?v=ids365"></script><script src="partners.js"></script><script src="boot.js?v=ids365"></script></body></html>
+<script src="standings.js?v=ids365"></script><script src="ledger.js?v=ids365"></script><script src="history.js?v=ids365"></script><script src="feed.js?v=ids365"></script><script src="partners.js"></script><script src="boot.js?v=20261228-review"></script></body></html>

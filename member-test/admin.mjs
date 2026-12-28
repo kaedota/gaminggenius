@@ -5,7 +5,7 @@ import{mountMemberAdmin}from'./admin-member.mjs?v=20261123-v2';
 import{createOpsAlerts}from'./ops-alerts.mjs?v=psn-booking-v1';
 import{mountShopAdmin}from'./admin-shop.mjs?v=20261219-stock';
 import {mountBookings} from './admin-booking.mjs?v=20261130-anniversary-v1';
-import {renderAnalytics} from './admin-analytics.mjs?v=20261116-account2';
+import {renderAnalytics} from './admin-analytics.mjs?v=20261228-analytics';
 import {connect,rpc,safeError} from './api.js?v=20261116-notes';
 import {selectTotpFactor} from './mfa-state.js';
 import {createAdminService} from './admin-service.mjs?v=20261116-notes';

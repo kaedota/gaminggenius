@@ -1,5 +1,5 @@
-import './shop-cart.mjs?v=20261219-stock';
-import{shopCall}from'./shop-checkout.mjs?v=20261219-stock';
+import './shop-cart.mjs?v=20261228-sales';
+import{shopCall}from'./shop-checkout.mjs?v=20261228-sales';
 const t=(en,zh)=>document.documentElement.lang.startsWith('zh')?zh:en;
 const controls=[];
 const stockControls=[];

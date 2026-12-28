@@ -1,3 +1,4 @@
+import {permitted,source,attachConversions} from './attribution.mjs';
 const sections = new Map([
   ['home','Home'], ['events','Event Archive'], ['ranking','GG Rankings'],
   ['weekly','Weekly Battles'], ['rules','Season Rules'], ['about','About GG'],
@@ -19,7 +20,7 @@ export function pagePayload(hash,eventIds,referrer) {
 }
 // Enable only after the administrator creates the GA4 stream and disables enhanced measurement.
 export function startAnalytics(measurementId,eventIds=[]) {
-  if(!/^G-[A-Z0-9]+$/.test(measurementId)||location.hostname!=='gaminggenius.my'||navigator.doNotTrack==='1')return;
+  if(!/^G-[A-Z0-9]+$/.test(measurementId)||!permitted(window))return;
   window.dataLayer=window.dataLayer||[];
   const gtag=function(){window.dataLayer.push(arguments);};
   const initial=pagePayload(location.hash,eventIds,document.referrer);
@@ -31,8 +32,10 @@ gtag('js',new Date());
     const payload=pagePayload(location.hash,eventIds,document.referrer);
     if(payload.page_location===previous)return;
     previous=payload.page_location;
-    gtag('event','page_view',{...payload,send_to:measurementId});
+    gtag('event','page_view',{...payload,gg_source:source,send_to:measurementId});
   }
   track();window.addEventListener('hashchange',track);
-  const script=document.createElement('script');script.async=true;script.src='https://www.googletagmanager.com/gtag/js?id='+measurementId;document.head.append(script);
+  const script=document.createElement('script');script.async=true;script.referrerPolicy='no-referrer';
+  script.onload=()=>attachConversions(gtag,initial);
+  script.src='https://www.googletagmanager.com/gtag/js?id='+measurementId;document.head.append(script);
 }

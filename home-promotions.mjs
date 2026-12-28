@@ -103,7 +103,7 @@ function showLegacyHero(host, slide) {
   const title = make('h1', slide ? 'visually-hidden' : '', slide?.title || 'GAMING GENIUS');
   const actions = make('div','hero-actions');
   const cta = make('a','button red', slide ? (zh ? slide.zh : slide.en) : (zh ? '查看赛事' : 'EXPLORE EVENTS'));
-  cta.href = slide?.href || '#events';
+  cta.href = slide?.href || '#upcoming';
   const ranking = make('a','button outline', zh ? 'GG 排名' : 'GG RANKINGS');
   ranking.href = '/rankings/';
   actions.append(cta,ranking);
