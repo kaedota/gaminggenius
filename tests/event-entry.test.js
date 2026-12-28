@@ -49,3 +49,17 @@ test('primary navigation opens upcoming, archive remains explicitly accessible, 
   assert.match(home,/40 \+ 14 = 54/);
   assert.equal(JSON.parse(read('data/season.json')).events[g3.id].perSlotAwards,true);
 });
+
+test('retired Mega link and its event page never offer the old payment form',()=>{
+  const short=read('mega/index.html'),archive=read('year-end-mega-battle.html');
+  for(const page of [short,archive]){
+    assert.match(page,/Registration closed/i);
+    assert.match(page,/href="(?:\.\.\/)?index\.html#upcoming"/);
+    assert.doesNotMatch(page,/http-equiv=["']refresh|docs\.google\.com\/forms|forms\.gle|Register now|Prepay by QR|Upload your receipt/i);
+  }
+  assert.match(short,/href="\.\.\/year-end-mega-battle\.html"/);
+  assert.match(short,/href="\.\.\/rankings\/"/);
+  assert.doesNotMatch(read('mega-battle.mjs'),/docs\.google\.com|forms\.gle|AVAILABILITY_URL|FORM_URL/);
+  const event=schedule.find(e=>e.id==='year-end-mega-battle-20261226');
+  assert.equal(entryFor(event,'2026-12-28',now),null);
+});

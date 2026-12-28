@@ -1,5 +1,3 @@
-const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSc_m1vZhqn96vpq945qWOQNe7si5L8e2L9OYyzL-eRVInH9tQ/viewform';
-const AVAILABILITY_URL = 'https://script.google.com/macros/s/AKfycbysV1g_OL8gBZE2ZbHwLQOlr6zNqkojiFbOBtw_E0pv8CGb8PSJ4T_E_MYEAFiULDt_1g/exec';
 const closeAt = Date.parse('2026-12-26T00:00:00+08:00');
 const firstBattle = Date.parse('2026-12-26T11:00:00+08:00');
 const grandFinal = Date.parse('2026-12-26T20:30:00+08:00');
@@ -32,11 +30,9 @@ function mount() {
   const clock = main.querySelector('#clock');
   const digits = clock.querySelectorAll('b');
   const label = main.querySelector('#clock-label');
-  const button = main.querySelector('#register');
   const status = main.querySelector('#entry-status');
   const cards = main.querySelectorAll('.mega-session');
   let sessions = [];
-  const instructions = main.querySelectorAll('.mega-entry small, .mega-cutoff, #schedule .mega-intro');
   const dialog = main.querySelector('.mega-zoom');
   if (dialog?.showModal) {
     main.querySelectorAll('.mega-display a').forEach(link => {
@@ -60,8 +56,7 @@ function mount() {
     });
   }
   const labels = [...main.querySelectorAll('[data-zh]')].map(el => [el, el.textContent]);
-  const formReady = /^https:\/\/(?:docs\.google\.com\/forms\/|forms\.gle\/)/.test(FORM_URL);
-  let zh, available = null, request = null, timer;
+  let zh;
   const text = (en, cn) => zh ? cn : en;
   function set(el, value) {
     if (el.textContent !== value) el.textContent = value;
@@ -69,7 +64,7 @@ function mount() {
 
   function updateTime() {
     const now = Date.now();
-    const state = eventState(now, available);
+    const state = eventState(now);
     clock.hidden = !state.target;
     if (state.target) {
       set(label, state.target === firstBattle
@@ -79,19 +74,8 @@ function mount() {
     } else {
       set(label, now >= nextDay ? text('Event date passed', '比赛日期已过') : text('Grand Final · 8:30 PM MYT', '总决赛 · 晚上 8:30'));
     }
-    const canRegister = formReady && state.registration === 'online';
-    button.hidden = !canRegister;
-    if (!canRegister) button.removeAttribute('href');
-    else if (!button.hasAttribute('href')) button.href = FORM_URL;
-    const messages = {
-      online: formReady ? '' : text('Registration link pending', '报名链接待公布'),
-      closed: text('Online registration closed', '线上报名已截止'),
-      full: text('SOLD OUT', '已满'),
-      past: text('Registration closed', '报名已结束')
-    };
-    set(status, messages[state.registration]);
-    const closed = now >= closeAt;
-    instructions.forEach(el => { if (el.hidden !== closed) el.hidden = closed; });
+    // This is the 26 Dec archive. A stale device clock must never reopen payment.
+    set(status, text('Registration closed', '报名已结束'));
     cards.forEach((card, index) => {
       const match = sessions[index];
       const live = match?.status === 'live';
@@ -112,11 +96,8 @@ function mount() {
         return;
       }
       set(caption, text('Online entry','线上报名'));
-      const open = available?.[index];
-      card.toggleAttribute('data-full', closed || open === false);
-      set(value, closed ? text('Closed', '已截止')
-        : open == null ? text('Check form', '请查看表单')
-        : open ? text('Open', '可报名') : messages.full);
+      card.toggleAttribute('data-full', true);
+      set(value, text('Closed', '已截止'));
     });
   }
 
@@ -128,30 +109,6 @@ function mount() {
     labels.forEach(([el, en]) => set(el, text(en, el.dataset.zh)));
     updateTime();
   }
-  async function refresh() {
-    clearTimeout(timer);
-    if (request || document.hidden || Date.now() >= closeAt) return;
-    request = new AbortController();
-    const timeout = setTimeout(() => request?.abort(), 10000);
-    try {
-      const response = await fetch(AVAILABILITY_URL, {
-        signal:request.signal, credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer'
-      });
-      if (!response.ok) throw new Error('Session status unavailable');
-      available = parseAvailability(await response.json());
-    } catch {
-      available = null;
-    } finally {
-      clearTimeout(timeout);
-      request = null;
-      updateTime();
-      if (!document.hidden && Date.now() < closeAt) timer = setTimeout(refresh, 60000);
-    }
-  }
-  button.addEventListener('click', event => {
-    updateTime();
-    if (button.hidden) event.preventDefault();
-  });
   language();
   const strip = main.querySelector('[data-gg-matches="mega"]');
   if (strip && Date.now() < nextDay) {
@@ -160,10 +117,9 @@ function mount() {
     }).catch(() => { strip.hidden = true; });
   }
   new MutationObserver(language).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
-  window.addEventListener('pageshow', () => { updateTime(); refresh(); });
-  document.addEventListener('visibilitychange', () => { updateTime(); refresh(); });
+  window.addEventListener('pageshow', () => { updateTime(); });
+  document.addEventListener('visibilitychange', () => { updateTime(); });
   setInterval(() => { if (!document.hidden) updateTime(); }, 1000);
-  refresh();
 }
 
 if (typeof document !== 'undefined') mount();
