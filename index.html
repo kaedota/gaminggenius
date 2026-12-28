@@ -6,7 +6,11 @@
 <meta property="og:title" content="Gaming Genius — Built for the Battle."><meta property="og:description" content="From the stadium to the screen. Beyblade X, junior esports and community events in Klang, Malaysia."><meta property="og:type" content="website">
 <title>Gaming Genius — Built for the Battle.</title><link rel="icon" type="image/png" href="assets/gg-logo.png"><link rel="stylesheet" href="styles.css?v=20261229-g3-detail">
 <link rel="stylesheet" href="account-nav.css?v=20261116-mobile-fix">
-<link rel="stylesheet" href="site-language.css?v=20261115"><script type="module" src="site-language.mjs?v=20261120-shop"></script><link rel="stylesheet" href="home-recaps.css?v=20261215-night-video"><link rel="stylesheet" href="site-shell.css?v=20261224-glorygo"><script type="module" src="site-shell.mjs?v=20261228-entry"></script><link rel="stylesheet" href="mega-products.css?v=20261226-v3"><link rel="stylesheet" href="home-promotions.css?v=20261227-birthday"><script type="module" src="home-promotions.mjs?v=20261227-birthday"></script><style>.gg-full-zh,html:lang(zh) .gg-full-en{display:none}html:lang(zh) .gg-full-zh{display:inline}
+<link rel="stylesheet" href="site-language.css?v=20261115"><script type="module" src="site-language.mjs?v=20261120-shop"></script><link rel="stylesheet" href="home-recaps.css?v=20261215-night-video"><link rel="stylesheet" href="site-shell.css?v=20261224-glorygo"><script type="module" src="site-shell.mjs?v=20261228-entry"></script><link rel="stylesheet" href="mega-products.css?v=20261226-v3"><link rel="stylesheet" href="home-promotions.css?v=20261227-birthday"><script type="module" src="home-promotions.mjs?v=20261227-birthday"></script><style>
+#home .season-one-feature{padding:0;border:0;background:transparent}
+#home .top-eight-art,#home .top-eight-art picture,#home .top-eight-art img{display:block;width:100%;height:auto}
+#home .season-one-feature .hero-actions{margin-top:16px}
+.gg-full-zh,html:lang(zh) .gg-full-en{display:none}html:lang(zh) .gg-full-zh{display:inline}
 @media(min-width:641px) and (max-width:1200px){ #home.hero::before { inset-inline:-32px } }
 .home-services { padding-block:6px }
 .home-services > .wrap { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 }
@@ -43,9 +47,12 @@
   </div>
 
 <section class="hero hero-elmina hero-current wrap" id="home"><div class="hero-copy" data-carousel-ready="true" data-no-translate>
-  <div class="hero-placeholder">
-    <p class="eyebrow">PLAY · COMPETE · BELONG</p>
-    <h1>GAMING GENIUS</h1>
+  <div class="hero-placeholder season-one-feature">
+    <h1 class="visually-hidden">Gaming Genius · Season 01 · The Final War</h1>
+    <a class="top-eight-art" href="/rankings/"><picture>
+      <source media="(max-width: 640px)" srcset="assets/home/gg-top8-arena-mobile.png" width="500" height="690">
+      <img src="assets/home/gg-top8-arena.png" width="1440" height="720" fetchpriority="high" alt="GG Season 01 · Top 8 on 26 Dec 2026 — Hong 243, Sky 195, RK9 184, Small Potato 182, JJ 179, Vincent 171, Orange Cat 167, Clarence 150 · View rankings">
+    </picture></a>
     <div class="hero-actions">
       <a class="button red" href="#upcoming"><span class="promo-en">UPCOMING EVENTS</span><span class="promo-zh">近期赛事</span></a>
       <a class="button outline" href="/rankings/"><span class="promo-en">GG RANKINGS</span><span class="promo-zh">GG 排名</span></a>
