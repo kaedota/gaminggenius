@@ -21,7 +21,7 @@ function link(label, href, style) {
 
 
 try {
-  const response = await fetch('data/events.json?v=20261228-register', { cache: 'no-cache' });
+  const response = await fetch('data/events.json?v=20261229-unlocked', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Schedule unavailable');
   const events = await response.json();
   const today = malaysiaDate();

@@ -948,15 +948,15 @@
     "endDate": "2026-12-29",
     "dateLabel": "29 DEC 2026",
     "venue": "Gaming Genius Station",
-    "description": "GG Ranking · Regular Points ×1（普通积分 ×1）\n\nTuesday, 29 December · Registration 7:30 PM · Battle starts 8:30 PM. RM18 per slot with a free drink.\n\n12 月 29 日（星期二）晚上 7:30 报到，8:30 开赛。每个名额 RM18，送一杯饮料。\n\nEach attended slot receives its highest award once. Add the slots for your total. Top Cut + a separate participation = 7 + 5 = 12 pts.\n每个实到名额只取最高一档，再按选手合计。例如一份名额进 Top Cut，另一份只参与，共 7 + 5 = 12 分。",
+    "description": "PRIZE UPGRADE UNLOCKED · 奖品升级已解锁\nCX-11 + UX-15 + UX-21 · 3 deck sets / 9 Beys（3 套共 9 颗陀螺）\n\nLUCKY DRAW UNLOCKED · 瑞士轮结束后幸运抽奖\nAfter the Swiss rounds · BX-34 CobaltDragoon 2-60C, UX-01 DranBuster 1-60A, BX-52 LusterDragoon 6-60LC, BX-44 TriceraPress M-85BS\n\nGG Ranking · Regular Points ×1（普通积分 ×1）\n\nTuesday, 29 December · Registration 7:30 PM · Battle starts 8:30 PM. RM18 per slot with a free drink.\n\n12 月 29 日（星期二）晚上 7:30 报到，8:30 开赛。每个名额 RM18，送一杯饮料。\n\nEach attended slot receives its highest award once. Add the slots for your total. Top Cut + a separate participation = 7 + 5 = 12 pts.\n每个实到名额只取最高一档，再按选手合计。例如一份名额进 Top Cut，另一份只参与，共 7 + 5 = 12 分。",
     "details": "1st 冠军 — CX-00 Bahamut Blitz Metal Coat Black + G3 Gold Blade / Perseus Dark B.\n2nd–5th 第 2 至 5 名 — CX-20 Customize Set C.\n2nd bonus 亚军加奖 — G3 Gold Bit Wedge.\n3rd bonus 季军加奖 — G3 Gold Ratchet 6-80.\n6th–8th 第 6 至 8 名 — GG One-Time Entry Pass（GG 单次参赛券）。",
     "featured": false,
     "registrationUrl": "https://chat.whatsapp.com/HlB1WfT22CYEAeX4Z5m6NR?s=qs&p=i&mlu=4",
     "registrationMode": "group",
     "battleStartsAt": "2026-12-29T20:30:00+08:00",
     "entrySummary": {
-      "en": "RM18 per slot with a free drink. Check-in 7:30 PM · Battle 8:30 PM. Sign up in the group to reserve a slot. Joining alone doesn’t count.",
-      "zh": "每个名额 RM18，含饮料。晚上 7:30 报到，8:30 开赛。请在群内报名，入群不会自动留位。"
+      "en": "3 deck sets, 9 Beys. Lucky draw after the Swiss rounds. RM18 per slot with a free drink. Check-in 7:30 PM · Battle 8:30 PM. Sign up in the group to reserve a slot. Joining alone doesn’t count.",
+      "zh": "奖品升级和幸运抽奖均已解锁！3 套 Deck Set，共 9 颗陀螺。瑞士轮结束后抽奖。每个名额 RM18，含饮料。晚上 7:30 报到，8:30 开赛。请在群内报名，入群不会自动留位。"
     },
     "kind": "weekly",
     "time": "8:30 PM",
@@ -974,6 +974,21 @@
         "durationSeconds": 29.75,
         "battlePreview": true
       }
-    ]
+    ],
+    "photos": [
+      {
+        "src": "assets/posters/weekly-1229-upgrade.png",
+        "width": 1080,
+        "height": 1350,
+        "alt": "Prize Upgrade · CX-11, UX-15, UX-21 · 3 deck sets, 9 Beys"
+      },
+      {
+        "src": "assets/posters/weekly-1229-draw.png",
+        "width": 1080,
+        "height": 1350,
+        "alt": "Lucky Draw after Swiss · BX-34, UX-01, BX-52, BX-44"
+      }
+    ],
+    "prizesUnlocked": true
   }
 ]

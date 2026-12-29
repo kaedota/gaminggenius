@@ -146,6 +146,13 @@ function openEvent(event, updateHash = true) {
   });
   $('dialog-actions').append(copy);
   gallery.render(event);
+  const awards = $('event-gallery');
+  awards.classList.toggle('unlocked', !!event.prizesUnlocked);
+  if (event.prizesUnlocked && event.photos?.length) {
+    awards.querySelector('.eyebrow').textContent = 'WEEKLY NIGHT BATTLE · UNLOCKED';
+    awards.querySelector('h3').textContent = 'PRIZE UPGRADE + LUCKY DRAW';
+    event.photos.forEach((photo, i) => $('dialog-actions').append(safeLink(photo.src, i ? 'LUCKY DRAW ↗' : 'PRIZE UPGRADE ↗')));
+  }
   const preview = battlePreview(event);
   if (preview) {
     const player = battlePlayer(preview);
@@ -249,6 +256,7 @@ function renderUpcoming() {
     const copy = el('div', undefined, 'next-copy');
     copy.append(el('span', event.dateLabel + (event.time ? ` / ${event.time}` : ''), 'next-meta'), el('h3', event.title), el('p', event.venue));
     appendRankingTag(copy,event);
+    if (event.prizesUnlocked) copy.append(el('p', 'UNLOCKED · PRIZE UPGRADE + LUCKY DRAW', 'prize-unlocked'));
     mountEntry(copy,event);
     const details = el('button', 'VIEW EVENT DETAILS ↗', 'button outline');
     details.addEventListener('click', () => openEvent(event));
@@ -311,7 +319,7 @@ window.addEventListener('hashchange', handleHash);
 window.addEventListener('popstate', handleHash);
 // Handle old bookmarks even if the event feed is unavailable.
 if (location.hash === '#ranking') handleHash();
-getJSON('data/events.json?v=20261228-register').then(data => {
+getJSON('data/events.json?v=20261229-unlocked').then(data => {
   events = data.filter(e=>e.public!==false && (!e.status||e.status==='confirmed')); renderHomeRecaps(events, dialog); renderPublicHero(events, today, showMedia); startAnalytics('G-CYS5Q3VHJT', events.map(event => event.id)); renderFeaturedFilm(events, today, openEvent, dialog); renderUpcoming(); renderArchive(); renderWeekly(); handleHash();
 }).catch(() => {
   for (const id of ['event-grid', 'weekly-grid', 'upcoming-grid']) $(id).replaceChildren(el('p', 'Events could not load. Please refresh or contact GG.', 'load-state'));
