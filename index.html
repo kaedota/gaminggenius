@@ -10,7 +10,23 @@
 #event-gallery.unlocked .event-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#event-gallery.unlocked img{height:auto}#event-gallery.unlocked h3,#upcoming .prize-unlocked{color:#ffd46a}#upcoming .prize-unlocked{font-weight:800;border-left:3px solid currentColor;padding-left:10px;line-height:1.35}
 
 #home .season-one-feature{padding:0;border:0;background:transparent}
-#home .top-eight-art,#home .top-eight-art picture,#home .top-eight-art img{display:block;width:100%;height:auto}
+#season-one-film{position:relative;isolation:isolate;container-type:inline-size;aspect-ratio:16/9;background:#090a0d}
+#season-one-film video{display:block;width:100%;height:100%;object-fit:contain}
+#season-one-film button{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:clamp(5px,2.3cqw,21px);width:100%;height:100%;color:white;cursor:pointer;border:0;background:linear-gradient(transparent 71%,#04051585)}
+#season-one-film button[hidden],#season-one-film .retry,#season-one-film .loading{display:none}
+#season-one-film[data-state=error] .retry,#season-one-film[data-state=loading] .loading{display:inline}
+#season-one-film:is([data-state=error],[data-state=loading]) .play{display:none}
+#season-one-film .film-label{display:inline-flex;gap:9px;align-items:center;background:#0a0b11ed;border:1px solid #ffffff54;padding:5px 12px 5px 5px;border-radius:30px;font:800 clamp(12px,1vw,15px)/1 var(--heading);letter-spacing:.055em}
+#season-one-film svg{width:clamp(27px,2.4vw,38px);height:auto;color:#ff1746}
+#season-one-film time{font:600 .86em/1 Arial,sans-serif;font-variant-numeric:tabular-nums;color:#e8e9f0;padding-left:9px;border-left:1px solid #ffffff55;letter-spacing:0}
+#season-one-film button:is(:focus-visible,:hover) .film-label{border-color:#ff3156;background:#0a0b11}
+#season-one-film button:is(:focus-visible,:hover) svg{color:#ff3156}
+#season-one-film button:disabled{cursor:progress}
+@container (max-width:450px){
+  #season-one-film button{padding:1.5cqw}
+  #season-one-film .film-label{padding:3px 10px 3px 3px;gap:7px}
+  #season-one-film svg{width:clamp(18px,6.6cqw,25px)}
+}
 #home .season-one-feature .hero-actions{margin-top:16px}
 .gg-full-zh,html:lang(zh) .gg-full-en{display:none}html:lang(zh) .gg-full-zh{display:inline}
 @media(min-width:641px) and (max-width:1200px){ #home.hero::before { inset-inline:-32px } }
@@ -50,11 +66,21 @@
 
 <section class="hero hero-elmina hero-current wrap" id="home"><div class="hero-copy" data-carousel-ready="true" data-no-translate>
   <div class="hero-placeholder season-one-feature">
-    <h1 class="visually-hidden">Gaming Genius · Season 01 · The Final War</h1>
-    <a class="top-eight-art" href="/rankings/"><picture>
-      <source media="(max-width: 640px)" srcset="assets/home/gg-top8-arena-mobile.png" width="500" height="690">
-      <img src="assets/home/gg-top8-arena.png" width="1440" height="720" fetchpriority="high" alt="GG Season 01 · Top 8 on 26 Dec 2026 — Hong 243, Sky 195, RK9 184, Small Potato 182, JJ 179, Vincent 171, Orange Cat 167, Clarence 150 · View rankings">
-    </picture></a>
+    <h1 id="season-one-title" class="visually-hidden">Gaming Genius · Season 01 · Top 8</h1>
+    <div id="season-one-film">
+      <video width="1920" height="1080" playsinline preload="none" poster="assets/videos/gg-s01-top8/cover.webp" aria-labelledby="season-one-title" aria-describedby="season-one-players"></video>
+      <button type="button" aria-describedby="season-one-title">
+        <span class="film-label">
+          <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="currentColor"/><path d="M14 10.5 26 18 14 25.5Z" fill="white"/></svg>
+          <span class="play"><span class="promo-en">PLAY FILM</span><span class="promo-zh">播放影片</span></span>
+          <span class="loading"><span class="promo-en">LOADING…</span><span class="promo-zh">加载中…</span></span>
+          <span class="retry"><span class="promo-en">RETRY</span><span class="promo-zh">重新播放</span></span>
+          <time datetime="PT1M4S">1:04</time>
+        </span>
+      </button>
+    </div>
+    <p id="season-one-players" class="visually-hidden">8. Clarence · 7. Orange Cat · 6. Vincent · 5. JJ · 4. Small Potato · 3. RK9 · 2. Sky · 1. Hong</p>
+    <script type="module" src="home-top-eight.mjs?v=20261230"></script>
     <div class="hero-actions">
       <a class="button red" href="#upcoming"><span class="promo-en">UPCOMING EVENTS</span><span class="promo-zh">近期赛事</span></a>
       <a class="button outline" href="/rankings/"><span class="promo-en">GG RANKINGS</span><span class="promo-zh">GG 排名</span></a>
