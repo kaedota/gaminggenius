@@ -57,7 +57,7 @@
   }
   players.splice(0,players.length,...state.rows);
   window.GGState=state;
-  for(const file of ['data.js','app.js','card.js?v=public-photo-1','arena.js','season.js?v=20261228-review']){
+  for(const file of ['data.js','app.js','card.js?v=public-photo-1','arena.js','season.js?v=20261230-ep04']){
     await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=file;script.onload=resolve;script.onerror=reject;document.body.append(script)});
   }
 })().catch(()=>{document.querySelector('#rows').innerHTML='<p class="no">Unable to open the season. <a href="/rankings/">Try again</a></p>'});
