@@ -351,13 +351,15 @@
     "weekly-1229": {
       "title": "Beyblade X · G3 Tournament",
       "multiplier": 1,
-      "topCutSize": null,
+      "topCutSize": 16,
       "scoringMode": "final-event",
       "eligible": true,
       "allowFinalPoints": true,
       "perSlotAwards": true,
       "scoringProvenance": "GG confirmed 29 Dec G3 scoring. Highest applicable award per attended slot (20/15/10/7/5). Combine once per player as final_points. Keep best placement. No additional multiplier.",
-      "discipline": "beyblade"
+      "discipline": "beyblade",
+      "participants": 51,
+      "slots": 84
     }
   },
   "results": [
@@ -10906,6 +10908,804 @@
       "placement": null,
       "top_cut": false,
       "final_points": 10
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0344",
+      "display_name": "Fairy",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 1,
+      "top_cut": true,
+      "final_points": 20,
+      "slot_awards": [
+        20
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0032",
+      "display_name": "Kimmy",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 2,
+      "top_cut": true,
+      "final_points": 20,
+      "slot_awards": [
+        15,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0012",
+      "display_name": "Vincent",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 3,
+      "top_cut": true,
+      "final_points": 15,
+      "slot_awards": [
+        10,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0072",
+      "display_name": "ShaunZ",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 4,
+      "top_cut": true,
+      "final_points": 14,
+      "slot_awards": [
+        7,
+        7
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0008",
+      "display_name": "Jason Lee",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 6,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0022",
+      "display_name": "Yz",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 7,
+      "top_cut": true,
+      "final_points": 14,
+      "slot_awards": [
+        7,
+        7
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0210",
+      "display_name": "XD Moses",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 8,
+      "top_cut": true,
+      "final_points": 7,
+      "slot_awards": [
+        7
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0378",
+      "display_name": "J.C",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 9,
+      "top_cut": true,
+      "final_points": 14,
+      "slot_awards": [
+        7,
+        7
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0007",
+      "display_name": "Fariz",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 11,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0030",
+      "display_name": "Clarence",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 12,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0260",
+      "display_name": "Pakbob",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 13,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0019",
+      "display_name": "JJ",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 14,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0040",
+      "display_name": "kaka",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": 16,
+      "top_cut": true,
+      "final_points": 12,
+      "slot_awards": [
+        7,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0320",
+      "display_name": "Sentuhan Kecundang",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0052",
+      "display_name": "Orange cat",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0044",
+      "display_name": "Small potato",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0009",
+      "display_name": "XD Jim",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0240",
+      "display_name": "Japar",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0286",
+      "display_name": "Louis Loh",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0326",
+      "display_name": "Little boy",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0366",
+      "display_name": "Mythzan",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0379",
+      "display_name": "Justin",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0057",
+      "display_name": "Afa",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0031",
+      "display_name": "Irene",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0017",
+      "display_name": "Louis",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0381",
+      "display_name": "BladerJV",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0004",
+      "display_name": "XD Jason",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0382",
+      "display_name": "Imran",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0383",
+      "display_name": "Rain",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0025",
+      "display_name": "RK9",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0016",
+      "display_name": "Sky",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0323",
+      "display_name": "8Ball",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0026",
+      "display_name": "Matthew",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0384",
+      "display_name": "Eugeneeeeee",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0385",
+      "display_name": "Adika",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0254",
+      "display_name": "Ming You",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0002",
+      "display_name": "大马古天乐",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0380",
+      "display_name": "Lee",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0021",
+      "display_name": "Lengzai Boss",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0014",
+      "display_name": "Yeoh",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0236",
+      "display_name": "Henry L",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0046",
+      "display_name": "jimjim",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0038",
+      "display_name": "SyazX",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0386",
+      "display_name": "MahmoodSuntut",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0377",
+      "display_name": "Den",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 10,
+      "slot_awards": [
+        5,
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0023",
+      "display_name": "Ah Bean",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0173",
+      "display_name": "JL",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0387",
+      "display_name": "Amylea",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0306",
+      "display_name": "Chao Yin",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0251",
+      "display_name": "Lincoln L",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
+    },
+    {
+      "season_id": "season-01",
+      "event_id": "weekly-1229",
+      "player_id": "GG-0001",
+      "display_name": "Sailor Moon",
+      "date": "2026-12-29",
+      "attendance": "attended",
+      "participants": 51,
+      "placement": null,
+      "top_cut": false,
+      "final_points": 5,
+      "slot_awards": [
+        5
+      ]
     }
   ],
   "archives": [],
